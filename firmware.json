@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "local",
+  "name": "LOCAL",
+  "author": "Aaron Grando",
+  "license": "GPL-3.0-only",
+  "description": "Play a few notes and leave a little space. Local answers with a band. Each of four places has nine sounds and its own Small Music Model running on the FM-1. Lock a part you like, fill a gap or solo over the band.",
+  "tags": ["generative", "synth", "groovebox", "drum-machine", "fm", "midi"],
+  "screenshot": "docs/images/local-porter-st.png",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014", "EB6014"],
+    "features": ["usb-audio-in", "second-core", "screen-reader"]
+  },
+  "credits": "JamesOS is LOCAL’s direct ancestor. JamesOS builds on Dinghy by zvenson and Felucca by Leo Kuroshita and Hügelton Instruments, with SLOOP contributions. Plaits and stmlib by Emilie Gillet retain their MIT licences."
+}

@@ -1,0 +1,13 @@
+# Compiler output and local verification files
+/build/
+/build-verify/
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+
+# Optional model fitting and recording inputs
+/tools/signe/band/pop909.zip
+/tools/signe/band/_performance.npz
+/tools/signe/ambience/wav/
+/tools/signe/ambience/out/

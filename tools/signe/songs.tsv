@@ -1,0 +1,2090 @@
+id	reader	fold	focus	trajectory
+2	1	0	1	A-bbb B-ccdd CRee C-ff DLggghi AFjj A-kkk BRll B-mm DLnnop EFqq E-rrsstu A-vv ALw BFxxxx F-yyyyyyz
+2	2	0	1	D-bbb A-ccdd VRe V-f BVggh ILi DLjjj AFkk A-lll VRm V-n BVoop ILq E-rstuvwx ILy DLzzzz
+3	1	3	1	A-bbccdd BRee B-ffgghh CFii BRjj B-kkllmmnn CFoo BRpp A-qqrrsst
+3	2	3	1	A-bb B-c A-d B-e A-f ARgghhiijj CFk AFll ARmmnnoopp CFq AFrr B-sssssst
+4	1	4	1	I-b VRccd V-e CFff C-gh VRiij V-k CFll C-mn BVo CVpp BVqq CFrrsstt C-uu
+4	2	4	1	A-b ARccde CFffff BRgghi CFjjjk DVllmm CFnnnnnnn C-nn
+5	1	1	1	A-bcd BRefg BVh BRij BVk BRlm BVn CFopqr CVstuu CRvw CVx DRyz
+5	2	1	1	A-bcd BReeeefffggg CRhhhhhi BLjj CRkkk BRlll CRmmmm BRnnnoppp D-qqqrsss
+6	1	2	1	A-ab BRabab CFcdcd BRabab CFcdcd BVabab CFcdcd C-e
+6	2	2	1	A-b BRcc CFdd BRee CFff BVgg CFhh
+7	1	4	1	I-bb A-cc V-d VRee CFf VRgg AVh CFi CRjj C-k V-l I-m
+7	2	4	1	A-bcd BLef ARgh CFi ARjk BLll CFmnop A-qrst
+8	1	1	1	E-b A-c B-d E-e ERf A-g B-h ERi A-j B-k FVl EVm ERn A-o B-p FVq EVr A-s B-t ERu A-v B-w FVxx F-y
+8	2	1	1	A-a BRbbbcbdbbbcbdb CFdeff BRbbcbdb CFdeff DVcbdb BRbbcbdb CFdeb C-deffg
+10	1	4	1	A-aabb BRccd CVbb BRccde DVfgbb BRccde D-fg
+10	2	4	1	A-aaaa AVaaaa BRaaaabb AVaaaa BRaaaabb CFccccdd AVaaaa BRaaaabb CFccccdd C-d
+11	1	0	1	N-b BFc ALd ARef BFg ALh ARij BFk CVlmn N-op BFq ARrs BFt N-uvv
+11	2	0	1	A-abc BRdd FFb CVc BRdd F-b D-eeeaa F-b BRdd F-b D-eee
+12	1	4	1	ARbcdefghijklmm BRnopqrstuvwxyy
+12	2	4	1	ARbcde BRfghi CFjkl DFmm ARnopq BRrs ARtu CFvw DFxyy
+13	1	2	1	A-bc BRdd CFe BRff CFg BRhh CFii BVjj CFk C-k
+14	1	4	1	Z-z A-aa ARaaaa BRbbbc CFddde ARffff BRggh CFiiij AVkk B-lm CFnnnopppq A-r
+14	2	4	1	Z-b A-cc ARcccc BRddde CFfffg ARhhhh BRiij CFkkkl AVmm B-no CFpppqrrrs A-t
+15	1	0	1	A-bcde ARfghijklm B-nnnn ARopqr CVstuvwxyz
+15	2	0	1	A-aa ARaaaa BVbbbb A-aa ALaaaa AVaaaaa A-a
+16	1	4	1	I-b VRcc W-dd PLe CFf VRgg W-hh PLi CFjj BVk CVl VRm W-nn PLo CFppq C-q
+16	2	4	1	ARaabbc BFd ARaabbc BFdd BVed ARabbc BFdd B-dd
+18	1	4	0	A-abc ARabc BFddef B-ddef AVabc A-abcabcabcabc BFddef A-abcm
+18	2	4	0	A-cdef ARabcdef BVgggg AFcdef BVgggg AFcdef AVabcdef A-abcdefabcdefabcdefabcdef BVgggg AFcdef A-abcdefx
+20	1	4	0	D-da ARaaaa BVbbb ARaa
+20	2	4	0	A-ababcdef BRghij CFcdef BRghij CFcdef DRklmknlmodef BRghij CFcdef C-y
+21	1	4	0	A-abcabc BRabcabc CVabc DVabcabcabc ERabcabc AVabc BRabcabc DVabcabc ERabc F-d
+21	2	4	0	A-abcabc ARabcabc ALbc BVabcabcabc BFabcabc ALabc ARabcabc BVabcabc BFabc B-d
+22	1	0	0	N-mcd AFababcdababcd BFeeeefgcd AVababcd BFeeeefgcd AFababcd A-n
+22	2	0	0	C-f ARaabaab BLcccd CFef AVaab BLcccd CFef C-eef
+23	1	4	0	N-yab ARabab CFc BLab ARabab CFcabab ARabab CFc D-aaaaaa
+23	2	4	0	I-aaa VRaaaa VVaa VRaaaa VVaaaa VRaaaa V-aaaaaa
+24	1	0	0	I-ijj AFabab AVab AFabab A-abab
+24	2	0	0	A-a BFbccdbccdbccd BVbccd BFbccd BVbccd B-bccd BFbcc B-d
+26	1	4	0	I-if VReeaebfeeaebf VVeeaebf VReeaebf
+26	2	4	0	A-yaa BRaaaa CFbbaacdaa BRaaaa CFbbaacdaa DVaaaabbaacdaa BRaaaa CFbbaacda C-w
+27	1	0	0	A-aa B-bcdc CFeefe D-gghhhi CFeefe EVjjjjjjj A-aa
+27	2	0	0	A-aa BFbcbc AFaaaa DVdddddd AFa AVaa AFa AVaaaaaaaaa A-f
+28	1	2	0	A-a AVabcabcabcabcabcabcabcabcabc BVddddd B-efgefg BRefgefg BVefgefgefgefgefgefg BRefgefg B-efgefgefg
+28	2	2	0	A-a BVbcd B-bcdbcdbcdbcdbcdbcdbcdbcd C-ei F-j D-fgh DVfgh DRfgh D-fgh DVfgh D-fghfghfghfghfgh DRfgh D-fgh DVfgh D-fghfgh
+29	1	3	0	A-aaaaaa ARaaba BFc ARaaba BFc CVdd ARaaba BFc AVaabae CVdd ARaaba BFccc A-aaaaaaaaaaa
+29	2	3	0	B-bbbbbb BRbbeb CFd BRbbeb CFc DVdfdg BRbbeb CFc BVbbeb CVc DVdfdg BRbbeb CFccc B-bbbbbbbbbbbb
+30	1	4	0	A-ccd ARcccd AVd ARcccd AVccd ARccd AVcccd ARccd AVccd A-ccd
+30	2	4	0	A-aabaca ARaababacaaababaca AVaabaca ARaabaca AVaababaca ARaabaca AVaabacaaaabaca
+31	1	0	0	D-ed ARababcdababcdababcdababcdababc A-d
+31	2	0	0	A-y BRaabaabaabaabaa B-b
+32	1	0	0	B-eec BReeceeceeceec BVeeceec BReeceeceec B-eec
+32	2	0	0	A-aabaab AFaab ARaab AFaab AVaabaab AFaab ARaab AFaab A-aab
+34	1	2	0	C-fe ARaabc BFd BVe ARaabc BFd BVe AVaabc BVde ARaabc BFd B-e
+34	2	2	0	B-d ARabcabc AVabc ARabc
+35	1	3	0	I-f VRdefdefdefdefdef VVdef VRdefdefdef V-def
+36	1	4	0	I-i ARababababab AVabab ARab A-ab
+36	2	4	0	AFabab ARabab AFab AVab A-ab AFab B-a
+37	1	4	0	A-a BRbcdbcd AVa CVbeg BRbcdd AVa BRbcde DVf BRbcd A-a
+37	2	4	0	A-a ARaaa AVa ARa AVa ARaa AVa ARaa AVa ARa AVa A-b
+38	2	1	0	AFaaabaaab BRaaaaaa AFaaab BRaaaaaaaa AFaaab Z-xx
+39	1	0	0	AFabc A-abc BRdef AFabc BRdef AFabc BRdef AFabc BRdef AFabc A-m Z-z
+39	2	0	0	A-aa AFa AVa AFa AVa AFa AVa AFa AVa
+40	1	4	0	N-n A-ababcd B-eef
+40	2	4	0	A-a ARbababa BFcdcd C-efa
+42	1	3	0	A-nabcdabcd AFabcd A-abcdabcdabcd AVabcd A-abcdabcdabcd AFabcd A-abcdddm
+42	2	3	0	A-abcd B-abce ARabcd BRabce ARabcd BRabce A-abcd B-abce A-abcd B-abce ARabcd BRabceee
+43	1	0	0	A-aaba AFca ARaaba AFca AVaaba AFca ARaaba AFca A-a
+43	2	0	0	A-ab AFc ARab AFc AVab AFc ARab AFc A-a
+44	1	0	0	I-i AReabeabeab AVeabeab AReab VReab AVeabeab VReabeabeab V-eab
+44	2	0	0	W-w ARabcabcabc AVabc A-abc ARabcabc AVabc A-abc ARabcabcabc AVabc
+45	2	2	0	AFaabaca AVaabacaaabacaaabaca AFaabaca AVaabac A-d
+46	1	1	0	N-a A-aaaabacaaaaabacaaaaabaca
+46	2	1	0	ARaaaaaaaa B-bbbbbbbb A-aaaaaaaa B-bbbbbbbb A-aaaaaaaa B-bbbbbbbb
+47	1	2	0	I-aa VRaabacaaabaca AVaabaca VRaabaca A-aaaaa
+47	2	2	0	A-aa B-aabaca BRaabaca BVaabaca B-aabaca C-aaaa
+48	1	0	0	A-a BRbcbcabcbca CVd BRbcbca D-c
+48	2	0	0	A-a BRbcb CFda BRbcb CFda DRe BRbcb CFda D-d
+50	1	1	0	AFabcdef AVabcdefabcdefabcdeg
+50	2	1	0	A-abc AVabcabcabd
+51	1	1	0	Z-z N-m ARabc A-abc AVabc ARabc A-abc BFdef ARabc AVabc ARabc BFde B-a
+51	2	1	0	VReabeab VVeab VReabeab VVea VReab VVeab VReabeab O-e
+52	1	3	0	I-i VReabeab VVeab VReabeab
+52	2	3	0	A-ab BRcdecde BVcde BRcdecde B-f
+53	1	4	0	D-abc AFabc E-abcabcabcabcabc AFabc E-abcabc AFabcabc E-ab
+53	2	4	0	B-aabaca BFaabaca BVaabacaaabacaaabaca B-aabacaaabaca BFaabaca BVaabacaabaca BFaabacaaabaca B-aaba
+54	1	2	0	A-aaaa ARaaaaaaaaaaaaa VRaaaaaa VVaaaaaa VRaaaaaaaaaa VVaaaaa VRaaaaaa V-aaa
+54	2	2	0	A-aa ARaaaa AFaa ARaa AFa BRbaa ARaaaaa BVbaa ARaaa A-a
+55	1	1	0	C-d A-abc ARabcabcabc BLe AVabcccabc ARabc
+56	1	4	4	A-a BRabcd CVeefd BRabcd D-d
+58	1	0	4	A-a BFbb CFcbc D-deffdefg ALa CFc B-bb CFcb
+58	2	0	4	A-aaa BFbbbbbbbb CVcccccc EVeeeeeeeffffffffff ELg CVccccccc BFbbbbbb BLg CFcc CVbbbad
+59	1	2	4	A-ab BFcdc CLe DFffghh EVjkj FFmnm GLooo BFc HLpp JFq K-r
+59	2	2	4	AFabc BLde CFfg DLh EFijj F-km
+60	1	0	4	I-iiiiii TLt IFiiiiiii O-o
+60	2	0	4	A-aaaadaa AFaabbbddb A-aadd C-c
+63	1	1	4	A-aabccaccaaa BFdefedefg AVaa BFdefedefg C-dedddgggggdegffdhghgdgefeg A-abcaaagag
+64	1	3	4	A-abc BRdbdaccc CRdebbedcbccff DVgggggggffhijehe A-ababffcchae
+68	2	2	4	AFaaabab BFcc AFababab A-y
+70	2	3	4	I-fp A-adfffd ALf D-gd DVffd F-fdfdfdffaff G-df
+71	2	1	4	AFaa BFb AFaa BFbb CLcd AFa BFbcb B-b
+72	1	1	4	AFaabbbcddeeae BVbbabbffghghh CVichichighgjcjjcjckcka DVkklcll EVkjkcbkhhakk
+75	2	2	4	A-aa BFbaabbbb CLacd DVe EVf D-ee BVabb
+78	2	3	4	A-a BFb DVcd ALa E-eef BFb DVcd F-gggh
+79	2	3	4	AFababba B-bbbb C-ba D-b
+82	1	4	4	A-abc B-def C-g D-fhi
+82	2	4	4	A-abc BFdd BLe BFdd BLf CFg C-y
+85	1	1	4	A-abcd BRef CLgh BRef CLgh BRe DVijkl A-c F-m
+86	1	0	4	A-ababsb BFcdce AFab CFfghi AFab DLjkl EFmnoa GFpqhcr A-ab
+86	2	0	4	A-aabacbca D-ddd DLb A-aab ALe F-ffghbh A-aaaba J-jcckl JLm F-ffghbaaa Q-a
+88	1	3	4	A-a B-bbbcb C-ccccdecece D-fffff E-ggfg F-ccccc G-hh
+88	2	3	4	A-a BFbcb CFddd DLeeffghhhh EFiii GLjkji ALa BFb
+90	2	4	4	A-ab BLd C-f DLce FLgh KLij L-vw
+91	1	1	4	A-aa B-bbbbbbbbbbb C-ccdceeeeeefe B-bbbbb D-eee E-faag
+91	2	1	4	A-aabc D-ddeee E-ded J-jkklmlj O-oopqrkk F-dde U-uvw
+92	1	4	4	ARabab BRacaca CVde DRfcfg E-hhd
+93	1	1	4	A-a BFbcde C-ff D-ghigj E-kmno D-gy
+93	2	1	4	A-abaa BFcdee CLfffg DFhiihjj ELk FFlmn DFho D-p
+94	1	2	4	A-aaaaa BFabcdabd CVeeeffggggg
+95	1	4	4	A-abc B-eeef C-ghi
+98	1	3	4	A-ab B-cd C-af A-ab D-ag
+98	2	3	4	A-ab C-cd B-af A-ab D-a
+99	1	2	4	A-aab B-cd C-ef D-gh E-ijkkk A-al F-mm
+99	2	2	4	AFaaa ALc CFdef CLcdf DFhhi DLjjjkl EFahhhamnn E-o
+100	2	4	4	A-abcdddbaabe BVfff CFggggf DVb E-hhbfb F-jjjkba H-ggmmm J-aabaaaaa K-aaaaa
+103	1	4	4	A-aaaaaaa ALb D-def A-aaaaa ALc I-i
+103	2	4	4	A-a BFbb CVcde BFb B-f
+104	1	4	4	A-a BFababa CFcc DFddd BFababa CFcc DFdddd
+104	2	4	4	A-a AFababa BFccddd AFababa BFccddd B-d
+108	1	2	4	ARabcdedfghij BRklmlnop CRqmrs DRabcrtmvuwmt
+109	1	4	4	A-aaaaaaaa B-bb C-bbbbbbbbb
+109	2	4	4	AFaaaababac B-df BFadaeaeabcfada
+110	1	1	4	AFaaaa BVbcd AFaaaaa BVbbcdb AFaeeea
+112	1	3	4	AFabbccc BRdedffgggffgggg AFaggbbba C-ffa
+114	1	0	4	AFablcdeablcde B-fghl AFcde
+114	2	0	4	A-abcbdebibibifabcbdebibibif B-bbcbcbdebibibihf
+116	1	1	4	A-aab B-cdd A-aab B-cddd
+116	2	1	4	A-abcd ARabcd
+117	1	2	4	A-aa BFbcb AFaa CFded AFa A-a
+118	1	4	4	AFaabccd BFefgh
+119	1	1	4	A-abab B-ccc C-dd D-eeeeff E-gg
+119	2	1	4	A-aaaa B-bb C-c D-dd E-ee F-fgg
+122	1	1	4	A-aabc BFdedfdefddeffdfdddddddf AVbcccc CFghghhghghgggghggghgi DVjkkkkkjkkkkkk EFlmlmlmlmmll F-no
+123	1	1	4	A-abacabac B-dedfdedf A-abac
+123	2	1	4	AFaaaa BVbbbb AFaa
+124	1	2	4	AFaabcddedcfaabcddedcf BFghigggijghigggij CFkllkll DVmnnmk EFmnmn FFnnnnnn GFoooopqqpqq HVrrssssststsstutututt IFvvvvvxxvxx
+125	1	3	4	AFaaaaaa A-a B-abacdddf
+126	1	4	4	A-abcd B-efg C-hhihg
+127	1	3	4	A-aab BVccbdeffd C-gh
+128	1	2	4	AFaaaa BVbbbb AFaa CFcccc AFaaaa
+128	2	2	4	AFabacabac BFabadabad AFabac CFefegefeg AFabacabac
+130	1	0	4	A-abcabc B-hjlohjlo
+131	1	2	4	AFaa BVbc AFaa DVde AFaaaa
+132	1	2	4	AFabb A-abbabbabbabbabb
+132	2	2	4	AFaababaaababaaababaaababaaababaaaaaa A-a
+133	1	1	4	AFaabcbc B-ababcaca C-aabbaabb D-dddddddd
+133	2	1	4	AFaababa BFccdcdc CFefef DFghgh
+135	1	2	4	N-mn A-abc BVd C-efghij D-kl
+135	2	2	4	A-aa AFaa TLt AFaa C-cda
+136	1	4	4	A-a BFbaccc CVdddd DVeeee EVffff FVgggggg A-a
+139	1	3	4	A-abcd ARabcad C-fgg ALa ARad
+139	2	3	4	A-abcd ARab ALc ARadc BVaeae BLa ARadc
+140	1	3	4	AFabab BVcc AFab DFdedd AFabab
+140	2	3	4	AFaa BFbb AFa CFcdde AFaa
+141	1	2	4	A-a BFb CFdccc BFb DFefccg BFb EFcccchiijj BFb GFkkmgnblll BFb
+142	1	0	4	AFabcd A-abcd BFefgh B-efgh
+142	2	0	4	A-abcdabcd E-efghefgh
+143	1	0	4	AFababcaba BFefgefeefg CFhijkl DFmppqpprsrt A-a
+143	2	0	4	A-a AFbabab CFcccccdcccd DFeeeee EFfffffff E-g
+146	1	1	4	AFabc BFddef CFghi DFjkmn EFoopq
+147	2	4	4	A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb
+148	1	1	4	ARabcbcbdb BFefefgghfffb
+149	1	2	4	A-aa BFbcbc CFdede BFbcbc DFffffff EFgg DFff EFgg FFhhhhhhhh DFfff D-d
+149	2	2	4	AFaabbccdd BFefghghijklef B-m
+150	1	1	4	A-aabbcc B-cc
+150	2	1	4	A-abc B-dedde C-ff
+151	1	3	4	A-abc B-ab C-defg
+151	2	3	4	A-abcd B-ccec
+152	1	3	4	N-nm AFab ALc AVdef AFab ALc AVdef BVghijklmghijkl B-m
+152	2	3	4	A-a BFbcabca CFdefgdef C-g
+154	1	1	4	A-ababcdabcdab B-efgh A-ab C-ijk A-abcdab D-llmnnoo A-abcd B-efp A-ab C-ijk
+154	2	1	4	AFabacabac DLde AFaf DLde AFafag ALh AFafij ALk AFabac DLde AFaf LVlmmno AFabac DLde AFapqafijk R-r
+155	1	1	4	A-ab B-cde C-cde D-fghij
+155	2	1	4	AFababab BVcde
+156	1	3	4	A-abbacccbb BFddefddgfef CLfhijjf BFddefddgfef CLfhijjf BVdhhjjkkf B-ddgghddfgeehdfahh
+158	1	1	4	AFabas ALmn AVvt B-rava AFabsvt C-rosc
+158	2	1	4	AFaa B-bcdd C-e A-adaaddd D-fed
+159	1	4	4	AFabcdabcer FVfhhij K-aaaaaa F-fhii FLo AFabbddd J-jj
+159	2	4	4	AFaa BFbcbd CFee BFbcb AFa A-d
+160	1	2	4	A-a B-b CVa B-cdeff C-a
+160	2	2	4	AFab B-c BLd AFab A-eea
+162	1	3	4	A-aaaaccaaac B-deff C-ghi
+162	2	3	4	AFaa B-bb AFa E-eefg
+163	2	4	4	A-aaaab B-cdeab C-dddddee
+164	1	4	4	A-aaabaaaaaab BFcdcdeffggghiijjd CFkklffhiiikkkiihllj BFcdcdeffggghiijjd DFkklffhggi
+165	1	4	4	A-abb B-cdefgffdefghh
+165	2	4	4	A-aaab B-cdbb C-eeff D-gggghijkll F-gginnnn D-gggghijkjk G-oopp
+168	1	0	4	AFababab BFaccddaccdd B-a CFefef DFghg D-j
+168	2	0	4	AFab A-abbb AFccd A-d
+170	1	1	4	AFabab BFcd CFeefm AFab FFg DFhhij ELk E-m AFab ALg A-mn
+170	2	1	4	AFabab BFcdef AFab CFghij C-k AFab ALg A-n
+171	1	2	4	A-abab BLcd CFefef
+173	1	1	4	AFab BLcd CFef DFghi D-kmmmnn AFaopp EFqrs E-t
+173	2	1	4	AFabc BFcddecdd DFmnnoo AFaq EFhihj FFklrss G-ttu
+176	1	1	4	ARabcbabcb BFccdbccdb
+179	1	4	4	A-aabcdd B-aapaef A-aaggdd CVaahiaklm D-ano
+179	2	4	4	AFaabcddaab B-aaa AFaaeedda B-abffaa A-aaadd
+180	1	3	4	A-uvmmn B-aabbccdeffgghmnh C-ijkklopqq D-rrrrrrsttu
+180	2	3	4	A-abc BFbbb CVcc DVdd BFbb EVec BFbbb FVffff BFbbb EVc CVc BFbbbbbbbbbbbbbbb B-b
+183	1	4	4	A-abcdeedf AFabbcdedfabbcdedfabbcdedf
+183	2	4	4	AFabcdeedabcdedabcdedabcde A-d
+184	1	4	4	AFabcdabceabcdabce BRffffabceffffabc C-ggghiiih DVjkjkjkkkjjjdjkjkjlmdjkkjffll AFabcdabceabcdabce EVnnnnooonnnnnooonnnnnnnnnnnnnooonnoonnnnnnnnnoonnnnnnnnnnnnn AFabcdabce BRffffabceffffabc C-ggghiiihiiihppppfffp
+186	1	3	4	AFabcdeffgabcdefffe BVfffffhii A-abej CRjjkjjjkkkjkkkjjljlhjjljllh DLaagghababgggghhed A-abbabbaaa AFabcdeffgabcdefffe BVfffffhii A-abej CRjjkjjjkkkjkkkjjljlhjjljllh DLaagghababgggghhed A-abbabbaaaa AFaaaaaa CRjjkkjjkkjjkkkkkkkkkkkkkkkk AFabcdeffgabccabccccccccc BVfffffhii A-abej CRjjkjjjkjkjkkjjljljhjjljllk DLaagghababgggghhed A-abbabbaaaaaa AFabcbcgfh CRjjkjjkjjjjga
+188	1	0	4	AFabcdeeefghabcdeeefgh A-abcdeeeee AFabeeeeh
+188	2	0	4	AFabcdeeabcdee BFdfghaddh B-y
+189	1	0	4	A-a BFbcbdd CLeefghh BFbccii DVjjjhhhgggffhhkk ERmnmnnnmn BFbbeeeoocebbbbb DVjjjbbbgbbbbcceeec FVb BFbcb DVdjjjjj ERmnmnnnmnnnmbhffoobbhhh D-jjjjejbja
+190	1	0	4	N-ab A-abcdn B-efghm A-abcdnefghm
+190	2	0	4	A-a AFab BLc CRde AFab BLc CRde
+192	1	1	4	A-a AFabb BRcdefghae AFaafgaaagaaag D-igiiia
+197	1	1	4	A-a AFacad CFefgh DFijkk
+197	2	1	4	I-ab A-acad EVe B-eafg C-hijkk
+198	1	3	4	ARaabcc B-d BRddefeff CLggggh DRjkmm A-aabcc E-n
+198	2	3	4	A-aabc D-ddddd E-efec G-ggggggh I-iiii J-jkllmnmo A-aabc P-p
+200	1	0	4	AFaab CVccd A-aaab CVccc
+202	1	2	4	AFabab BVcd AFab CFefef BVcd DFghij BVdg AFabab EFkbk EVm FFnoo BVcd G-qr AFabab EFkbk EVm AFabab G-sst
+202	2	2	4	AFaaba BFccbde CLf AFaaggh E-jk AFaabgaa A-c
+203	1	0	4	A-a BFbcddcc C-eceeddd D-fff E-gggchh BFbbbcbddcc
+203	2	0	4	A-ab CFc CLe FVf FLg TFt TLdh FVf FLij KVklm KLnopqrs CFc CLe TFt TLd FVf UVu V-v
+204	1	4	4	A-a BRbcde CVff DFghgh BRbcde EViiih DFggh A-ah
+205	1	1	4	AFaa BLab CVc AFaa A-a
+206	1	4	4	ARabcdabce BRfgbcdfgbce CRhgbcdhgbcg DRihgbcdihgbce ARabcdabce BRfgbcdfgbce CRhgbcdhgbce DRihgbcdihgbce ARabcdabce BRfgbcdfgbce CRhgbcdhgbce DRihgbcdihgbce
+207	1	2	4	N-a A-bcdefc B-hijk
+207	2	2	4	A-a BFbcbdbc C-ddd
+210	2	0	4	A-abc B-def A-abc B-def
+211	1	2	4	AFabcde BVabab AFabcdeabcde
+211	2	2	4	AFabcde BFabab AFabcdeabcd A-e
+212	1	4	4	AFabbbccbc BVdddb AFacccc CVeef AFababaca CVeee AFacdccbc CVee AFac BVddghgigbgiga CVeee AFacdccc CVebcceee AFacda
+213	1	0	4	AFabcde BRfgfggg AFabcde
+214	1	0	4	AFabbdefg B-ababb AFabbdefg B-ababb
+214	2	0	4	AFabb BFccde AFababbabb BFccde AFababb
+215	2	3	4	A-abbcde B-fg C-hhijk
+216	1	4	4	A-ab BFcde CVfgb BFcde CVfg D-cc
+216	2	4	4	A-y BFabcbd C-ef B-aa D-ijk BFabcbd B-amna D-ogipqr
+219	1	0	4	A-abc B-defg C-hi D-jk E-lmno
+219	2	0	4	A-abccdefgd B-hh A-aabc
+220	1	3	4	I-ii AFaaaaaaaaaaaaaaa
+221	1	0	4	A-a B-bcde C-fg B-hijk
+221	2	0	4	A-a B-bcdef G-g H-hijklmnopq
+222	1	1	4	A-abcde B-abab A-abcdeabcde
+223	2	4	4	A-ab B-ccdef A-ab
+227	1	4	4	AFabcabc BFdefdef
+227	2	4	4	AFabcabc BFdede
+228	1	1	4	A-aabcd B-ee A-aabcd
+229	1	2	4	ARabc BRde CFccc DRfgfgh ARabc BRde CFccc
+229	2	2	4	AFabc B-dedef AFabc
+231	1	2	4	AFabcde BRfgfgfgfgfgfgfgfgfgfgfgfgfgfg AFabcde
+232	1	4	4	A-a BRbccd ALa BRbccd A-a
+235	1	0	4	N-n ARabcd NVn ARabcd NVn ARabcd
+235	2	0	4	A-a BRbbcb AVaa BRbbcb AVaa BRbbcb
+237	1	3	4	A-a AFa ARaaaaaa AFa ARaaaa AFa ARaaab AFa ARaaaaaa AFa ARaa A-a
+237	2	3	4	I-a BFba ARaabaaabaaaba BFba ARaabaaaba BFba IVa ARaaba BFba ARaabaaabaaaba BFba ARaaba BFba
+239	1	3	4	AFaab BRcc AFaab BRcc AFaab BRcc AFaabaab
+243	1	2	4	A-a BRbbb CFccdd
+245	1	1	4	A-abc B-ddedd A-abc
+245	2	1	4	A-abc BVdefghi A-abc
+247	1	3	4	ARabbcd BFabbecbce ARabbcd BFabbecbce
+250	1	3	4	AFab A-abababababab C-c
+250	2	3	4	ARababababababab A-c
+251	1	0	4	A-ab ARaaab AFab
+252	1	4	4	ARabaaaabaaabaababababaaaab BFbcd
+254	1	0	4	BFaa CFbb BFaa DFcc BFaa EFdd BFaaa
+254	2	0	4	I-i AFaa B-bb AFaa C-cc AFaa D-dd AFaa E-e
+258	1	1	4	AFaaabaaab BFcdcdcdcd CFefef DFghgh CFefef AFaaab BFcdcd
+258	2	1	4	AFaabb B-cde AFab
+260	1	2	4	I-ij AFabbcd BLtuv CVef C-g
+260	2	2	4	A-ab B-acccd C-eeef
+261	1	1	4	A-a BFbbbcbcdebfbbb CVghigghiikbebfbeee BFbcbcbbcbj DVkkkkkllabmaambbm EFaabbbbnnnnnnmmbnnm DVkkloolojjnnnnnmkkbmkbbkjjjjjbbnnbgkkkkkkaabbbppppbcbbb BFbcbbbccbcoomkkjjjjknnmkk CVgbbkbbbbbnnnnnn
+262	1	3	4	A-a B-abacd C-effgh D-abi A-a
+262	2	3	4	A-a ARabc ALd B-e BRfef CLggh ARabc D-a
+264	1	2	4	A-aabcbc BVdefg A-abcch CRiiiihiiiihijjkkkkiiiil DVmmnnnmh CRiiiihiiiihijjkkkkiiiil DVmmnnnmh CRihihhhjkkhhiiiihiiiiikk A-abc CRihihhhjkkkhkhiiiihjjkkkkiiil D-mmnnmh
+266	1	1	4	N-nm A-abceb B-abced C-abaddd
+266	2	1	4	I-i AFabacdbacabacdbae A-abacabae B-aeae
+267	1	0	4	A-abcabc B-defg
+267	2	0	4	A-abab B-cded
+268	1	0	4	A-a ARabababababababab BRcdcdcdcdcd CVeeff A-aaaa
+269	1	1	4	AFabcd BVeee A-afghg CRijijijhh ALaffkk AFabcd BVeee A-afghg CRijggk D-la
+270	1	3	4	N-mno AFabab B-eccfgdhi AFajb C-dkbdlp AFaa D-ddqrstd
+270	2	3	4	A-aabd BFcdcd BLc CFefghi CLd BFccm DFddddhdv DLd BFccg EFhhi ELj F-xxhy
+271	1	2	4	ARabab BFccdccd CVefefegeg ARabab BFccdccd
+272	1	3	4	AFababab BVccc AFababab BVccc C-abbb
+272	2	3	4	AFaba BFccd AFaba ALe CFff CLg D-a
+274	1	0	4	N-n AFabcdabcd B-efghij A-abcd C-dkl D-aao
+274	2	0	4	BFabab C-cde BFaba B-f
+275	1	4	4	AFabcd A-abcd BVefgh AFabd C-ijk D-l
+275	2	4	4	AFaa AVb AFaa AVb C-cdef AFaa AVb D-ghija
+276	1	1	4	A-a BFbcdbccdccdc AVa CReffgghggeffh BFbcdc DVijgijgkkkkkijkkijkh CVegjeggjj CReffggheeefggffgg DVijkkkkhkijggg E-kg
+277	1	3	4	A-a BFbcbdeefg ALa CVheij DRklkleemdd ALa BFbcbdeefg B-bbd A-aa
+278	1	3	4	A-abcde B-fghiiiij
+278	2	3	4	A-ab ALcd BFefgh C-iij
+279	1	1	4	A-a B-bc CFd D-ee BFb D-ee EFf ALa EFfi FFjjhhkjjhhlmk
+279	2	1	4	A-abc BFddeebeef CFgghggi DFjklkmnojklkmn D-p
+280	1	0	4	A-aaa BRbbbb CRccdc EVee FLfff GRgghh JRjjj KRklk B-bb
+280	2	0	4	A-a B-bcdefg C-h
+282	1	3	4	A-a BFbcdbcdbe CFfghi DFjklmnop ELo F-pqrsr
+282	2	3	4	A-a B-bcbd E-efffk B-bcbd E-efffk B-bcb E-efffdh ELihihihj L-llmnnnnnnooop Q-bcbdrt QVsetuuvw Q-y
+283	1	4	4	A-aa BFbcbc CFd BFbc
+283	2	4	4	A-ab BRcdcd BLe CFfg
+284	1	1	4	A-ab B-cdcdcddee C-ffd D-fffg E-hhiihj F-kkl G-mmnmmmmo H-mmnmmpp I-dgnqrs
+284	2	1	4	AFaaaabcdaef BFghi CFj DFmnmopqrj F-stuv
+285	1	2	4	A-a BFaba CVcdcd D-ef CVdcdc C-d
+285	2	2	4	AFaaba BVcdcdee BLf B-ccdcd
+286	1	4	4	A-ab BRac CFdefgh AVab BRac CFdefgh AVab BRac CFdefgh A-ab
+286	2	4	4	A-ab BRcdefg ALab BRcdefg ALab BRcdefg A-ab
+287	1	4	4	AFabcaaa B-deef C-ggh D-ijklm AFaa E-ann
+287	2	4	4	AFabac DVdef AFabgabg ALh IViijjkllm ILn N-nonpnoopqq RVrrstuv AFabacabg AVw Y-yy
+288	1	0	4	ARabab BVfgh CViiiijj D-klamklkk
+290	1	2	4	A-aabbbb BFccdefg C-hhhijh BFccicj
+290	2	2	4	A-aabc BFddd C-e CFfgfhffiekd DFnnoonn EVpp ELn EVd CFfgf F-ffer
+291	1	1	4	N-nm AFabab BVcdcd AFabab CVefef C-gh
+291	2	1	4	A-abc BFdd C-ee BFdd D-ff E-g
+293	1	3	4	A-aaaaa BFbcbc CVdede ALaad BFbcbcbcbc DVfgfgh BFbcbcd CVededeb ELijkih EVijkijjkjjkijjmmmmmmijkijjkjjkijjmmmmmmhijijkijkkjjjjkmmmnkijkijjjj B-bcbbbbbbbbbbkjddbbbbkjddnmmmmdddd
+294	1	3	4	A-abab B-c BFdedfdedf CVghgh C-i
+294	2	3	4	A-abab I-i C-cdcdcdcd E-efgefg H-h
+295	1	3	4	N-n A-mooab B-cdefgh LVi A-moab B-cdefjkl C-q
+295	2	3	4	A-ab BFcd BLe CFffg CLh BFcd BLe CFffi C-j
+296	1	4	4	ARaaab BFacde ARaaab BFacde CVffgh BFacde CVffgh BFacde
+298	1	2	4	AFabca B-dde AFaba C-ffg
+298	2	2	4	AFabcca B-ddeeff AFabcca C-ab
+299	1	2	4	AFabab AVaaacccc AFadddeef B-ggg
+302	1	4	4	AFabcd BFdefg CFhijkmnopq C-r
+303	1	1	4	N-n AFabcdefg A-abcdefg BVhhijkhhijk C-lmno
+303	2	1	4	A-a B-bcdebcde C-fgfg D-hhi
+304	1	2	4	A-a BFbbbbbbbb C-c DRddeefgddeefg AVaba BFbbbb C-c
+307	1	3	0	A-bc ARdefg BFhi ARjklm BFno AVpqrs ARtuvw BFxyz
+307	2	3	0	A-a ARaa BFbb ARaa BFbb AVaa ARaa BFbbbb AVaa
+308	1	0	0	ARaaba ALa ARaaa BFcc ARaabaa BFcccc BVa CRdede CLf ARaaba ALa BFccccc B-c
+308	2	0	0	BLbb BRbbcbdbbd CFef BRbbcbd C-efef BVbbbd DLghgci BRbbcbd CFef C-efef
+309	1	1	0	A-b BRcdef CLgh DFijk CLlm DFnoppp
+309	2	1	0	A-b ARcdef BVg AFhij BVk AFlmnnn
+310	1	2	0	ARbbbb CFccd CVa ARbbbbbbbb CFccd CVa ARbbbb CFccdd C-a
+310	2	2	0	A-b ARcc B-dd CFee DFff ARgg BRhh ARii BRjj CFkk DFll ARmm BRnn CFoo DFppp
+311	1	4	0	W-wy ARaa AFb ARaa BFbb CRcc CLd BFbb ARaa BFbb CRcc CLd BFbb B-bb
+311	2	4	0	C-b BRccdee CFff DVggh CFii BRjj CFkk DVllm BRnnn A-o
+312	1	4	0	I-b ERc A-d B-e TLf ERg A-h B-i TLj UVkk TLl EVm A-n B-o TLp ERq A-r B-stu
+312	2	4	0	A-bb ARccde BFfgg ARhhij BFkll CVmnopq AVrrst BFuvv ARwwxy BFz
+314	1	2	0	W-wy ARaaaaabc BFaaad WVwy ARaaaabc BFaaaddaaad W-wy
+314	2	2	0	A-b BRccd CFef ALg BRhhi CFjklm A-n
+315	1	0	0	I-b VRccd ILe VRffg CFhi VRjk ILl VVmn CFop V-qrr
+315	2	0	0	A-bb BRccd ALee BRffg CVhh BRij A-kk BVlm CVnn BRopp A-q
+316	2	3	0	ARabab BFcd ARabab BFcd CVababab ARabab BFcd CVababab
+317	1	0	0	A-bbbb ARccd CRe ARffg CRh BFiij CFk BVllmn ARoop CRq BFrrs CFt BVuvwx BFyyz
+317	2	0	0	A-aaaa BRbbcdbbcd CFeeed DVaaaa BRbbcd CFeeed DVaaaa CFeeeddd C-f
+318	1	1	0	A-abc ARabc BFbc ARabc BFbc CVabc ARabc BFbc ARabc BFbc CVabc BFabc CVabcabc BFabcabc D-d
+318	2	1	0	A-abc ARabc BFde ARabc BFde AVabc ARabc BFde ARabc BFde AVabc BFdde AVabcabc BFddedde C-f
+319	1	0	0	N-b A-c ARde BFf CVg ARhi BFj CVk ARlm BFn B-o
+319	2	0	0	A-ab BRbcbc CFbbc DVbdc BRbcbc CFbbc DVbdc BRbcbc CFbbcbbc
+320	1	1	0	N-b ARcdefghij BFklmn ARopqrstuv BFwxyz
+320	2	1	0	AVbcde ARfghi BFjklm ARnopqrstu BFvwx B-y Z-z
+322	1	2	9	N-b A-cccc ARddde BFfg ALh ARijkl BFmn CVoopq DVrstuvw ALx ARyz
+322	2	2	9	I-b A-cccc ARdddd BFee ALf ARgggg BFhh CLij DVkk EVll ALm C-nn ARo ALp BFqq B-r
+323	1	2	9	N-b A-c BFd AReeff BFgh ARi BFj ARklm BFno ARpq BFr CVst BFuvw ARxy BFz
+323	2	2	9	A-ab BRcccc CFbb BLc CFb BRccc CFbb BLcc CFb ELe CFbbb BRcc CFbb BLc CFbbbbb C-f
+324	1	4	9	A-a BVb CRccde BFbbe CRccde BFbbe AVaa BFbbbb
+325	1	3	9	A-ab BRcc GLdd CFee D-ffb BRcc GLdd CFee D-ff EVgg GLdd CFee D-ff E-gggg
+325	2	3	9	A-aa ALaa B-bb CLcc DFdd EVee ALaa BRbb CLcc DFdd FVff BVbb CLcc DFdd EVee E-eeee
+326	1	3	9	N-bb A-cc ARdefghijk BRlmno CFppqr ARstuv BRwxyz
+326	2	3	9	W-aaaa ARaaabaaab BLaaac CFddda ARaaab BLaaac CFdddaa DRefefg CFdddaaaaddd C-a
+327	1	0	9	A-bc BFddef ARgg BFhhij ARkk BFllmn A-oo BVppqr ARss BFttuv ARww BFxxyz
+327	2	0	9	A-aa ALaa BFbbbc ARaaaa BFbbbc ARaaaa BFbbbc AVaaaa B-bbbc ARaaaa BFbbbc ARaaaa BFbbbc A-aaaaa
+328	1	3	9	A-a BRbbcb C-ddddddd
+328	2	3	9	A-b ARccc BFd AFeeeeee A-e
+330	1	3	9	N-b A-cc ARdefghi BFjk B-lm CVn ARopqr BFst B-uv DVwx D-yz
+330	2	3	9	A-b B-c BRdd CFee DLf BRgg CFhh EVii BLj BRkk CFll A-mm
+331	1	2	9	N-bc B-de ARfghi BFjkl ARmnop BFqr B-st CVuvwx AVyz
+331	2	2	9	I-bc J-d VRef CFgh VRij CFkl AVmm VVno CFpqr C-s
+332	1	4	9	I-b VRc W-d VRe W-f CFgh JVi VVjj VRk W-ll CFmn V-ooo
+332	2	4	9	A-aaaa BRbbbb ELbbcb BRbbbb ELbbcb CFdededede DVffffffffff BRbbbb ELbbcb E-bbcb CFdededede DVfffffffffffff
+333	1	3	9	A-ab BRbbb CFdd BRbb CFdd DVee CFdddd C-d
+333	2	3	9	A-a VRvvv CFcdce V-vv CFcdce BVbb CFcdcecdce C-cdce
+334	1	0	9	P-b I-c VRdd W-ef CFg VRhh W-ij CFk VRll W-mn CFo O-p C-q
+334	2	0	9	A-bb ARccdd BFeef CFgg ARhhii BFjjk CFll ARmnop BFqqr CFsstt C-uv
+335	1	3	9	A-bc B-d BRee CLffg DFhhij BRkk CLlm DFnno EVpp DFqqrr D-sss
+335	2	3	9	A-ab BLc CRddee DLg EFffg BLc CRdde DLg EFffgh FVii EFffff E-ffc
+336	1	4	9	D-ee A-abab ARabab AFabab ARabab AFabababab D-ee BRcdcd AFabababab D-eeee ARabab AFab
+336	2	4	9	A-aa BLbgbg CRcgcg DFbgbg CRchch DFbgbgbgbg ELadd DFbgbgbgfh ELaa F-bbbgh
+338	1	1	f	B-aa CFbc BLa CFbc BLa DRde BLa DRde EVf DRdeg EVff
+338	2	1	f	A-aaaa V-cdef AVaa V-cdef BVgg AVaaaaaaaaaa WFww AVaaaaaaa WFwwww E-a
+339	2	1	f	AFbbcdeefghhij BLkl BFmn AFoopqrrstuuvw D-xxyyzz
+340	1	1	f	I-b A-cc B-d A-e B-f A-g C-hh B-i C-j B-k C-l A-mm D-nn ILo EVp B-q A-r B-s A-tu
+340	2	1	f	A-bbb B-c A-d B-e A-f C-gg B-h C-i B-j C-k A-ll D-mm A-nn B-o A-p B-q A-rs
+341	1	2	f	AFbcdefghijkl A-m
+342	1	4	f	AFaababbaaaaba BRcdcd B-cdcdc CVeefffee AFaabba DVgggggggghhhgghhgghhia AFaaaabbaa
+343	1	1	f	I-bb AFcc B-d A-e B-f A-g CFh D-i C-j D-k C-l D-m
+344	1	2	f	I-b A-cc BFdd B-ee CFff BFggg CFhh DVi D-j E-kkkk ELl C-mno BFpp B-qrr
+344	2	2	f	A-a B-bb C-ccddeecccee DVffggggg C-hhhccccc
+346	1	4	f	A-aabb B-cccccccc C-ddddddddeeeeeeeeffffgggggg
+346	2	4	f	A-aa BFbb DLdddd DRdddd C-cccccccc CFccccccccccccccccc C-c
+347	1	0	f	N-bbcc A-ddeeffgghh BFij B-klmm A-nn BFop B-qr CVstuv A-wwxx B-yz
+347	2	0	f	A-aabbbbb BRccc CVb BRcc DVbbbb BRcc E-bb
+348	2	0	f	AFb ALc AFd ALe BFfgh B-i
+349	2	1	f	C-b AFccddeeeeeeeeeeffffffffff BLgg BFhhhhhhhhhhhhhh B-iii
+350	1	0	f	Z-b A-cdee B-fghi A-jk DVlmnopqrs E-tt A-uvwx B-yz
+351	1	4	f	N-b ARcd BFefgh ARijkl CVmn ARopq B-rstu
+351	2	4	f	A-a BRbbc CFddd BRbbc BVbbc BRbbc CFddd B-bb
+352	1	2	f	I-b CFcdeff VRgh BVii ILj CFklmnn VRop BVqq I-r
+352	2	2	f	A-a B-bb CFc D-b CFc D-bb C-c D-b E-dd B-bb CFc D-b CFc D-bb C-c D-b C-cc B-b
+354	1	1	a	Z-z A-a BRbcbdbc B-bd
+355	1	2	a	A-aaaa AFaaaa BRbbcc AFaaaa BRbbcc AFaaaa BRbbcc AFaaaa A-aaaa
+355	2	2	a	A-aabb BFaaaa CLcc DRbb BFaaaa CLcc DRbb BFaaaa CLcc DRbb BFaaaa D-bbbb
+356	1	2	a	A-aaaa BFbbbbbb CRaaaaaaaaaa BFbbbbbb DVaaaaaaaa BFbbbbbb CRaaaaaaaa BFbbbbbb DVaaaaaa BFbbbbbb A-aaaa
+357	1	1	a	A-a BRbcdcdcdcd CFefef BRcdcdcd CFefef BRggcdef BVgg CFefef D-efefa
+357	2	1	a	A-bc BRdd CLe BRf DFgg BRhh CLi DFjj EVklmn DFoo D-ppq
+358	1	2	a	N-b ARcdefg BFh C-i ARjklm BFn C-o ARpqrs BFt C-u BFv C-w A-x E-y
+358	2	2	a	A-b BRccccc CFddef BRgggg CFhhij BRkkkk CFllmnoopq B-r D-s
+360	1	0	a	I-bb VRcc CFd VRefg CFh BVii VRjkkk CFlm C-n I-ooo
+360	2	0	a	A-aaaa ARaaaa AFa ARaaaaaa AFaaaaaa ARaaaaaaaaa AFaaaa A-aaaaaa
+362	1	0	a	I-bc VRddddd CFee VRffffff CFgg VRhhhhhh O-iij
+362	2	0	a	A-bbb ARccccccdddd BFeeff ARgggghijjjjkk BFllmm ARnnnnnnnnnnn CVopqr C-ss
+363	1	4	a	D-bb ARcccc BFdd AReeee BFff CLg BFhh CLi D-jjj
+363	2	4	a	A-ab BRcccc CFdd BRcccc CFddbddb A-aaa
+364	1	0	a	A-abab ARabababababab BRabcd AFabab ARabababababab BRabcd AFabababab ARabababababab BRabcd AFabababab A-abab C-efefefe
+364	2	0	a	A-aa BRbbbbbbbc CFdd BRbbbbbbbbc CFdddd BRbbbbbbbc CFdddd D-aaaaa
+365	1	1	a	AFbb BRccccc AFdd BReeeeee AFff A-gg
+365	2	1	a	CFcc VRvvvvv CFcc VRvvvvvv CFcc D-ddd
+366	1	0	a	A-aa AFbb ARaaaabbbbaaaaaaaab AFbaaaaaaaaabbbbaaaaabbaa A-a
+366	2	0	a	A-aa AFaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa A-a
+367	1	3	a	Z-xy I-a ARaa BFb ARaa A-aa BFbb C-cc ARaa BFbb B-aaa
+367	2	3	a	Z-b A-c ARdefg BFhh ARijklmnop BFqqqq B-rstu ARvwxy BFzzzz
+368	1	1	a	I-b J-ccc VRdddee CFff VRggghh CFii BVjj CFkkkk VRllllllll C-mmmm
+368	2	1	a	A-b B-cd CFe BRfff DLgg CFhh BRiii DLjj CFkk EVll CFmmmm B-nnnnnnnnnnnnn
+386	1	0	6	N-n AFabcd AVabcd BVefg AVabcdabcd A-d
+386	2	0	6	A-b BFcdef C-ghij DLkk EVl BFmnop BVqrstuu
+388	1	0	6	I-b A-cdee B-fffgg
+388	2	0	6	A-abbccccccc B-bbbbbb
+389	1	0	6	A-ab BFcdce C-ffgfeffgfefffghi D-fe BFcdc E-jk
+389	2	0	6	AFaabc DFdedf AFaabc GFgh AVaabcaabc DVdedf AVaabc GVgh AVaabcaabc DVdedf AVaabc GVgh AVaabcaabc DVdedf AVaabc GVgh AFaabc DFdedf AFaabc GFghh I-i
+390	2	0	6	A-c BFdefghi CFjklm BFnopqrs DFt D-uv
+391	1	4	6	F-b A-cc B-dd A-ee B-ff CLgh A-ii B-jj CLkl DVmnopqrstuvwxyz
+391	2	4	6	A-a B-bbbb C-cccc B-bbbb C-cccc D-dddd DLa B-bbbb C-cccc D-dddd DLa E-e EVffffffff FVgggggggggggggggg FLha B-bbbb C-cccc D-ddddai
+392	1	3	6	BFabab CVcd BFab
+392	2	3	6	A-a BRbbdebbcd CVffgh B-bbcdda
+394	1	3	6	A-ab BFbcde B-bcde CVff BFbcde D-gg
+394	2	3	6	I-i J-j A-abcdabcd BVefgh A-abcd C-eee
+395	1	2	6	W-ww A-aaabaaab WVww BFcccc CFd CLe CVw A-aaab Y-c
+395	2	2	6	A-bb B-cccdeeef AVgg CFhijk CVlm CFno D-ppq AVr B-ssst C-u
+396	1	4	6	A-bb AVc AFd AVeee A-e AVffffgggg A-hhhh AFiij A-k
+396	2	4	6	A-bb B-c A-d CVefghijklmnopqrst A-uuvw
+397	1	2	6	A-bb B-cc AFdefghijk CRlmnopq DVrstu ARvv BRww AFxyz
+397	2	2	6	A-bc BFdefg CRhijkl ALmn BFopqrr
+398	1	4	6	A-aaa BFbb CFcc CLa BFb B-b
+398	2	4	6	A-b B-cdef A-g B-hi
+399	1	0	6	A-bbccddeeeeefgggg E-hij CFklmn D-o E-pq CFrstu D-v E-wx CFyz
+400	2	1	6	A-a BFbc B-bc BVbc BFbc A-a
+402	1	1	a	D-dd ARaaaa EFee DVdd ARaa F-ff EFee DVdd ARaa F-ff EFee D-d
+402	2	1	a	AFaaaa BVbbbbbbbb CFcccc AFaaaa BVbbbbbbbb CFcccc AFaaaa BVbbbb DVdddd CFcccc A-aa
+403	1	2	a	A-aaaaa B-bccd A-aaan
+403	2	2	a	A-ab BFcabcabcabcab C-cccccccccab BFcabcabc
+404	2	0	a	A-aa AFaaa BFbbb BVc AFa CVdefg BFbbb DLhb DVh A-a
+405	1	4	a	A-ydd BFababababc CLddddddddd DVffgghic CLdddd BFababajc CLkdddd BFabcddllll E-llllllw
+405	2	4	a	N-aa AVaaaabacaa B-aaaaaaaaaa AVaabbcaa C-aaaaaaadca D-aaaaa AVbacaa E-aaaaaaaaaa
+406	1	4	a	N-n ARaaa AVu BFbcc ARaaaa BFbcc ARaaaa BFbcc DVdddddddddd BVcc B-ccp
+406	2	4	a	I-i A-ab ARaaabaaabaaabaaab ILi AFaaabaaab AVaaab ARaaabaaabaaabaaab AFaaabaaab AVaaab ARaaabaaabaaa CVcccccccc AFaaabaaabaaabaaab AVaaab A-aaabaaabaaab AVaabaaabaaabaaabaaabaaabaaaba AFabaaabaaab D-d
+407	1	3	a	Z-z A-aaab AVp BRccc CReb BRcccc CRebeb BRcccc DVbabebabeb D-a
+407	2	3	a	A-aa BLabc CRaaa BLab CRaaaa BLabab CRaaa B-abababababab
+408	1	3	a	I-iii HFaabaabcc HVaaaaccaabbccaaaacc IVii HFaabaabcccc IViiiiiii B-bb
+408	2	3	a	A-abb B-cccccc C-dde DVfffffffffffff EVggggggg AVbb B-cccccc C-ddddd A-bbbbbbbbbh
+410	1	1	a	AFabcdefgd AVabcdefgdabcdefgd AFabcdefgd C-i
+410	2	1	a	AFaabb BVaabb CVaabb AFaabb
+411	1	1	a	ARabcdabcd BFefgd ARabcd AVabcdabcd BVefgd AVabcd BFefgd ARabcddd
+411	2	1	a	AFabcdabcd BFefcd AFabcd AVabcd A-abcd B-efgd A-abcd CVh BFefgd AFabcddd A-i
+412	1	0	a	A-aa BRbbbbbcccccc CFdddd BRccbbb DVeeee CFdddd BRcccccccc CFdddddddd
+412	2	0	a	A-a BRbbbbbbb CRccc BRbbbbbbbbbb BVd BFbbebbe B-bbb CRccccccc CVd BFbbebbe BRbbbbbbb BVf BRbbbcbbb B-d
+413	1	1	a	A-abbb B-cccccccccccccdddccccce
+413	2	1	a	A-a B-nopcn C-cccccdcccccccccccefccccccccccdccccg
+414	1	2	a	AVaaaaaa CVm BVaaaaa CVmn DVegeg EVaaaaaaaaaaaa CVm F-avvegeg NVy CVmn
+414	2	2	a	AFaaaaaa F-c CLd A-aaaa F-ce CLdfdf AVaaaaaaiiaaaa F-c CLd E-fffgfg EVh F-ce
+416	1	0	4	I-jjjjjjjj IFjjjjj DVdj K-jjjjjj CVjjjjjj AFabab KVj AVa CLaa CVjj Y-jj
+416	2	0	4	A-aaaa B-bba C-c CVccccc D-deffghff A-aaaaa D-iiiif A-aaaaa C-cc
+418	1	2	4	I-aaaa JVbc CFddddddddddddd KVk CFdd LVdddd CVddddddddddhfhf F-gmn
+418	2	2	4	A-aaaa BFbc CRddddddddddddd CVe CRdddddd CVddddddf
+420	1	1	4	A-aaaaaaa BFbbbbbb DVdddd FVff F-f
+420	2	1	4	A-aaaa BFbbbb C-db DVe D-f
+421	1	4	4	C-ya AFabc CLa AFabc CLa AVabcaabcaabcaabc CLa AVabcaabcaabc CLa AVabcaabc CLa AFabc CLa AFabc
+421	2	4	4	I-i AFaaaabcdhaaaabcdh AVaaaabcdhaaaabcdhaaaabcdhaaaabcdhaaaabcdhaaaabcdhaaaabcdhaaaabcdhaaaabcdh AFaaaabcdhaaaabcdh
+422	1	1	4	A-aaaaaaaaa BFbbcc AVaaa BFbbcc AVaaa BFbbc B-c
+422	2	1	4	I-a A-a AVa BFbbcc AVa BFbbcc AVa BFbbc B-c
+423	2	1	4	A-abcdefag B-hhhhhhihj C-klmn D-opppqqqqr E-sssssssssssssssssssssssst A-a
+424	1	4	4	I-i AFaa AVaaaaaaaaaaaaaaa AFaaaaaaaaa A-a
+424	2	4	4	A-abbbb BVccccccccccccccdeeccccccccfgccchhhhhhhhh CFhhhhh A-bbbbbib
+426	1	4	4	AFaabcab BVddddd AFaabcab
+426	2	4	4	AFaabcab BVdefgefeefgdfdefgdfeefgdfddfghfhdfgefdefgdfdefgefdefgef AFaabcab
+427	1	2	4	A-aaaaaaaaa AFaaaaa AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa AFaaaaa AVaaaaaaaaaaaaaaaaa
+427	2	2	4	A-a B-cdef ALa CVa DVa ALa B-bcdef A-aaa
+428	1	4	0	I-ii HFababccab HVababccabababccab HFababccab O-o
+428	2	4	0	A-a BFbb C-c BFb D-ddeddded BFbb C-c BFb B-b
+429	1	1	0	A-a BFbb BVc BFb CVcccccccccc BFb B-d
+429	2	1	0	A-ab BFccdc BVccdcccdcccd BFc C-ee
+430	1	4	0	A-a BRb CFcc BRb CFc DVd EVeeeee BRb CFc D-d
+430	2	4	0	A-aa BRbc CFdddd DVef CFdd BVbc EVgggggg CVddd DVef CFdd C-h
+431	1	0	0	N-n AFabcdabcd BVefgh AFabcd AVabcd AFabcd
+431	2	0	0	A-b BFbcbc CVde BFbc DVff BFbc
+432	1	1	0	AFaabcaabc BRdedc AFaabc AVaabcaabc CVfgbcfgcfgbcfgbc BRdedc CVfgbcfcfcfgbc BRdede AVaabc AFaabcaabc BRdede CVfgbcfgbcfgbcfgbcfgbcfgbc DVfgcfgcfgcbc CVfgbcfgbc DVfgfgbfgc CVfgbc DVfgbc BRdedc DVfgbfc BVdecffgbdecffgbdecffgbdecffgbdecffgbdecffg CVfgbc C-fgbcfgbcfc BRdedcdedcdebcdebc BVdeddebcdebc AFaabc BRdedc CVfgbc Z-z
+434	1	1	0	N-n AFababcdab AVababcdabababcdab AFababcda A-b
+434	2	1	0	AFabab CFcdce AFab AVabab CVcdce AVababab CVcdce AVababab CVcdce AFab
+436	1	2	0	HFabcabc HVabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc HFabcabc
+436	2	2	0	AFaa BVbbbbbbb CVbbbbbbbbb DVbbbbbbb EVbbbb AFaa
+437	1	0	0	AFabab BVcccccc CVdddddddddd DVeeeeeeeeee AFababbb
+437	2	0	0	AFabcdabef AVabcdabef A-abcg AVabcdabefabcdabef A-bbcg AVabcdabefabcdabef A-abcg AFabcdabef A-abhi
+438	1	3	0	N-n AFab AVab BVcd AVab CVef AFab E-no
+438	2	3	0	A-a B-bcbc C-de B-bc C-de B-bcf
+439	1	1	0	I-i AFaaaabcaa AVaaaabcaaaaaabcaaaaaabcaa D-d AFaaaabcaa
+439	2	1	0	A-a BFbbcb BVbbcb C-ddcd D-eece BFbbcb F-f
+440	1	0	0	A-abb BFccdc CVeeeeeeeeeeee DVffffffffffff EVgggggggggggg BFccdc A-abb
+440	2	0	0	A-abb BFccdc CVeeee BFccdc A-abb
+442	1	1	4	N-x AFababcb AVababcbababcbababcbababcbababcb AFabbbcb AVa A-b
+442	2	1	4	A-c BFaabaaabaaaba BVaabaaabaaabaaabaaabaaabaaabaaabaddeaabaaabaaaba CVfgfg BFaabaaabaaabaaabaa
+443	1	4	4	N-nn AFaa BVbb AFaa BVbbbb AVaaaa BVbbbb AVaa BVb B-b
+443	2	4	4	I-ii HFaabbaabbbb HVaaaabbbbaab H-b
+444	1	4	4	HFababccabd HVababccabdababccabdababccabdababccabdababccabd HFababccabd O-o
+444	2	4	4	AVaabacaabac A-aabac AVaabac A-aabacaabacaabad
+445	1	1	4	H-h A-abahaba C-cc A-ag
+445	2	1	4	I-f ARabcdab EFe EVf ARabcdab EFe GVghij ARab EFe
+446	1	1	4	I-af ARabafabaf BVcdcd ARaba F-ghhhh
+446	2	1	4	A-ab BRcde BFb BRcde BFb CVfgfg BRcde D-hh
+447	1	3	4	BRab CFcd BRab CFcd DVefge BRab CFcd BVab CFcd
+447	2	3	4	A-a BRbbcdbbcd CVeefg BRbbcd B-bbcdh
+448	1	0	4	BFabcdabcd BVabcdabcdabcd BFabcd
+448	2	0	4	A-a BFbbcd BVbceb B-bbcdbcebbbcdbce BFb B-f
+450	1	3	4	AFabab BVcd AFab CVefef EVgf BVcdb CVefef AFab
+450	2	3	4	AFababcdab AVababcdabababcd AFab
+451	1	2	4	A-ab BFcdcecdce CVfghi BVcdce CVfghi BFbcde
+451	2	2	4	AFab BFabcd C-abcd D-efgh C-abcd D-efgh BFabc B-d
+452	1	1	4	I-i HFabababababab I-i
+452	2	1	4	A-ab BFcdefcdef CFghgi BFcdef CFghgi BFcdef A-ab
+453	1	1	4	A-ab AFab BVc CFdede AVab BVcc AVabababab CVdede DVffff AVababhhhhhhhh DFffggi DVi AVabhhh A-h
+453	2	1	4	A-ab AFab CFcded AFab DVhijkllmn CVcded ALabfg FVqrstopopqrst IFvvwwwwy AFab J-zzz
+454	1	2	0	A-ab BRcdedfghicdedfg AFab BRcdedfghicdedfg AFab BRcdedfghicdcefg AFab BRcdedfghicdedfg AFab
+455	1	2	0	I-ijkfffffff HVeeabeabeabeabeabeabeabeabeabeabeab HFeabeab
+455	2	2	0	I-ijk A-abacabadabacabad N-nop NVnopnopnopnopnopnopnopnopnopnop N-nopnop
+456	1	4	0	AFabccabcc BVaaadaaad AFabcc CVfffgfffg D-hihihihk
+456	2	4	0	AFabbabb BFcccc AFabb CFdddd DFeeee
+458	1	3	0	H-h AFabac B-abac CFabac B-abacabacg
+458	2	3	0	A-aa BFbcbd BVbcbdbcbdbcbdbcbd B-d
+460	1	4	0	AFabacdefabacdef AVabacdefabacdefabacdefabacde A-f
+460	2	4	0	AFabacdef AVabacdefabacdabacdcdefabacdefabacdef
+461	1	1	0	N-n AFabc BVdefgdefgdefgdefgdefg AFabc BVdefg B-a
+461	2	1	0	A-a BFbb CVcc DVcc BFbb
+462	1	2	0	N-n AFabac BVdedf AFabac CVm DVghijghijghijghij D-o
+462	2	2	0	I-ay A-aabcaabd E-efghefgh AVaabcaabd TLtt J-jklmnopqjklmnopqjklmnopqjklmnopqj
+463	1	4	0	N-n AFabacabac BVdedfdedf CVghgighgi BVdedfdedf B-o
+463	2	4	0	A-a BFbcbcbcbc BVbcbd B-bcbd BVbcbd B-bcbd BVbcbd B-bcbde
+464	1	1	0	I-ijk HFeeabeeab GVggcd HFeeab HVeeabeeab GVggcd HFeeab O-j
+464	2	1	0	A-ab BRcdcd CFefef DVefef CFefefg
+466	1	0	0	N-n AFababdeab BVgghgikgghgikgghgikgghgik B-o
+466	2	0	0	A-a B-bbcd C-bcd D-bcd E-bcd F-bcd
+467	1	1	0	I-ij AFabcabc ALt DVde DLtde AVabcabcabcabcabcabc ALt DVde DLtde AVabcabcabcabc ALt DVde DLtde AVabcabcabcabc ALt FVf FLtf AFabcabc I-ij
+467	2	1	0	A-aa BFbcbc CFd CVc CFd CVc DVeeeeee CFd CVc CFd CVc DVeeee CFd CVc CFd CVc DVeeee CFd CVf CFd CVf EVgg BFbcbc A-aa
+468	1	3	0	AFaabcaabc BRaabc AFaabc AVaabcaabcaabcaabc BVaabc AVaabc BVaabc AVaabc CVddde AVaabc CVddde AVaabcaabcaabc BVaabc AVaabcaabcaabc BVaabcaabcaabc AVaabc BVaabc AVaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabc AFaabcaabc BRaabc AFaabc
+469	1	4	0	A-a BFbb CVc BFb DVdddddddd EVeeeeeeee FVffffffff BFbb CVc BFb D-dd
+469	2	4	0	D-c AFaaba BVddedddedddedddedddeddded AFaaba C-ff
+470	1	2	0	N-y AFababcdab AVababcdabababcdabababcdabababcdabababcdabababcdab A-ab Z-z
+470	2	2	0	A-abcd BFeefe BVeefeeefeeefeeefeeefeeefe BFe
+471	1	0	0	N-n AFabcdabcd BVefgh AFabcd BVefgh AFabcd C-op
+471	2	0	0	I-ij HFabcdabcd HVabcdabcdabcd HFabcd O-o
+472	1	3	0	I-i HFaa HVa HFa HVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HFaa IVf HFa O-o
+472	2	3	0	A-a BFbbcb BVbbcb B-bbcbbbcb BVbbcb B-bbcbbbcb BVbbcb B-bbcb BVbbcbbbcb BFbbd B-b
+474	1	2	0	I-ic HFaaba FVc HVaabaaabaaabaaabaaabaaaba JVvvvwc HFaaba F-c
+474	2	2	0	A-yaab BFcccc CFaa BFcc DVbb BVcccc CVaa BVcccccc CVaa BVcccccc CVaa BVcccccc CVaa BVcccccc CVaa BVcccccc CVaa BVcccccccc DVbbbb BFcccc AFaa BFcc D-bb
+475	1	4	0	A-a EFbz BFcdcd EFbe CLfg BFcdcd EFbz BFcdcd AVaa EFbz BFcdcd AVaa EFbz BFcdcd EFbe C-fgh
+475	2	4	0	A-aabb BFcdefec CFcghhiefec BFcdefec AVaaaabb BFcdefec AVaaaabb BFcdefec CFcghhi C-e
+476	1	4	0	A-a BFbbcbbbc
+477	1	2	0	B-gg AFacacdac AVacacdacacacdacacacdacacacdacacacadc AFacacdac B-efgg
+477	2	2	0	I-aa AFababcab AVababcabababcabababcabababcabababcab AFababcab I-a
+478	1	2	0	A-ab BFcdefcdef DVgh BFcdef BVcdefcdef DVgh BVcdefcdefcdef DVgh BVcdefcdefcdef DVgh BVcdef DVgh BFcdef C-fffff
+478	2	2	0	I-ee AFabcdabce FFfg AFabce AVabcdabce FVfg AVabceabcdabce FVfg AVabceabcdabce FVfg AVabce FFfg AFabce E-eeee
+479	1	1	0	A-abcd BVefgh AFabcdabcd A-abcd BVefgh AVabcdabcdabcd BVefgh AFabcdabcd
+479	2	1	0	A-aabb ARabab AFaabb BRcdbb AVaabbababaabb BVcdccd AVaabab CVef AFaabb D-ghy
+480	1	0	2	I-ijij HFababccabd HVababccabdababccabd K-kl I-ij
+480	2	0	2	A-abab DFjk BRcdef DFjkl BRcdhief DFjkl BRcdhgef DFjkk CVjkam A-ab
+482	1	4	2	AFaaaa AVy BFbbbb AFaaaa BVbbbbbbbbbbbbbbbbbbbbbb AFaaaa
+482	2	4	2	AFabab BVdede AFabab BVdddddddddddddegegegggg AFabab
+483	1	3	2	I-ij HFabcdef HVabcdefabcdef KVkg HVabcdef HFabcdef
+483	2	3	2	I-iaoe AFabcdef AVabcdefabcdef GLgh AVabcdef AFabcdef
+484	1	4	2	I-aaaa VRvwvy CFcc IVaa VRvwvy CFccc I-aa
+484	2	4	2	AFabab BRcdefcc AFab BRcdefccc AFab
+485	1	4	2	AFabcabc AVabcabcabcabcabcabcabcabcabcabcabcabcabcabcab A-c
+485	2	4	2	AFaa AVaaaaaaaaaaaaaa AFa A-a
+486	1	3	2	AFaa B-bc AFa C-aabcaaabca DVaabca C-aabca E-d
+486	2	3	2	AFaabca AVaabcaaabcaaabcaaabc A-a
+487	1	3	2	N-nmo AFabcdabcd CVij AVabcdabcd BVefgh AVabcdabcdabcdabcd BVefgh AFabcdabcd A-abp
+487	2	3	2	A-ab BFcdcde CVcdfg DVcd EVcdfgcdfg ELhh BFcdcd F-di
+488	1	4	2	N-m A-abbcd E-e BFfghijkfghijkfghilo CVpqrs BFfghijk DVtuvwjk CVpqrs E-e BFfg BVhijk N-m
+488	2	4	2	A-ab BFcccc CVdeeffggeeffggeeff DVgk ELjjjj CVeeeegghhiigg ELjjjj CVdee DVgklm D-n
+490	1	0	2	A-a BFbcbc BVdbcbcbcbcbcbcd BFbcbc BVbcbc C-de
+490	2	0	2	I-i AFaabcaabd EFefghijklm AVaabcaabd EVefghijklm AVaabc AFaabd E-eeeeeeeeeeeo
+491	1	3	2	AFabadead AVabadeadabadeadabadeadabadead A-a
+491	2	3	2	AFabacdac BVabacdac B-abacdacabacdacabacdaca
+492	1	4	2	I-i HFaabcaabdef HVaabcaabdef HFaabcaabdef O-o
+492	2	4	2	W-w ARabcdabcef AVabcefabcef GLg ARabcdabcef D-hh Z-z
+493	2	0	4	AFaaabaaab BVccde AFaaab A-f
+494	1	4	4	N-m AFab AVab BVc AFab CVde AFab AVab DVf AFabab E-hg
+494	2	4	4	A-abc BFde C-de DVdddddd BFdef EVddedded BFdede DVdd BFdedeg
+495	1	4	4	I-ijklmno ARabcd ERefgh PVpqrstuv ARabcdew AVabcd EVefgh PVpq PFrstuv ARabcdew
+495	2	4	4	A-ab B-cccd A-b CRefgh F-eijjkl DLm EFnnno CRefgh F-ei CVefgh F-eijjkl DLm EFnnno CRefgh F-ei
+496	1	2	4	A-ab BFcded CVabab DVabababab EVab BFcded F-dddef
+496	2	2	4	A-ab BFcdec AVabab BVcdec AVab CVfg AVab BFcdec ARacacac C-fhf
+498	1	2	4	N-n AFabcdabcd BVefgh AFabcd AVabcd AFabcd BVefgh AVabcd BVefgh A-abcj
+498	2	2	4	A-ab BFcdefcdef CFghij BFcdef BVcdefcdef CVghij BVcdef CFghij BFcdef
+499	1	0	4	A-abcdc BFffgf CVhi DVjk EVlmno FVpq BFf A-b
+499	2	0	4	I-i AVabbb HFhhgh KVkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk HFh AVa
+500	1	2	4	I-ii HFhhhhaahhh HVhh HFhhhhaahhh HVhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh HFhhhhaahhh
+500	2	2	4	A-aa BFbbbb CFcc BVbbbbbb BFbbbb CFcc BVbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb BFbbbb CFcc BVbbb B-b
+501	1	2	4	A-a BFbcbc CVde BFbcf D-g BFbcbc CVde BFbc E-cf
+501	2	2	4	I-iab AFabcdefgh JFjjkl AFabmno ALp AFabcdefgh JVjjkl AVabmnoo Q-q
+502	1	2	4	I-aa HFabcdabcd EVef HFabcd HVabcdabcdababcdabcdabcd EVef HFabcd O-aaaa
+502	2	2	4	A-ab AFab BFcd AFab CVef BFcd AFab BFcd AVababababababababababab CVef AFab BFcd D-ggg
+503	1	4	4	AFabcabc BVde AFabc C-fddd D-ggghggggghg
+503	2	4	4	AFaab A-aab BFcdd AFaab BFccc B-c C-cccccc
+504	1	2	4	AFabcd BVef AFabcd BVef CVghijghijghijghijghijghijghijghijghijghijghijghijghijghijghij AFabcd BVef AFabcd B-ef
+504	2	2	4	AFaabbccaabbcc BVaabbaabbccddeeffaabbaabbccddeeffaabbaabbccddaabbaabbccddeeff AFaabbccaabbc A-c
+506	1	1	1	A-aa BFbcbc CRdde BFbcbcbcbc CRdde BFbcbcbc CRdde BFbc BVaaaa CRdde BVaabcddbc CRdde BVddbcddbc CRdde BVddddddbc CRdde D-bcdd
+507	1	4	1	A-abc AFabcabc AVabcabcabcabcabcabcabcabcabcabcabc ALabc AFabca A-bc
+507	2	4	1	A-abc AFabcabc AVabcabcabcabcabcabcabcabcabcabcabcabc AFabc A-a
+508	1	3	1	A-aabb AFaaaabbaaaabb AVaaaaaaaaaaaaaaaaaaaaab AFaaaabbbb
+508	2	3	1	A-aa BFbb ALa BFbb ALa BVbbbbbbbbb CLcc BFbb A-aa
+509	1	4	1	A-abc AFabc AVabcabcabcabcabcabcabcabcabcabcabcabcabc AFabcab A-c
+509	2	4	1	AFabcabc AVabcabcabcabcabcabcabcabcabcabcabcabcabc AFabcab A-cab
+510	1	2	1	A-eg AFabcdab AVabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdab AFabcdab A-eg
+510	2	2	1	A-ab BFcdcecf BVcdcecfcdcecfcdcecfcdcecfcdcecfcdcecfcdcecf BFcdcecf A-ab
+511	1	1	1	I-aa HFabab FVfgab HVabababababababababab FVfgab H-ab
+511	2	1	1	I-iiii ARaabcaabc DFdefg ARaabc AVaabcaabc DVdefg AVaabcaabcaabc DVdefg AVaabcaabcaabc DFdefg ARaabc B-bcbc
+512	1	2	1	H-ab HFab HVababababababababab HFabab H-ababb
+512	2	2	1	H-h AFabb CVccccccc AFaabb A-b
+514	1	3	1	AFaba BVabaabaabaabaabaaba AFaba C-c
+514	2	3	1	AFabcdab AVabcdababcdab BVeeeeeeeeeeee CVffffffffffff AFabcda A-b
+515	1	0	1	A-abc AFabc A-abc AVabc A-abcabc AVabc A-abcabc AVabc A-abcabc AVabc A-abc AFabc A-abca
+515	2	0	1	H-h AFaa DVddd EVeee FVfff GVgg AFaa A-h
+516	1	1	1	AFabcdef AVabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdef AFabcde A-f
+516	2	1	1	AFabcbde AVabcbdeabcbdeabcbdeabcbdeabcbdeabcbdeabcbdeabcbdeabcbde AFabcbd A-f
+517	1	3	1	A-a AFabababab BVacdacdacd B-acdacdacdacdacdacd BVacdacdacd AVa AFabababa A-b
+517	2	3	1	I-ii AFabcdefabcdef AVabcdefabcdefabcdefabcdefabcdef A-abcdef AVabcdefabcdefabcdefabcdefabcdefabcdef IVii AFabcdefabcdef
+518	1	0	1	N-y BVmnopppopoma ARab A-ababab CVcc ARab A-ababab BVcc ARab A-abab BVmm C-cc
+518	2	0	1	A-aaaaaaaaaaaa V-vavavava IVii V-vavavava IVii V-vavavava I-ii
+519	1	1	0	AFabac BVdeacp AFabac BVdeac AVabac BVdeac B-o
+519	2	1	0	A-abbbb B-ddbbe CRbbbb BVddbb CVbbbb BVddbb B-f
+520	1	2	0	I-iiea HFeab HVeabeabeabeabeabeabeabeabeabeabeab HFeab
+520	2	2	0	A-aa B-bcdbcdbcdbcdbcdbcdbcdbcdbcdbcdbcdbcdbcdbc
+522	1	0	0	A-n B-abcd CVe D-fgh E-i
+522	2	0	0	A-a B-bcdebcde C-bcdebcdebcdea
+523	1	3	0	I-i AFabcdabce FFfgfh AFabcd JLj AVabcdabce FVfgfh A-abcd AVabcdabce FVfgfh AVabcd AFabcdabce FFfgfh AFabcd D-ddd
+523	2	3	0	A-a BFbcbc CVdd BFbc DLe BFbcbc CVdd BVbc BFbc BVbc CVdd BVbc BFbcbc DVdd BFbc B-f
+524	1	3	0	H-h ARa BFb JVj ARa BFb JVj DRdd ARa BFb H-h
+524	2	3	0	A-aba BRbcbc ALa BRbcbc DLa CVdede BRbcbc B-a
+525	1	4	0	A-a BFbcdbcd BVbcd B-bcdbcdbcd BFbcd B-bcdbcdbcd
+525	2	4	0	B-c ARabcabc AVabcabcabcabc ARabc A-abcabcabc
+526	1	3	0	N-n CVghi AFabcd BVefcd AVabcd BVefcd AFabcd BVefc B-d
+526	2	3	0	A-a BFbcd CFefef DFghef CVefef DVghef CFefef DFghef
+527	1	2	0	N-y AFab A-ab BVcd A-ab AVab A-ab BVcd AVabab A-ab B-cd A-ab B-cd AFab
+527	2	2	0	I-i HFabab JVab HFab HVabababababababab JVab HFab
+528	1	0	0	I-ii JLjklmn AFabcdabcd RVrstu AFabcd RVrstu AFabcd C-ii
+528	2	0	0	A-aba BRbcdede CVfgehfgehi A-aba
+530	1	0	0	I-i HFeab HVeabeabeab HFeab J-j
+530	2	0	0	A-a BFbcd BVbcd DRefg BVbcdbc B-d
+531	1	2	0	A-a BFbcdef CVghighi DVjkljkl A-a
+531	2	2	0	A-abb B-cc CFdde DVfghfgh EVijk E-ijk A-abb
+532	1	2	4	A-aa ARaaaa BLbbbbbb CFccccd ALaa ARaaaa BLbbbb CFccccd ALaa A-aaaaaaaa
+532	2	2	4	A-aa BRbbbb CFcccc DLdd EVeeeef ALaa BRbbbb CFcccc EVeeeef A-aaaaaaaaaag
+533	1	2	4	A-b B-cd BRef CFghi BRjk CFlm DVnnnno CFpqrs D-ttttt
+533	2	2	4	I-i A-aaaa VRvvbb CFcccd AVaa VRvvbb CFcccd EVefefefefef CFcccccccd E-efefefefe
+534	1	0	4	AFabab ARabab AFabab BRccde CFfffg D-gggggg
+534	2	0	4	A-abab ARabab AFabab CVccde FFffffffff F-ff
+535	1	1	4	B-aa BRaaaaaaa DFc BRaa DFc FVefe BRaa B-aaaa
+535	2	1	4	A-bcdef BRghijkl BLm CFnopq DVrs BRtuvw BLxx CFyz
+536	1	2	4	Z-b ARc Z-d ARe Z-f ARg IVh ARiiiiiiiiiiii J-jjjjj ARkkkk A-ll
+536	2	2	4	B-b ARcc B-d ARee B-f ARg B-h ARiiiiiiiiiiii C-jjjjk ARllll A-m
+539	1	3	4	I-bb VRcdef IVgg PLhi CFjk IVll PLmn CFoopq IVrr PLst CFuuvv I-wwww
+539	2	3	4	A-abcd ARabcdabcd A-abcd ELeeee FFfgf AVabcd ELeeee FFfgfhfgf AVabcd ELeeee FFfgfhfgf A-abcdabcd
+540	2	2	4	ARabab B-cdcd
+541	1	3	4	A-bb ARcccdddd ALee BFfff CVggh AVii ARjjkklll ALm BFnnn A-ooo
+541	2	3	4	A-aa ARaaaaaaaaa BFbbbcde ALaa A-aaaaaaaaa BFbbb A-aaa
+542	1	3	4	A-a BRbcbc DFdef EVgh BRbc DFdef
+543	1	1	4	A-aacd B-acde
+544	1	0	4	N-n ALabab ARabababab AVc ALabab ARabab A-abab AVcc BLdede B-dede BFdededede BVc CVggggg A-abababab
+544	2	0	4	AVbcd B-efgh BRijklmnop DVqq BRrstuvwxyz
+546	1	3	4	ARabcd BFefag ARabcd BFefag ARabcd AFef AVoag
+546	2	3	4	ARabcd EFefag ARabcd EFefag ARabcd EFeag
+547	1	4	4	N-nn A-aabaaabaaababa N-nn
+547	2	4	4	A-a BRbbbbbbb A-a
+548	1	4	4	A-abab BRabcdabcd CFefegefhd CRefegefh CFefegefhd DRcacaca CFefegefhd DRcacah CFefegefhd DRcacah CFefegefhd D-cacacaca
+549	1	1	4	A-a BRbcdebcdebcde
+549	2	1	4	A-a BRbcdbcdeeabcdbcdeeabcdbcde B-e
+550	1	0	4	A-ababa B-cab C-cbd D-ce
+550	2	0	4	A-aaaaa BFbcde B-a CFfgh C-aaaa DFfghja D-a EFkmna E-o
+551	1	4	4	A-ababab VRabababcbc CFdd ALab VRababcbc CFdd DVefgh AVabab VRababcbc CFdddd
+551	2	4	4	A-aaa BRbabcd CFee ALa BRbadd CFee DVff ALaa BRbadd CFeee C-e
+552	1	2	4	A-aaaaa BRbbb B-bbbbb BRbbbaabb
+552	2	2	4	A-bbbb ARcc AVddeeff ARgggg AFhhiiii BRjjjjj ARkk AVlll A-m Z-n
+554	1	0	4	A-abab ARabab BVcd ARab AVab BVcd ARab AVe A-a
+554	2	0	4	A-bb ARcc B-d ARee B-f ARgh
+555	1	3	4	A-n BRabc CRdd DFee EFff BRabc CRdd DFee EFff E-g
+555	2	3	4	I-b VRcde W-ff PLgg CFhh VRijk W-ll PLmm CFnn C-o
+556	1	3	4	I-bc VRd W-ee VRf W-gg PLh CFijkl VRm W-nn VRo PLp CFqr BVstu VRv W-wwww PLx CRy CFzz
+556	2	3	4	A-a BLb CRcccc DFdd ELe CRccc DFddd CRccc BLb DFddddd D-d
+557	1	0	4	A-a BRaa AVa BRaa AVa BRaa AVa CFaaaab
+557	2	0	4	A-aa ARaaaa AVaa ARaaaa AVaa ARaaaa AVaa AFaaaa AVaaaa
+558	2	0	4	A-bc B-de A-fg B-hi ARjk BRlm ARno BRpq ARrs BRtu ARvw BRxy ARz
+559	1	0	4	A-b BRccdef DFggh FVij BRkklm DFnno G-ppqq
+559	2	0	4	A-acc BRccdcc CFdecec DLfgh BRcci CFdecec DLfhh A-ccc
+562	1	2	4	A-a AFabcdd A-a ARabcdd AVabcdd A-a ARabcdd A-a AFabcdd A-d
+562	2	2	4	I-i ARabacc ALi ARabacc AVabacc ALi ARabacciabacc A-c
+563	1	2	4	W-aa ARabbcabbcabbcabbcabbcabbc AVabbc ARabbcabbcabbcabbcabbcabbc W-a
+563	2	2	4	A-bc ARdeefgghiijkklmmnoopqqrsstuuvwwxyyz
+564	1	1	a	I-ii ARaaaa BFbbbb ILii ARaaaa BFbbbb ILiiii CVcccc D-dddddddddd
+564	2	1	a	A-aa BRbbbb CFcc ALaa BRbbbb CFcc ALaaaa BRbbbe DFdededede D-ded
+565	1	3	a	A-yabab ARabab AFabab ARabab AFabababab DVeeee ARabab AFabababababababababab A-a
+565	2	3	a	A-aa BRbb CFcc BRbb CFcccc DVdddd BRbb CFcccccc C-cccccc
+566	1	0	a	D-ddec DRddeeddef EFghgjk FVec DRddeeddef EFghgjk GLggmm FVec D-ddef EFghgjk H-gkgkgk
+566	2	0	a	A-ab BRcdcd CFefg BRcdcd CFefg DVhij ALa CFef F-gggg
+567	1	3	a	A-aaa ARaabbaabb AVaa A-aabbbbaaaa
+567	2	3	a	I-iiiiii A-abab CFcdcd E-efei CFcdcd IViiii G-gggg H-hihghihi G-gggg I-iiiii
+568	1	4	a	ARabababab CRccd C-ccd TLdde ILf FRffcc TLtt HRhhhhhhkklhhhh O-kkkkkkkk
+568	2	4	a	A-ababccab DRdde FVf DRdde FVf DVddd GRgee GVgge WLww H-iiiiii KVkk M-wiiii K-kkkkkkkk
+570	1	2	a	A-a BFbb CRbb BFbb CRbb BFbb DVcd BFbb DVef E-bbbbb
+570	2	2	a	W-w AFabab ARabab AFabab ARabab AFabab CLccde AFabab FVffgh D-aaaaaaaaaj
+571	1	3	a	N-mnmn ARabcd A-abcd BFefef B-efef CVghgh ARabcd A-abcd BFefef B-efef CVghgh AVabcd BFefef B-efef E-m
+571	2	3	a	A-aa ARaaaa FFffff DVdd ARaaaa FFffff DVdd ALaa FFffff F-f
+572	1	3	a	A-aaabbbcab B-aabbab C-baaaaacccaaaaaabbb DVdd D-d
+572	2	3	a	A-aaaa ARaabababaaaaab BVaaaaababbaababc C-aaaaaaaaaaaaaaabaaaaaaaaaaaabababa CRaaaaaa C-a
+573	1	4	a	A-aaaa ARaa BVbbc AFaa ARaaaa BVbbca CRdedf BVgc AFaaaaaaaaaaaaaa ARaaaa A-a
+573	2	4	a	A-aa ARaaac DFdefgg ARaaac DFdefg HVhijklmgg AVaaaaaaaaaaaa A-aaaa
+574	1	4	a	C-eeee ARabab BRcdcd CFeefe ARabab BRcdcd CFeefe DFgggh EVikik DFgggh CFeeef C-eefe
+574	2	4	a	A-aaaa VRvbvbcdve AFaaaa VRvbvbcdve AFaaaa FVfffg HVhhhh FVfffg AFaaaaaaaa
+575	1	4	a	A-dc BRaaaa CLcd DFeeeg ARaabb CLcd DFeeeg ARaaaa CLcd DFeeegeeeg E-op
+575	2	4	a	A-aa BRbbbb CLcc DFdddd BRbbbb CLcc DFdddd EVeeeeee D-dddd DFdddd D-dddd
+576	1	4	a	A-aa ARaaaaaaaa FVff ARaaaaaaa
+576	2	4	a	A-aaaa ARaaaa AFaaaa ARaaaa AFaaaa BRbcbc AFaaaa ARaaaa AFaaaa A-aaaa
+578	1	4	b	A-aa B-aabc CLdddd DRfgfgfgfg EFkkhkhk CLdddd DRfgfg D-fgfg FLtrtr EFkhkhkhkhkhkhkhkhkhkh AVanana EFkhkhkhkhkhk A-aaaa C-ddddd
+578	2	4	b	A-a BRaabbbbbbc C-dde D-ff BRbbbbbb CFdde E-eeegggg F-hhh CFdddddd G-aafff
+579	1	3	b	ARaaab CFcdddddcdef ARaaab CFcdddddcdef AVaaab CFcdddddcdef D-ddddddddddddddddddddddddd
+579	2	3	b	A-aabcccccbcd ARaabcccccbcd AVaabcccccbcd BVcccccccccccc B-ccccccccccccc
+580	1	0	b	H-hh ARaaaa CFcc DVhh ARaaaa CFcc DVhh ARaaaaa A-aaaaaaaa
+580	2	0	b	A-aaaa ARaaaaaaaa DFbccd ARaaaaaaaaaaaa DFbccd ARaaaaaaaaaaaaaaaaaaaaaaaaaaaaa A-a
+581	1	0	b	A-abab BFabab CVab BFabab DVabab BFabab DVabab BFabab CVab BFabab D-ab C-aba
+581	2	0	b	A-abab BFcded ALab BFcded AVabab BFcded AVabab BFcded ALab BFcded A-ababab
+582	1	2	b	N-nnnnaaa AFbbbb BRaa AFbb CVdddd AFbb DVee ELff BRaaaaaa AFbbbb A-b
+582	2	2	b	A-aa B-bbbbb CFcccc BRbb CFcc BVbbbb CFcc DVdd ALaa BRbbbbbb CFcccc
+583	1	1	b	A-aaaa AVaaa BVcde CVff A-aa BVcde CVff AVaa BVcde CVff AVaa BVcde D-f
+583	2	1	b	A-aaaaa AVaaaa BVbcdee AVaaa BVbcdee AVaaa BLbcdee AVaaa B-bcde
+584	1	0	b	I-stsu ARabcdabcd IVstsu ARabcd E-eeeesu
+584	2	0	b	ARabac BFdefgdefg ARabac BFdefghh A-ai
+586	1	1	b	I-i AVaaaaaaaaaaaaaaa A-a
+586	2	1	b	A-b B-aaaaaaaaa AFb B-aaaaa CVcc B-aa AFb B-aaaaaaaaaaaa
+587	1	2	b	A-abc BRdd CLe BRd EFff FVgg E-ffffff
+587	2	2	b	A-aabcad BLe CReefe EFgg DLh FVii EFggggg E-g
+588	1	2	b	A-aa CFaabaab CRaabaab CVaabaab CRaabaab C-aab
+588	2	2	b	A-aa BLbbcbbcd BRbbcbbc BVbbcbbcd BRbbcbbcbbc B-d
+589	1	0	b	A-abb BRbb CFcdee BRbb CFcde DVfff BRbb CFcdee D-ffffffff
+589	2	0	b	I-i A-aaaa ARaaaa CFcde CLaa ARaaaa CFcdea BVbbb ARaaaa CFcde CLaa B-bbbbbbbb
+590	1	3	2	W-w AFababcababc DRdedede FVfffffffffffff AFababc DRde FVffffffffffff AFabab A-c
+590	2	3	2	I-ef CFcdcefcdcef VRvwvwvw A-aaaaaaaaaaaaa CFcdcef VRvw A-aaaaaaaaaaaa CFcdce C-f
+591	1	4	2	A-aabaab BFacdeacde CRfghi BFacde CRfghi BFacde AVaaaaaa B-deacde
+591	2	4	2	AFaaaabaaaaabaaacdaefgaacdaefg BRhhijhklm AFaacdaefg BRhhijhklm AFaacdaefgaaaaaaaaaaaaaefgaacdaef A-y
+592	1	2	2	A-abcd ARabcdaaaa FVffffd ARabcdaaaa FVffffd A-abcd
+592	2	2	2	A-ab AFab BRcd CLee AFab BRcd CLee AFab
+594	1	4	2	A-ab ARababababababab CVcc CRcc DFdd CRcc DFdd CRcccc DFdd CRcc DFdddd CVcc DVdd DFdd A-ababab
+594	2	4	2	A-ab ARababababababab BVcc BRcc CFdd BRcc CFdd BRccce CFd BRcce CFdddd CVdddd CFdd ARababab
+595	1	2	2	I-ii ARabab CFwwww BRwwww CFwwww I-iiii
+595	2	2	2	A-abab ARabababab ALt CFcdcefgce HVhhhh CFcdcefgce CLt A-abababab
+596	1	1	2	I-eb CFeaebeaebeaebeafbeaebeaeb
+596	2	1	2	A-a BFbcbdbcbdbcbd CRbcbd BFbcbdbcbd
+597	1	2	2	A-a BRabab BFabab BRabab BFabab BRabab BFaba B-b
+597	2	2	2	A-a BRab B-abababababababababababc
+598	1	4	2	H-h CFcccc ARaa CFcc ARaa CFcc ARaa CFccccccc C-c
+598	2	4	2	A-ac AFaac A-abac BRdddc AFabac BRdddc AFabac BRdddc AFabacabacabacab A-acab
+599	1	2	2	A-y BRaaaaaaaaaaaaaaaaaa BFbbb BRaa CFbbb BRaaaaaaaa CFbbb BRaa CFbbbbbbbbbbbbbb C-b
+599	2	2	2	A-abbbbbbbbb BFcc CVd BFcc DVdddd BFcc DVe BFcccccccc
+600	1	3	2	N-nn M-efgh ARabcd BFefgh ARabcd BFefgh A-abcd
+600	2	3	2	A-yy BRabacabacabacabacabacaba B-c
+602	1	2	2	N-n A-ab ARabacabac BFddef ARabacabac BFddefddefddef B-d
+602	2	2	2	I-iac ARabacabac DFddec ARabacabac DFddecddecddec D-dde
+604	1	1	3	I-i VRaabaaabaaabaaab V-a
+604	2	1	3	ARaa BRbaa ARaa BRbaa CFcc BRbaa CFcc BRbaa B-a
+605	1	1	3	A-a BRbcbc CVde BRbcc
+605	2	1	3	A-a BRbcbcbcbc CVdefg BRbcbc B-bc
+606	1	2	3	A-abcd AFabcdabcd ARabcdabcd AFabcd BVefeg ARabcdabcd BVefeg ARabcd AVab A-c
+606	2	2	3	B-aa CRcc BFa DVd CRc BVa DVd CRc B-aa
+607	1	0	3	A-aabaca ARaabacaabacd EVefgh ARaabaca AVaabacd EVefgh ARaabacd A-cdcd
+607	2	0	3	ALabc ARabcabc BFdef ARabc AVabc BFdef ARabc A-cc
+608	1	0	3	A-ab CFb DVbb CFb DVbb CFbb
+608	2	0	3	A-yabc BFabc BVabcabc BFabc BVabcabc BFabcabc
+610	1	1	3	C-fff CLa ARabcd BFe BLa ARabcd BFe BLa ARabcd BFe CVff DVaa ARabcd BFe BLa ARabcd BFee CVff EVaaaaaa E-a
+610	2	1	3	A-abbc BRcdec CFf ALc BRcdec CFf ALc BRcdec CFf ALbbcc BRcdec CFf ALc BRcdec CFff A-bbcccccccc
+611	1	0	3	N-n ARab A-ababab AFab AVabab A-ab AVab A-ab AVab A-ab ARab A-ababab AFab A-ab AVab A-ab AFa A-b
+611	2	0	3	I-ij ARabababab ALab AVababababababab ARabababab ALab AVababab A-ab
+612	1	4	3	I-i ARab CFcde ARab CFcde ARab CFcde ARab CFcde C-c
+612	2	4	3	A-a BRbb CFcde BRbb CFcde BRbb CFcde BRbb CFcde C-c
+613	1	2	3	A-a BFbb CVc A-a BFbbbbbb A-aa
+613	2	2	3	A-abcd E-efef EVef A-abcd E-efef EVefef E-efef A-abcd
+614	1	2	3	VRabcabcabc VVabcabc VRabcabc V-abc
+614	2	2	3	ARa BFbc ARa BFbc ARa BFbc CVabaabc ARa BFbc ARa BFbc B-abc
+615	1	1	3	A-aa BRbcdebcde CFfgfh BRbcdede
+615	2	1	3	A-aa BRbcbc CVdd BRbcc B-e
+616	1	2	3	B-aa ARaaaaab AFaa ARaaaaab AFaa AVaaaa ARaaaaab AFaa C-aaaaa
+616	2	2	3	CLa ARaabaaaba AVaa ARaaba B-aaa
+618	1	0	3	A-aa BRbcde CRfgfg BRbcde CRfgfg DFhjkm EVnonm BRbcde CRfgfg DFhjkmh D-jk
+618	2	0	3	M-mm ARabcd ELefef ARabcd ELefef GFghij GVghij ARabcd ELefef GFghij G-ghi
+619	1	4	3	W-wy ARaaaa BFbbcc ARaaaa BFbbcc CVcc ARaaaa BFbbcc D-cccc
+619	2	4	3	A-yc BRbbbb CFccdd BRbbbb CFccdd CRcc BRbbbb CFccdddd C-d
+620	1	1	3	VRijaabbijaabbijcaabb V-ijjj
+620	2	1	3	A-a BRbb CLcc AFa BRbb CLcc AFa BRbb CLcc AFa E-eff
+621	1	3	3	A-aa ARaaaa AFaaaa ARaaaa AFaaaa ARaaaaaaaa AFaaaa ARaaaaaaa AFaaaa ARaaaaaaaa AFaaaa ARaaaaaaaa AFaaa A-a
+621	2	3	3	A-a BRbb AFaa BRbb AFaa AVaa BRbb AFaa AVaa BRbb AFaa AVaa BRbb AFaa AVaa BRbb AFaa AVa
+622	1	0	3	A-aaa BFbcbcbcbcbcbcbc CVdedfd BVbcbcbcbc CVdedfd BVbcbcbcbcbcbc D-g
+622	2	0	3	A-aaaababababababab BVcd A-abababab BVcc A-abababababab
+623	1	2	3	I-iaa VRbcbb IViaa VRbcbb B-bbbbb
+623	2	2	3	T-t A-aa VRvvwv AFaa TLt AVaa VRvvwv A-aaaaaaa
+624	1	1	3	I-iaaaaaaa VRaaaaaaaaaaaaaaaaa V-aaaaaaaa
+624	2	1	3	A-abcbcbcbcbcbcb BRdede CVfff BRde CVagag BRdede CVhi D-jijiji
+626	1	4	3	A-a BRbc CFbcbc DVbc BRbc CFbcbcc
+626	2	4	3	A-aa ARaa BLbc CFdefgdefg CVdefg ARaa BLbc CFdefg C-defgggg
+627	1	2	3	N-n ARabcabc AVabc BFddedd C-ddddddd
+627	2	2	3	A-a BRbcdbcd CVbcd D-bc E-bbbb
+628	1	2	3	A-a ARab BFcd ARab BFcd ARab BFcd DVabcd ARab BFcd E-ee
+628	2	2	3	A-a BRaaab CFcefg BRaaab CFcdef BRaaab CFcdef DVaaaaaaaa BRaaaa CFcdef E-ghgf
+629	1	0	2	A-bbcc ARddeeff BFgg ARhhiijj BFkk BVlmno BRpppp BVqrst ARuuvvvv BFwwxx BVyz
+630	1	1	2	N-nnn A-aa BFbcbc CReeeeeeec BFbc CReeeeeeec BFbcb DVff CReeeeeec BFbcbcbcb DVffff N-nnn
+630	2	1	2	A-aaaaa CFcccc VRvvvvv DLdd CFccc VRvvvvv DLdd CFcccc TVtt VRvvvvvv CFcccccccc TVtttt A-aaaa
+631	1	3	2	A-ybc BRbcbcbc CLefef DFghgh BRbcbcbcbcc EVijijklklij FFmn BRbcbcc FFmn BRbcbcc FFmnmnmn F-mn
+631	2	3	2	A-a BLb CRccc ELee EFee FRfffff GVgg HLhhh EFe FRfff EFe FRfff EFeee E-ee
+632	1	0	2	A-aaaaaaaaaaaaaaaa BVbcbcbcbc ARaaaaaaaa CFdededede BVbcbcbcbc ARaaaaaaaa CFdededede BVbcbcbcbc ARaaaaaaaa CFdededede C-dede
+634	1	1	2	Z-z A-aaaaaaaa BRaaaa C-bbc BRaaaa CFbbcb B-aaaaaaaaaaaa C-bbbb Z-z
+634	2	1	2	A-aaaaa BRaa CLa DFbbcc EVdddddd F-cc
+635	1	4	2	A-ab ARabab CFcc ARabab CFcc AVabab ARabab CFcc ARabab C-ccc
+635	2	4	2	A-a BRbb CFcc BRbb CFcc BVbb BRbb CFcc BRbb C-ccc
+636	1	2	2	A-abb BRcdcd CFeeee D-f BRcdcd CFeeee EVgg BRcd CFee C-eeeeee
+636	2	2	2	A-bcc ARddee BFffgg CVh ARiijj BFkkll DVmm AVno BFppqqqqq B-r
+637	1	2	2	A-ab BFcdcd CVe B-fgfg BFcdcd CVh B-ijk BFcdcddd CVee B-ll BFcdd C-hh B-ll D-dhhh
+637	2	2	2	A-bb BFcc CLd DRee BFff CLg DRh BFii EVjj DRk BFlm CLnn DRo BFpq B-r
+638	1	1	2	N-aa AFabcd BRefghi AFabcd CRhijklm AFabcd BRefghi A-abnopa
+638	2	1	2	A-bb BFcdef CRghijk BFlmno CRpqrstu BFvwxy CRz
+639	1	2	2	N-n ARabab BLcd CFef ARabab BLcd CFeff ARabab BLcd CFeff ARabab BLcd CFef ARabab BLcd CFef C-f
+639	2	2	2	I-b W-c VRd W-e V-f M-gh W-i TLj W-k VRl W-m V-n M-op W-q TLrr W-s V-t W-u V-v M-wx W-y TLzz
+640	1	4	2	I-bb O-cc VRd W-e V-f W-g VLhhhh CFii VRj W-k V-l W-m VLnnnn IVoo VRp W-q V-r W-s VLtttt CFuu O-vv I-ww
+640	2	4	2	A-aaaa BRbccbbda CFee BRbcbcbbddaabcbcbbda CFee A-aaaa
+642	1	4	2	I-bcddd CFee VRff CFgg VRhh CFiiii VRjj CFkkkk JVllll VRmmmm CFnn FVoo CFpp VRqq C-r
+642	2	4	2	A-cdef AFgg BRhh AFii BRjj AFkkkk BRll AFmmmm ARnopq BRrrss AFttuvwwxx A-y
+643	1	3	2	A-ab BFbb CRccc BFbb BVbb CRccc BFbb CRcc BFbb CRcccc B-bbbbb
+643	2	3	2	A-a BLbbcc CRddd DFcc DLcc CRddd DFcc CRdd DFcc CRdddd DFcc D-ccc
+644	1	0	2	B-aa CRbbcgdb BFfhffcde DLiibb CRbbcgde BFfhffcde DLiibb C-bbb
+644	2	0	2	A-a BLbb CRcc DFdded ERffff DFdded FRghhhhg DFdded ERffff DFdded FRghhhh F-g
+645	1	3	1	A-b BRcddeff CFgh BRijj DVkl B-mm DVno CFpqrs
+645	2	3	1	I-i CFcccdddeccccddde A-abab ILi CFcccdddeeeeedddeeeee A-abababab
+646	1	3	1	W-w A-ababab CLcdcd CRcdcdcdcd EFeeef GVg AVab A-ab CRcdcdcdcd EFeeef HVhhjjjj C-cdcd EFeeef K-k
+646	2	3	1	I-i A-aaabb CRcccc DFddde ALaaa CRcccc DFddde FVfggbb DFddde
+647	1	1	1	A-aaaa ARaa A-aay BFbb AVaa ARaay BFbb AVaa ARaa A-aay C-ccccccccrs
+647	2	1	1	A-bbcc ARdddd BFee ARffgg BFhh ARiijjjj BRk CRllllllll C-m Z-n
+648	1	0	1	A-a AVaabcaabcaabcaabc BRaabcaabcaabcaabc AVaabcaabc BRaabcaabc CFdefgdefgdefgdefgdefgdefg AVaabcaabc BRaabcaabcaabcaabc A-aabcaabcaabcaabcaaaaaaa
+650	1	3	1	A-ab CRccdd ELee AFab CRccdd ELee A-ab AFab
+650	2	3	1	A-bbc BFdd CRee DLff EFgg BFhh CRii DLjj AVkl EFmn
+652	1	2	1	I-b ALcd A-e VRf C-g D-hh C-i D-j ALkl A-mno VRpp
+652	2	2	1	A-a B-bcb C-dde DVffef C-ddgdgddddd
+653	1	1	1	A-bbbb ARcccdeeefgggh AViiii ARjjjklllmnnnopppqrrrs A-t
+653	2	1	1	A-aa BRbb B-bb BFbb ALaa BRbb B-bb BFbb B-bb ARaa A-c
+654	1	1	1	A-abaab B-abb CVc B-aba CVc D-ddddd E-eeefgh
+655	1	2	1	N-aa ALbc BRdede ALbc BRdede CFfgfg ALbc DVhhii CFfgfg ELj F-aahhh G-h
+655	2	2	1	A-aa B-bb ARaaaa BVbb A-aaaa CFcccc B-bbddee CFcccc F-ff A-aaaaaa
+656	1	1	1	N-aaaa ARbcbc BVdd ARbcbc CVee ARbc BVdd B-dd ARbc BVdd ARbcbc DVgg EVi ARbcbc B-dddddddd
+656	2	1	1	A-aaaa ARaaaa BRbb ARaaaaaaaa BRbbbb CVcc BRbb ARaaaa DFdede DVdddddddd CVcccc BRbbbbbbbb B-b
+658	1	2	1	N-nm ARabcd BLef CFghgi NLnm ARabcd BLef CFghgi EVjkl CRgh CFghgi N-nmnm
+658	2	2	1	I-aa ARaabb PLpppo CFcccc ILaa ARaabb PLpppo CFcccc EVeee CFcccc I-aaaa
+659	1	0	1	N-p ARabacabac BFii ARabacabac BFii CVjjjj ARaba D-nno
+659	2	0	1	A-a BRbbbb CFc BRbbbb CFc BVbb BRbb D-dd
+660	1	0	1	I-i VRabcdabcd CFefg VRabcd CFefg VVabcd CFefg D-ggi
+660	2	0	1	ARaab AFc ARaab AFcc BFde BVa ARaab AFcc BFde BVa AVaab AFcc BFde C-aeaea
+661	1	2	1	A-a B-bcdcccecce
+661	2	2	1	A-abb B-ccccccdccddcc
+662	1	3	1	Z-z N-aaaa ARbcbcabcbcabcbca BVdddd CLaa ARbcbcabcbcabcbca BVddddaaaaaaaa B-a
+662	2	3	1	A-aa BRbbcbbcbbc CVdda BRbbcbbcbbc CVddaaaa C-a
+663	1	4	1	I-i A-aa ARaaaa BFbcacd AVaa ARaaaa BFbcacd AVaacaeaaacaea BFbcacd FVffffffffffffffffffffffffffffffgggggggghhhhhhhhffaaaaaaaaaaaaaa BFbcacd
+663	2	4	1	A-a BLb BRbb CFcbd BLb BRbb CFcbd BVbef B-bef CFcbd DVgggggggggggggggggggggggggggggggg CFcbd C-h
+664	1	2	1	A-abababab ARababccabdede BFfgh ARababccabdede BFfgfgfgfgfgh ARababccabdede BFfgfgffgha ARababccabdede C-abf
+667	1	2	1	N-ab AFcdcd BRgghh AFcdcdcd BRgghh AFcd CVcdcd BRgghh AFcdcdcd BRgghh A-cd
+667	2	2	1	I-i VRaabcaaabca VVaabca VRaabca
+668	1	0	1	I-ij VRaa PLpp CFccd VRaa PLpp CFccd VVaa PVpp CFccd VRaa PLpp D-ccccccd
+668	2	0	1	A-a BLbc CRdd DLee EFff BLb CRdd DLee EFff BLb CVdd D-ee EFff BLb CRdd DLee EFff E-ffff B-b
+669	2	0	1	I-kj ARabab CFcdef ARabab CFcdef GVghij ARabab CFcdef GVghij ARabab CFcdef F-f
+670	1	1	1	I-i HFaaabcaaabc SVsssrrsssrrrrrrrrtttvrr D-dde
+670	2	1	1	A-a AVabcdabeb ALa B-abcdfghbb CVijklmnpqrst C-u
+671	1	3	1	A-abc ARabcabc BVdbc ARabcabc AVabc ARabc
+671	2	3	1	A-abc ARabcabc AVabc ARabcabc AVabc ARab A-c
+672	1	3	1	A-aa ARaa CLbc BFde ALa ARaa CLbc BFde A-aa CVbc BVde ALa ARaa CLbc BFde
+672	2	3	1	A-a ALa BRaaba CFcca ALa BRaaba CFcca BVaaba C-cca ALa BRaaba CFcca C-a
+674	1	4	1	A-aa ARaa BLbb CFcb ARaa BLbb CFcb ARaa BLbb CFcb C-cbbbb
+674	2	4	1	A-abab ARabab CFccdc ARabab CFccdc AVaab ARabab CFccdcd C-cccc
+675	1	3	1	A-a BFabcdabcd CLef DVghghghgh CLef BFabcd
+675	2	3	1	A-aaaaba BVccde AFaaba BVccde C-ffgh D-ijij E-klkl F-mnmn G-opop H-qqrs AFaaba BVccd B-e
+676	1	0	1	I-ij VRababab CFcccd ILij VRababab CFcccd FVffgffg VRababab CFcccd FVffgffg F-ffgff
+676	2	0	1	BRaaa CFbc BRaaa CFbc DVddedde BRaaa CFbc D-ddeddeddedd
+677	1	0	1	A-aaaabbbbbb BLcc CRbbbbbb DFdd DRbdd BLcc CRbbbbbb CFdd CRbdd EReee FFfghj GRjjkklmlm FVlmlmlmlmlmlmlmlmnoppppqrqrsqrqffff FFfghj GRjjbbbbbbb CRbbbbbb DFdd DRb DFdd G-cccccccccca
+677	2	0	1	A-aa BLbbbcc BRbbd CFeefegcc BRbbd CFeefeg DLii GVjk DLil FVmmmmmmnnnnoppqqq DLii GVjk DLil BLbbb BRbbd CFeefegcc H-hhhh A-a
+678	1	0	1	A-abababab BFcdcd BVe CFffff DRghgh EFiiij BFcdcd DRghgh ARab AFab BFcdcd EViiiiiij BFcd EFii JVtu FFkmkmkmnokmno FVkmno FFkmno GFpppp HVqrs CFffff DFghgh BFcd KVv GFpppp K-vr
+678	2	0	1	ARaa AVaa BFbb CLcc DRdd BFbb CLcc DRdd ALaa BFbb EVeefgfhig KRkk HVll KRk IFmm JLnop KVk KRk IFmm
+680	1	4	1	A-ab B-ccc CVdd DReeee EFfgfghhhh CVdd DReeee EFfgfghhhh FVijijijijkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk BLccc GLlllllllmmmm FVijijijijijijijij G-n
+682	1	0	1	ARaaaaa BVb A-a CFcc D-da ARaaa CFcc
+682	2	0	1	Z-zx ZVa ARaa BRbb A-a AVa BRbb ARa AVa CFcccc CVa BRbb ARa AVa B-bb ARa AVa CFcccc
+683	1	4	1	N-abab ARcdcd BLef CFabab ARcdcd BLef CFabab DVabab DFabab E-ababk
+683	2	4	1	A-aa ARaa CFcc ARaa CFcc DVdd CFcccc
+684	1	3	1	AFabab BRcdcd CLef AFabab BRcdcd CLef AFabab DVghgh EVabab AFabab F-ab
+684	2	3	1	AFaaaa BRbcbc CVde AFaaaa BRbcbc CVde AFaaaaaaaa DVffff AFaaaaa A-a
+685	1	3	1	A-aaaaaaaaabbaa BRaaaaaabbcc CFdde BRaaaaaabbcc CFdde DRffffffffffffaa ARaaaacc CFdd E-gggga
+685	2	3	1	A-aaaabbbbccaaaabbbbccdddd ALefaabbbbccddddg H-hhhhhhhhhhhh I-iiiiiiddddjjjjkjj
+686	1	3	1	N-yaaaaaaaa BRcccc BFcdcdcdcd ARfgfgfgfg BFcdcdcdcd CVcccc DVllll ARfgfgfgfg BFcdcdcdcd ARfgfg BFcdcd E-ccccn
+686	2	3	1	I-i A-aaaaaa BFbbbb CRcccc BFbbbb AVaaaa CRcccc BFbbbb CRcc BFbb F-ff
+687	1	2	1	N-op A-aaab BLcc CRdddd DLee EFfffb ALaaab CRdddd DLee EFfffb ALaaab BLcc CRdd EFffff F-ggggo
+687	2	2	1	A-aaaaaaaa BLbbbcaa CRaaaaaaaaaa BLbbbc CRaaaaaaaaaa BLbbbc ALaa CRaaaaaaaaaa C-a
+688	1	4	1	I-i VRaaaa CFbb TLa VRaa CFbb VRaaaa CFbb ULcc VRaaa W-i O-ee
+688	2	4	1	A-a BRbbbb CFcc CVd BRbb CFcc BRbbbb CFc DVee BRbbb E-fg
+690	1	4	1	N-yp AFabcd BVaeefe C-gh
+690	2	4	1	A-aaaaz BFbbcc CFbdde DFdd D-f
+691	1	2	1	I-i A-aaaaaaaa VRvvvv CFcccc VRvvvv CFcccc PFpppp BVbbdddd AVaaaa VRvvvv CFcccc PFpppp
+691	2	2	1	A-aaa BLbbbb CRcc DFbb CRcc DFbb EVbb FLdbbbb CRcc DFbb EVbb E-e
+692	1	4	1	F-ffff ARaaaaa BFbccb ARaaaaa BFbccb D-dd EVeeee FVff ARaaaaa BFbccb F-ff
+692	2	4	1	A-yaaaabbbb AVcc BRcdefcdcd CLgg DFhihgg DVcc BRcdcdeded CLgg DFhihgg AVaaa A-a EVjkjkjkjk ARaaaabb BRededcdcd CLgg DFhihgg A-aaa
+693	1	2	1	A-abcb ARabcbabcb BFdedfghhij CVakak ARabcbabcb BFdedfghhij CVakakakak BFdedfghhij CVakakakak ARabcbabcbcb
+694	1	1	1	N-yycd ARabcddabcdd CVabcd ARabcdd CVabcd ARabcdd Z-z
+694	2	1	1	A-aabc ARaabccaabcc BVacac ARaabcc BVaccc ARaabcc
+695	1	4	1	N-yaaaabaa A-cdcdeffcdcddff BVghghba CRaaabaa ARcdcdeffcdcdeffcdcdeff BVghghb CRaaaabaa ARcdcde C-aaaabaa
+695	2	4	1	I-aab VRaabaab JVaabab VRaabaabaab JVaabab VRaab O-aba
+696	1	1	1	I-bc VRaaaa CFbc VRaaaa CFbc DRddd CFbc EVbcbc O-bcbc
+696	2	1	1	A-a BLb CRcccc BFbb CRcccc BFb DVdddd BFbbbbbb B-bbb BFe
+698	1	4	1	I-i VRabab CFcd TLt VRab CFcd TLttb CFcd O-ecd
+698	2	4	1	A-aaaa BRbcbc CLdef BRbcbc CLdef DFghghghij AVaaaa BRbcbc CLdef DFghghghij AVaaaaaaaa CLdef DFghghghijijijghghghij D-a
+699	1	3	1	A-hi BRabcb CLdde AFfghi AVfghi BRabcb CLdde AFfghi A-hi
+700	1	3	1	B-ab BRabab CFcdefg BRabab CFcdefg BVabab BRab C-cdefhgggg
+700	2	3	1	A-a BLb CRbb DFcccee CRbb DFcccee CLbbb DFcccceeee D-b
+701	1	3	1	A-a BRbbbb CFcd BRbbbb CFcd DVef BRbbbb CFcdcdc
+701	2	3	1	A-a ARaaaa BFbbc ARaaaa BFbb CVcc ARaaaa B-bbbbb
+702	1	0	1	ARaab AFc AVa ARaab AFc AVa AFaabc AVa ARaab AFc AVa AFaabc A-aa
+702	2	0	1	A-a ARabc DFd DLa ARabc DFd DLa AVaecd ALa ARabc DFd DLa AVaecda A-a
+703	1	0	1	ZVxyxy A-aaaaaaaa BRbbbc CLddd DFeeef BRbbbc CLddd DFeeefgfg CVddd D-eeee CLddd DFeeeefgf E-gfgf
+703	2	0	1	A-abac B-cccccccc CRddde DLfff EFgggh CRddde DLfff EFggghhhhh FViigggg DLfff EFggghhhhhhh E-h
+704	1	2	1	A-ffgg CFcc VRaaaabb CFcc VRaaaabb AVffgg VRaaaabb CFcc D-ccf
+704	2	2	1	A-aa B-bb C-cc BRbbbbdb CFcc BRbbbbdb ALaa DVee BRbbbbdb CFcccc A-a
+706	1	3	1	A-abab BVc A-abab BVdc AFabab BVdc AVabababababab AFab AVabababababab B-dcdcdc
+706	2	3	1	A-aab AFaabaab AVaabaabaabaab AFaab
+707	1	1	1	I-ij VReabb VVeab VReabb VVeabb VReabb C-bb
+707	2	1	1	I-i A-aa ARaaba CFccca AVaaba C-ca ARaaba CFccca A-aaba C-ccca ARaaba CFcccacac I-i
+708	1	4	1	I-aa VRaab CFccda VRaab CFccda D-aaaaaa
+708	2	4	1	A-aa BRaaa CFbbcb D-a BRaaa CFbbcb D-aaaaaa
+725	1	4	0	A-ab BRccddccc CFeefghhhhh BRcccc CFefghhhhh AVbb BRccddccc CFeefghhhh BRccccc CFeefghhhhhh A-ba
+726	1	2	0	A-aaaaabbbc B-cccc C-ddddddddd D-eeee E-feee F-ggghhhhggggi
+726	2	2	0	AFaaaaaaaaaaaaaaaaa AVb AFaaaaaaac BVd CReee AFaa AVbbf AFaaa EVggg E-c
+727	1	1	0	A-a BVbbbbbbbb CFccccdddddddddcc BVbbbbb CFccddddd BVbbbbbb CFcccdddd B-bb
+727	2	1	0	A-ab BLcc CRded BLcc CRde BLcc CRde B-c
+728	1	2	0	B-aa DRcc CFbd DRccc BVaa DRccc BVa DRcccc EVfg BVa DRcccc BVaaa DRc BVaa B-aaa
+728	2	2	0	A-a BLbb CRcc DFd CRcccc BLbb CRccc BLbb DFdd CRcc EVebeb CRcccc BLbb C-ccc B-bbbbb
+730	1	4	0	A-ababccabab B-ddeeddee C-ffggffggffggffggffgg
+730	2	4	0	A-abab C-cc A-abab D-ddeeddee F-ffggffggffggffggffgg
+731	2	2	0	C-c ARaa A-aa B-bb A-aa B-bb C-cc A-aadaaa B-bb A-aaadadaaa B-bb A-adad
+732	1	0	0	A-abababaa B-ccccccccccccccc
+732	2	0	0	B-g ARaab ALa ARaaccd CVf D-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+733	1	0	0	A-aa ARaa AVaa ARaaaaaaaaaaaa BVbb ARaaaaaaaaaaaa CVcc A-aa
+733	2	0	0	A-aab AVaaaaaa BVc AVaaaaa A-a
+734	1	2	0	A-aaa ARaaaa AFaaaa AVaa AFaa AVaa ARaaaa AFaa AVaa AFaaaa AVaa ARaaaa AFaa AVaa AFaaaa AVaa ARaaaa AFaa AVaa AFaaaaaaaaaa A-a
+734	2	2	0	D-f CFdd BLbba ARae CFdd BLbb ARaae CFdd BLbb ARaa BLb CFdd BLbb A-aaaaa
+735	1	0	0	I-ij AFaa AVaa AFaa AVaa A-aaa
+735	2	0	0	A-aaaa B-bbbb A-aaaa B-bbbbbbbbbb
+736	1	3	0	A-a B-bbbbbbbbbbbb
+738	1	2	0	A-abbabb B-aaaaaaaabba
+739	1	1	0	A-abe B-abcacbe
+740	1	3	0	A-aaaaaaaaaaaa B-b
+740	2	3	0	A-a BFbcbcbcbcbcbcbcbcbcbcbcbc C-d
+741	1	1	0	A-y BFaabcbcaabcb BVd BFaabcbcaabcb D-dcdcd
+741	2	1	0	Y-y A-aabcbcaabcbcaabcbcaabcbc B-bc
+742	2	1	0	A-aa B-bb C-cc A-aa B-bb C-cc A-a
+743	1	1	0	AVabcbcbccbccbacdaddcbeacbcecad BVffff CRg DFghgh CRg DFgh EVjkkkkk DFghgh CRg DFgh EVjkkkkkk FVccclllmmm GRdndndndndn FVcclllmmm GRdndndnm HRdddddd DFggg HRdddddd DFggg GRnononononono HRdddddd DFgg IVpdpgg DFggggggg IVpdpgg DFgggggg HRddddd DFggggg IVpdpgg DFggggg J-qqqqqqqqqqqqqqqqqdn
+744	1	3	0	A-a BFbbbcbbbc CRdededede DVfgfhfgfh BFbbbcbbbc EVijifijif DVfgfhfgfh BFbbbcbbbc EVikigikig DVfgfhfgfh BFbbbcbbbc A-aa
+746	1	2	0	A-aaaa BLbcbcd CFeded ALad BLbdbcd CFeded ALaa DRfafa AVaaa DRggfafd CFeded ALa DRfdfd CFeded ALaa ERhijhij BLbcbc ERhijhij BLbcbc ALaaa FRkkkkkkkkk GVlllkk FRkkkkk GVlll FRkkkk GVlll FRkkkkkk ALa CFeded ALaa DRfafd CFeded ALa DRfdfd CFeded ALaa ERhijhij BLbcbc ERhijhij BLbcbcd HRmnmnmmnmm IVopopppa HRmnmn IVopoppp J-qrqrqr
+747	1	1	0	Y-yw A-abab C-cccc D-dddd DLe C-cc A-abab F-fffl GVghgh I-iiii ILe D-dddd DLe JVjjjjjjjjjjjjjjj C-cccc D-dddde K-k
+747	2	1	0	A-a BLb CFcc DFdd EVef DFd CFcc FLg GFhh HLif EVef B-bbbb DFdd EVef E-f
+748	1	1	0	H-hhhh AFaaa ALb EFcccc BLddee AFaa EFcccc ELb CFffff EFccc CFff EFccccccc D-bbbbg
+748	2	1	0	A-aaaaaaaa AFaaaaaaaa BFbcbcbcbc CVdddd ARaaaa AFaaaa BFbcbccccc ARaa DFeeeeeeee BFbcbccc EVf DFeeee BFbcbcbcbccccc AFaaaaaaaa A-y
+749	1	4	0	AFaa BLbb CFcc AFaa DFdd EFee CFcc BLbb DFdd EFee CFcc BLbb CFcc AFaa
+749	2	4	0	A-a B-bb CLcc DFdd BLbb EFeefg DFdd CLcc EFeefg DFdd CLcc DFdd B-bb
+750	2	0	0	A-a BVbcd CFeg DFfkf EFhi
+751	1	4	0	N-nmpa A-abab BFcde CVffghj ARaoaoaoaoab BFcde CVffghj ARaoaoaoaoab BFcde B-f
+751	2	4	0	A-aaab BRccde CFfgg BRcccccde CFfgg BRcccccdeh
+752	1	4	0	A-abc BFdd CLcce BFdd CLce B-dd CLcce BFdd CLce BFd CLce BFdd D-dda
+754	1	3	0	A-aa B-bbcbc CVdddddddd DVddddddddd A-aa B-bbc
+754	2	3	0	A-abab BFcdecdefcdef CVdddddddddddddddddddddddddddd CRddd AFabab BFcdecde B-f
+755	1	4	0	A-abcde CRf DFg ALbe CRf DFg ALcd CRf DFg ALbe CRf DFg
+755	2	4	0	A-abab BRc C-d AVb BRc CFd AVab BRc C-d AVb BRc C-d AVab DRef E-aag
+756	1	1	4	Z-z AFaaaaaaaaaaaaaaaaaaaaaab
+757	2	1	4	Y-y A-abcd E-e F-fghfghfg I-ijklmno
+758	1	4	4	A-a BFbcbdebfe CFgihihihgih D-kl
+758	2	4	4	A-abc DFd F-fgg DFd H-hiij DFdd K-k DFddd M-mn MLo DFd P-pp DFddd Q-qq DFdddd R-rstttuv DFdddudddddw
+759	2	4	4	A-aaaa BFbbbbbb CFcccc DFdddddd BFbbbbb CFcccc EVeeeeee FRf FVfff CFbccc BFbbbbb DFddddddddddddddd D-d
+760	1	3	4	I-iiii AFaaaaab TLde BVcccfcccf GVgghh W-wvv
+760	2	3	4	A-aab C-ce D-d E-ffgffg GLmkkkk H-il
+762	2	2	4	A-aaaa B-bcbd C-eefgg D-hiii E-jjkkkkjjlm C-efgg D-hii
+763	1	1	4	A-a B-b A-a C-cccccc
+763	2	1	4	A-aaaa B-bcb A-aaaa FLff G-gghgghgghggh I-iij G-ggg
+765	1	1	4	A-cd BFababab B-abababababab CFfg B-abab DFffffffffffffff D-h
+765	2	1	4	A-a B-bc D-ddeddedde B-ccc C-f
+766	1	0	4	H-hhh A-aabbbbbbbbbbbb
+766	2	0	4	A-aaa B-bbbbbbbbbbbbc
+767	1	3	4	N-nabcd ARefgh BLijk CFlmn DVop ARefgh B-ijk CFlmn DVop EVgh BLijk CFlmn D-or
+767	2	3	4	H-ihh ARaabc BVh ARaabc CVee ARbc A-e
+768	2	3	4	A-y BVab B-abcdabc CVdedffe BFabcd CVedegg DVw EFhhjhjhjhjhhihj FVx EFhjhihihjhi E-k
+770	1	3	0	A-a BFbb CVcdcd DVefef BFbb CVcdcd D-ef
+770	2	3	0	A-abcdcd J-jjjj A-ababcdcd J-jjjj A-ababcd
+771	1	4	0	N-tt ARabcd BFeefgeefg BVeefgeefg CRopuvuvopqrsg DRopuvopstt ARabcd BFeefgeefg BVeefgeefgeefg BFeefg BVpp BFeefgeefg B-q
+772	1	3	0	A-aaaa BFabcdabcd CRefef BFagcdagcd DRhihi DVhihihihihihihihi BFabcdabcd CRefef BFagcdagcd DRhi DVhihihihihi BFabcdabcda
+773	1	4	0	P-p A-abc P-p A-abc P-p A-abc P-p A-abc P-p
+773	2	4	0	A-a BRbcbbcb ALa BRbcbbcb ALa BRbcbbcb ALa BRbcbbcb A-a
+774	1	1	0	Z-z AVabcdabccd BRefghefgh CRijijkighkigh DVijghijgh CRijijkighkigh BVefghefgh CRijijkighkigh
+775	1	2	0	A-aaaaaaaa BLb C-cccc D-ddedddddddd A-aaaaaa C-cccc D-ddd A-aaaaaaaaaaaa
+775	2	2	0	A-aaaaaaa AVb BFcccccccccccccc AVaaaa BFcccccc A-aaaaaaaa
+776	1	4	0	H-haa A-aabbaaaa BVg A-aaaaa CVaaaa A-aaaa
+776	2	4	0	A-aaaaaa ARaaaaaaaaabab BFcccc AVaa ARaaabab B-cccc AVaaaaaaaa ARabab BFccc B-c
+778	1	3	0	N-bbbbbz A-aabbccd B-eeccd C-cccc B-eeccdd D-fghifghijfghifghidfghifghidd
+778	2	3	0	A-aaa ALaa AFa CLc AFaa CLc AFaa B-b A-a CLc DVdede B-b DFdede CLc DFdede C-c
+779	1	1	0	Z-z A-aaabb B-cce C-bbccde D-fbbcde E-cde F-ggggfbbfbb A-aaabbbf G-bbbbq
+779	2	1	0	A-ab C-cbcbccbb D-bbbbb E-bbc
+780	1	0	0	A-aaaa BRbb CLcc DFdd ARaaaa BRbb CLcc DFdd AVaaaa ARaaaa BRbb CLcc DFdd D-dd
+780	2	0	0	A-aaaa BRbbcc CFdd AVaaaa BRbbcc CFdd DVeeee ALaaaa BRbbcc CFddddf
+781	1	3	0	H-hh ARaaaa BFbb ARaaaa BFbbbb CVhh DVdddd BFbbbbbb E-bb
+781	2	3	0	A-aa BRbcbcbcbc DFdede BRbcbcbcbc DFdededede AVaa FVffff DFdededede D-dededede
+782	1	4	0	A-a B-bbb CFb B-bb CFb B-b A-a
+782	2	4	0	A-abab BRcbcbcbcb CRdbdb AFabab BRcbcb CRdbdb AFabab BRcbcb A-abab
+783	1	0	0	A-aa BFbb EFde BFbb EFde BFbb EFde DVff BRbb EFde B-bb
+783	2	0	0	A-abb BRcc CVd DFee BRcc CVd DFee BRcc CVd DFee BVcc BRcc CVd DFee BRc B-c
+784	1	1	0	A-a BLb CRcd DFee CRcd DFe ELf CRcd DFe DVe CRcd DFee D-g
+786	1	2	0	A-abcde BRabcfg AFabcde BRabcfg AFabcde CLcde BRabcfg AFabcde BRabcfg AFabcde CLcde BRabcfg AFabcde BRabcfg AFabcde C-cde
+787	1	3	0	U-uuvv ARabbcabbc BRdedf ARabbc BRdedf UVuuuuvvvv ARabbc BRdedfdedf U-uuvv
+787	2	3	0	A-aabb BRcdddcddd CFeeee BRcddd CFeeee AVaaaabbbb BRcddd CFeeeeeeee A-aabb
+788	1	4	0	A-a B-bbbbbbbbbbbbbbbb C-bbbb
+788	2	4	0	BFaabbaabbaabbaabbaabb CFcdcd DFefed
+789	1	2	0	A-a BRbcdebclm CFfgfh DFijk ARa BRbcdebclm CFfgfh DFijkn D-o
+789	2	2	0	A-a BRbcbdefgh ALa BRbcbdefgi
+790	1	0	0	A-xy BFaabbaabb CFccddee DVfg EFhhjj BFaabb
+790	2	0	0	F-g DFss AFaa BFbb AFaa CFcccd G-eef EVrqqpp DFss AFaaa
+791	1	1	0	A-a B-bcbc C-dede A-a
+791	2	1	0	A-ab C-cdefcdef G-ghijghkl A-ab
+792	1	3	0	A-abb BRcd BLg BRcdcd BVcd BLh BRcdcd
+792	2	3	0	H-h A-aab B-dabab CVabe B-ababf
+794	2	1	0	AFabab CFcd DFea
+795	1	3	0	Z-z N-didiibc AFaabc BVddeeff CVgghhggg C-g Z-z
+795	2	3	0	A-abbabb B-cccccc C-ddeedd D-ffffffff
+796	1	4	0	AFaabbcc EFddee CFghijij
+796	2	4	0	A-y BFabababab CFcbcb DFdbdb EFeeee FFfffffff GFgggg HFhhhhhhhh JFjjjj J-j
+797	1	4	0	A-y BFaabcaabcaabc C-ddddee BFaa DFddddee BFaa EFffgghh BFaa FFii BFa B-a
+797	2	4	0	Y-y A-aabcaabcaabc D-ddee F-ffgg D-ddee F-ffgg H-hhiijjhhiijj
+798	1	1	0	A-nabcd AFabcd ARabcd AFabcd ARabcd AFabcd ARabcd AFabcd ARabcdabcdabc A-d
+798	2	1	0	A-abad AFabad ARabad AFabad ARabad AFabad ARabad AFabad A-abadabadabad
+799	1	4	0	N-n ARabc AFd ARabc AFd BVef ARabc AFd CRghghg ARabc AFd ARabc AFd BVef ARabc AFd D-dj
+799	2	4	0	A-a BRaaaa CFb BRaa DVcc BRaaaa CFc BRaa B-d
+800	1	0	0	I-ia ARaaa BLbc ARaaa BLbc ARaaa AVaeaa I-i
+800	2	0	0	G-ga ARabb ALcd ARabb ALcd ARabb C-bdef K-g
+802	1	0	0	N-eee AReebbbcd BFefefefef CVee AReeeebbbcd BFefefefef CVefefefef DVefef BFefefefef CVefefefefe C-f
+802	2	0	0	Y-aaa BFaa BRbbbcd ARaaaaaaaa AVaaaa BFaa BRbbbcd ARaaaaaaaa AVaaaaaaaa CReeee ARaaaaaaaa A-aaaaaaaaaa
+803	1	2	0	Y-y ARabcdabcdabcdabcdabcdabcd
+803	2	2	0	A-a BRbcbcbcbcbcb B-c
+805	1	0	0	H-h ARabab BFcc D-de CRfgfg BFcc D-de CRfgfg BFcc D-de C-fgf
+805	2	0	0	A-a BRbcbc CFdefg DRhijk CFdefg DRhijk CFdefg B-bc
+806	1	1	0	N-mnw ARmnopmnop BFijikk ARmnopmnop BFijikk ARmnopmnop BFijikk ARmnopmnop BFijik B-k
+806	2	1	0	A-hi BRbcdebcde AFfgfhi BRbcdebcde AFfgfhi BRbcdebcde AFfgfhi BRbcdebcde AFfgfhi
+807	1	0	0	N-n ARaaaa BFbc ARaaaa BFbc CVaaca ARaaaa BFbc B-d
+807	2	0	0	A-a BRbbbb CFcd BRbbbb CFcd DVbbcd BRbbbb CFcd
+808	1	3	0	A-aa BRbbcddebbcddebbcdde CVdd BRbbcbb BVbb B-b
+810	1	0	0	I-bc ARaabcaabcaabcaabcaabcaabcaabcaab
+810	2	0	0	A-aac BRabab CFdec BRabab CFdec BRabab CFdec BRabab CFdec BRabab CFdec BRabab CFdec BRabab CFdec BRabab CFde C-f
+811	1	1	0	A-a BRbcbc BFbcbcbc BRbcbc BFbcbcbc BRbcbc BFbcbcbcb
+811	2	1	0	A-a BRbcbc CFdedede BRbcbc CFdedede BRbcbc CFdedede C-d
+812	1	2	0	A-a BFbb CRcc BFb CRcc BFb CRcc DVdb BFbb DVddeeeefffffffffff D-f
+813	1	1	0	A-a AFa ARa AFa AVaaa BFb ARa BFbcc AVaaa BFbcc AFa
+813	2	1	0	A-aa BFbb CRcc BFbb AVaa EVee FVff GFgg CRcc G-gggggg AVaaaaaa GFgg G-gggg BFbb
+814	1	1	0	A-aaa BFaabcaabc C-dedf B-aabc BLg DVhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh AFaaa BFaabc B-c
+814	2	1	0	A-aaa B-bbcdbbcd EVef B-bbcd BLg HVh I-iiii HVh I-iiii HVh HLj A-aaa B-bbcdk
+815	1	4	0	A-a BFb BVbbc BFb BVbbc CVde B-b BVbbb BFbb BVbc BFb BVbbc CVde A-af
+815	2	4	0	A-abac AFabab BVaaaa BRaaaaaab AFabab BVaaaa BRaaaaaab CVdededc ARabab BVaaaaaaaaaaaaaaaaaaa AVaaaaaaaaaaaaaaaa AFabab BVaaaa BRaaaaaab AFabab BVaaaa BRaaaaaab CVdededc ARabac A-f
+816	1	0	0	A-a B-bcde C-ffffffffgfffff
+816	2	0	0	A-a BRbcdd CFffff DVggh CFffff
+818	1	0	0	A-a BRb ARa BRb ARa BRb ARa BRb ARa BRb ARa BRb CLc DRd ERe DRd ERe DRd ERe DRd FFffgffgffgff EVhhhhhhi D-ff
+818	2	0	0	A-a BRb ALa BRc ALa BRb ALa BRc ALa BRb ALa BRcbcebcebce DFffgffgffgff EVhhhhihhhhhjkl D-ff
+819	1	4	0	A-ab B-ccdabccd C-ababababababababa DVbbbbbbbbbbbb C-abababa
+819	2	4	0	A-aabb CRcccc DFde AVaabb CRcccc DFde FFff FVff FFff FVff FFff FVff FFff FVff FFff FVff FFff FVff FFff FVff FFff FVff FFff FVffffffffffffffffffffffff FFff FVff FFff FVff FFff FVff FFff
+820	1	0	0	A-abcd ARabcdabcdabcdabcdabcd
+820	2	0	0	G-ghij ARabcdabcd GVghij ARabcdabcd
+821	1	4	0	A-aab AFaabaab BFcdecde AFaabaab BFcde C-cccccccc
+821	2	4	0	A-aab ARaabaab BFccdeccde ARaabaab BFccde CVfffffff C-g
+822	1	4	0	H-hh ARabac BFdede ARac BFdede ARac CLgh D-gggggggggg E-iiii
+822	2	4	0	A-xaa BRbcbc CFdefef BRbc CFdefef BRbc DVdaa EFbbbbbbbbbb F-aaaaa
+823	1	2	0	N-aaabcde ARaabcde BFfgfgfgfgfgfgfgf B-g
+823	2	2	0	H-abb A-ab B-cdcd C-bdbdbdbdbded
+824	1	3	0	N-nabcd ARabcdeabcd BVeeffe CReffffeff DFghghghghghghghghgghghghghghg D-h
+824	2	3	0	A-aab AFabab BRcca AFabd CVe D-ffffffffffffff
+826	1	3	0	A-abc B-def A-abcabc B-defdefz
+826	2	3	0	A-abb C-ccdede A-abbabb C-ccdedeccdede F-f
+827	1	2	0	A-abcdefgh B-ijklmnop A-abcdefghb
+827	2	2	0	AFaabb BFcdecc AFaabb A-a
+828	1	0	0	A-abc B-bcbc C-dd DVbc C-dd B-bc DVbcbc C-dd B-bc
+828	2	0	0	AFabcd ARabcd AFabcc BRefef AVabcc B-efef AFabcc A-abcdabcc BRefef AFabccc
+829	1	2	0	AFaab BFcccdcccd ELe CFffgffg AFaab
+829	2	2	0	AFaab BFcccdcccd CFeffeffe AFaa A-b
+830	2	2	0	A-aaabbb C-cdeabf D-ghgh A-aaabb F-xy
+831	1	1	0	Y-y A-aabcyaabcyaabcy D-ddddeedefffffff G-ggghggghhiiggghgggii
+831	2	1	0	A-a BFbcdbcdbcdbcd CFefef
+832	2	1	0	AFaabaabcaabcabc A-c
+834	1	2	0	A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa B-bb A-aa
+834	2	2	0	AFaa BRbb AFaa BRbb A-aa BRbb AFaa BRbb AFaa BRbb AFaa BRbb AFaa
+835	1	4	0	A-abb B-cdcd C-efgg D-hi
+835	2	4	0	I-iii AFaa TLtu BVbb C-cd
+836	1	0	0	AFaaaa BVbb CRcccc DFaaaaaaaa EVdd DFaaaa
+837	1	2	0	A-a BRaaa E-c BRaaa E-c B-a CFdef BRaaaa E-c BRaaa E-c B-a CFdef B-aaa
+837	2	2	0	A-aaabcaabc E-efg A-aabcaabc D-defg A-aa
+838	1	3	0	A-abcdaeeaaaf B-ghihih
+838	2	3	0	A-a BVbcddcef C-ghiij
+839	1	4	0	AFabac BFdef CFghij DFmnmo EFpq
+839	2	4	0	AFaaa ALb BFcc BLd CFefe CLg DFhijkl DLm EFnopp ELq FFr F-s
+840	1	2	0	A-abcd BVeeeeg BLx CFj CVaue CLd CFk CVave CLd EFm EVbee F-a
+840	2	2	0	A-abbbbc B-def C-ghijkl D-mnopqr E-stuvwxyz
+842	1	0	0	AFababc BLdef AFa CLgghjkkkk AFa DVlmmmnn AFabab
+842	2	0	0	AFababbc D-d AFa E-eef ELg H-hijijiki AFa M-mnop AFababa
+843	1	1	0	AFabefabcdd CFghoii GFpqr AFabcd DVjk FFlmln H-st
+843	2	1	0	A-abc BFddd CVee DFfgfii CVeni BFddd CVejee DFfgfihimf D-k
+844	1	1	0	A-a BFbcbda C-efa D-gha E-ijakklmma BFbda C-efa D-gha E-ijab
+844	2	1	0	AFabcba BFde ALa CFfg ALa DFhi EVjkklmm AFab BFde ALa CFfg ALa DFhi AFab
+845	1	2	0	A-aab BRcdecde BVf BRccdg CVh BRccc B-g
+845	2	2	0	A-aab BRcdeecdc DVfgg F-hhi BRdcdc B-dee
+846	1	3	0	A-ab BRcbcbdb CVe BRcdc CVe BRc DVfb BRcbcbcg
+846	2	3	0	A-abd BRcdcfcffccfg
+847	1	3	0	A-abca B-defghfddf C-ggggg
+847	2	3	0	Y-ywty A-acde FVfghii J-jkl M-mmmm
+848	1	2	0	AFababbbb BVcdb CVdde AFabbb DVffab BVcdghii AFabbb EVjklabbbbeea BVcdabffg FVaeaee CVdde AFabbb GVgg AFabbbbbbbbbb Z-z
+850	1	1	0	A-abc B-dddd C-eeeefeeeeghhidhhhhhhhhjkkkkbfeeelmc B-ddddd
+850	2	1	0	A-abc BFdddd CFeeee DLf EFggghijk ALac B-ddddd
+851	1	2	2	N-mnmnmn A-abat B-cdcd A-abat B-cdcd A-abab AVabab CVfgfgfgfg A-abat B-cdcdcdq DVhhhi A-ab
+851	2	2	2	A-aaab BFcc CFdddd BFcccc CFdddd BFcccccccc DVcccccccc BFcccc CFdddddd E-eeec BFcc
+852	1	3	2	A-aaaaaaaa B-bbcccc C-ddddbbcccc D-eeeeeeeeeeeeeeee E-ffcccccc C-dddddd
+852	2	3	2	A-aaaa AFaaaa BVbb AFaaaa CFcccc AFaaaaaa DVddddeeeedddddddd BVbb AFaaaaaa CFcccc A-aa
+853	1	2	2	A-yaaaa AFaaba BVcacaaa AVaaba BVcacaaa CFdedfg AVaaa A-aaaaaaaaaaaa
+853	2	2	2	I-i A-aaaa BFbbcb DVdbdb CVbb BFbbcb DVdbdb E-eefghjk ELl AVaa C-bbbbbbbbbbbbbbbb
+854	1	4	2	N-aaaa ARbcbcbcbcbcbdc N-aaaaa
+854	2	4	2	A-aa BRbbccbb A-aa
+855	1	1	2	AFaaaa BRbcbcc CLdddd DFee AVaaaa BRbcbcc CLdddd DFee AVaaaa BRbcbcc CLdddd DFee A-aaaaaaf
+855	2	1	2	ALaa BRbbb BLc CFd ALaa BRbbb BLc CFd ALaa BRbbb BLc CFd A-aaa
+856	1	1	2	A-aabcaabc BFdefghijg AVaa BFdefghijg CRkkfgkhigkkfgkhig DVlmnmlmnm AVaaa BVdefghijgdefghijg AVa CVkkkkkkkkggggggggkkkgkkig DVlmnmlmnm AVaaaa BFdefghijg A-aaaaaaaaaaa
+858	1	1	2	N-nabab ARccdeccde BLff CFghij ARccde DRabab BLff CFghij ARccde DRabab DVabab D-abababaz
+858	2	1	2	A-abb BRcdcd C-efg BRcd DVbb C-efg BRcd DVbbbbbbbb
+860	1	2	2	A-ab B-ccdd C-ee D-ff C-ee D-ffggdd C-ee D-ffggdd E-hhiihhiihhii
+860	2	2	2	A-yaa B-abab EVcccc CRdddd DFaaaa CRdddd DFaaaa BFabaa EVcccc CRdddd DFaaaa BFabaa EVcccc DFaaaaaaaaa D-aaaa DFaaaaaaaa D-a
+861	1	3	2	A-abccd B-eeee AVfccd B-eeeee C-g D-hhhhhhhhh
+861	2	3	2	A-abbc BFddedde CVfgg ALc BFdde DRihjklm BFddndn E-kk
+862	1	1	2	A-a B-bcdcdcdcd C-ef D-g
+862	2	1	2	B-abc CVde EVfg IVhi
+863	1	3	2	A-aa BVbcdebcde CVfgfg CRfgfg DFhi CVfg ELjkjk CRfgfg DFhi CVfgfg CRfgfgfgfgfgfgfg BVbcdebcde AVaaaaaaaa BVbcdebcde CRfgfgfgfgfgfgfgfgfgfgfg BVbcde FVdcjkjdcjkjde CRfgfgfgfgfg DFhi CVfg CRfgfg DFhi CVfg ELjkjk CRfgfg DFhi CVfgfg CRfgfgfg C-f
+864	1	4	0	A-a BRbcbcddef CLghgh DFihih EVjkjljkjl DFihih C-gh
+866	1	0	0	A-a B-bcbcddbcddb C-e B-bbccdd
+866	2	0	0	A-y BRaababa C-c CFd BRaa C-cd
+867	1	2	0	BRa DFbb BRa DFb BRa EFcdcd
+867	2	2	0	A-a BRbcc BLd BRbcbcc BLd BRbc B-d
+868	1	3	0	Z-z A-a BFbbccabbccabbccabbccabbccabbccabbccabbccabbccabbccabbccabbccabbc B-c
+869	2	1	0	A-ab B-cdcdcdccdcd
+870	1	3	0	ARaabcaabcaabcaabc A-aabc
+871	1	1	0	A-abcb B-dede C-fghjfghjfghjfghjfghj
+871	2	1	0	ARabcc BFdedededede
+874	1	2	0	A-aabbb BVccccc AFaabb
+875	1	3	0	I-i AFabcabc DVdede AFabc
+875	2	3	0	A-abcdefbcdef B-ghij A-bcdef
+876	1	4	0	A-aaab BFccde CRff ALaab BFccdecc B-g
+876	2	4	0	A-aaa BFbcc DFdee AVaa BFbcc DFd BFcc
+877	1	0	4	A-a BVbcdef C-gh
+877	2	0	4	A-aaaa B-bbbcde C-fg
+878	1	3	4	A-aaaaa BVbbb CVccccd DReeeeffg EFhhihhihihh DReeeeffg EFhhihihihh DReeeeffg EFhhihih DRjjjjfg EFhhihihih DRjjjjfg EFhihih DRkkkkfg EFhihhih DReeeeffg EFhih FVlililiili EFhhhihh DRkkkkfg EFhhihh DReeeeffg EFhhihh DReeeeffg EFhhihh DReeeeffg EFhhihi DRkkkkfg EFhhihihihihhih FVilililili EFhh DRkkkkfg EFhihhihh DReeeeffg EFhhihhihihihhhihhih DRkkkkfg EFhhhhh A-a
+879	1	0	4	A-ab B-cdef C-gd D-hh E-ijdz
+879	2	0	4	A-a B-bbb C-ccc D-ddddd C-cccc D-ddddd C-ccd D-d C-ccc D-d C-cccc D-ddd E-ee
+880	1	1	4	N-aba AVab A-abababababababa
+880	2	1	4	A-yy BVa DVbb BVa DVb CVcca DVb CVccadd DVb CVcceeabcdddddda BVa DVb CVcddeeddda BVa DVbbbdfbbdb B-a
+882	1	4	4	A-a B-bc C-dd D-ef E-dg
+882	2	4	4	A-a B-bcccdcccccccccccce C-ece D-fffffff
+883	1	4	4	N-n A-aaaaaa AFbbaaw BRcd AFaa CReeeeffff DRcwcwwgghhii BRcd AFbbaa ERkkkllmmlll BRcddcdcd AFaabbaa BRcd A-aaaaat
+883	2	4	4	A-aabcc B-dcdc CVefgg D-hhiiij B-dcccc CVklm B-ddddcdcdccc
+884	1	3	4	AVaa BVb AFaaaacca BVb CRdeded AFaaaa DVffggghhgggfifffggfi AFaa DVfggghh AFaaccaaaccaaaaa
+885	1	0	4	A-a BRbbcddeffbdfgcedffddddcfgc CVgggggggggggg BRiiidgdcddb D-jjj
+886	1	1	4	N-nma A-abcabcabcabcabcabcabcabcnaaa B-bb A-aaa B-cccbbd A-aaa B-cccbbd A-aaacccbbdaaa B-cccbbdd
+886	2	1	4	A-ab B-cdecdecdecdecdecdecdecd C-f D-ghghghghg
+887	1	1	4	A-aa BLbc CFdede BLbc CFdede BLbc CFdede BLb DRfgfghi BLbcbc CFdede BLbc CFdede BLbc CFdede BLb DRfgfghi BLbcbc CFdede BLbc CFdede BLbc CFdede DRfgfghi BLbcbcbc CFdede BLbc CFdedededede
+888	1	0	4	A-a BFbcdbcdbcdbcdbcd CVefef BFbcdbcd CVefef BFbcdbcdddd CVegghghgh CRghijghijgh DVkk CRghij DVkkkiijkkij CRghghghijghij EVllmjllmjllmj CRghghijghijghijghij EVllmjllmjlllj CRghghijghijghghghijghij EVnonomjnon DVkkkkkkj CRghghijghijghij EVnomjnomjkkmj CRghghijghijghijghijghij EVnomjnomj DVkkkknomj CRghghijghijghijghij EVnomjnomj DVkkmj CRghghijghijghijghijghijghij
+890	1	3	0	AVaaa B-b CRcccc DLdddd EFefef CRcccc DLdddd EFefef CRcccc DLdddd EFefef
+891	1	2	0	N-ababuuctcccc A-abab B-cdcd C-efghi A-abab B-cdcd C-efghi A-abab B-cdcd C-efghi A-abab B-cdcd C-efghjkl
+891	2	2	0	A-abb BFc CFd DFe BFc CFd DFe BFc CFd DFe BFc CFd DFe
+892	1	0	0	A-a BFbcdc BVbc BFbcdc CRefegefeg DVhijklmjklmjk DRegeghh EVnono DRefhh EVnono
+893	1	1	0	A-aff BRcc DFdd E-eff BRcc DFdd E-effff BRcc DFdd E-eff BRcc E-ff
+893	2	1	0	A-a BLbb CRcc DFbb ELdbb CRcc DFbb ELd FVeebb CRcc DFbb ELdbb CRcc B-bb
+894	1	2	0	A-a BFbccbcc CFdddd D-efef EFgg BFbcc CFdddd D-efef EFgg BFbcc
+894	2	2	0	A-a AFabcabc BFdddd CFefef DVgg AFabc BFdddd CFefef DVgg AFab A-c
+895	1	2	0	A-co B-b ALc BRabab CVdd ALc BRabab DVfghi ELj ALc BRab CLdd F-llmmnn E-j F-llll
+895	2	2	0	A-abcda B-aabcdaaabca CVa B-aabcaaabca D-aaaaaabbcd E-aaa B-aabca C-aaaaaaaa
+896	1	2	0	A-a BFbcdebfgebcdebfge CRhijijikehijijikehfkehfge BFbcdebfge
+898	1	0	0	A-aaaa BRbcbdbcbd CFefef DVghgh AVaaaaaaaaaaaaaaaaaaaa EFij FLk GRlm EFij FLk GRlm EFij FLk GRlm EFij FLk GRlm EFijijijijijijijij
+899	1	4	0	W-wy AFaabcaabc BFadecadec CLff DFgghhhj AFaabc CLff D-gghh E-hhhk
+899	2	4	0	A-y AFabcdabcdabcdabcd BVe CFfghfg BVe CFfgh C-h
+900	1	4	0	VRce WRaee VRce WRaee VRce WRaee
+900	2	4	0	CFbc BRd AFaa CFbc BRd AFaa CFbc BRd AFaa
+901	1	3	0	A-a AFabab BVcdcd AFabab BVcdcd A-ab
+901	2	3	0	BFabac CFdede BFabac CFdede BFab
+902	1	1	0	AFabac BFddee AFabac BFddee
+902	2	1	0	A-abac BFdefg AFabac BFdefg
+903	1	1	0	A-aa ARabac ALabaccc CVdededede DRfghfijkl CVdede DRfghfijkl CVdede EFijkllijklle CVdededede ARabac ALabacccc EFijkllijkll ARabacabab A-abababab
+904	1	3	0	A-a AFaa ALa AFaa ALa BVbbb CFccccd ALa CVcccccc ALa BVbbb CFccccd D-eef
+904	2	3	0	A-a BFbbabba CFccc DFddddda EVeeeeeea CFccc DFddddd F-ffag
+906	1	2	0	A-aaa B-bbc C-dededddd DLeee E-fgghijjjjj FVffffffff E-jjjjjj
+906	2	2	0	A-aaa AFaa AVa ARaaaa AFaaaa BRbbb CFccd DFeeeeee EVf D-eeeeee
+907	1	1	0	N-klklkm ARababab BLcdde CFfgfgfgfgfgfgfg DVfgfgfgfgfgfgfgfgfghcc C-fggggggggggggggggggggggggg
+907	2	1	0	A-abb B-cccde C-fffffff DVgghhhhhhgi C-fffffffffffff
+908	1	2	0	A-ab BRcc CFdd BRcc ALb EVee ALab EVee CFdd
+908	2	2	0	A-a BRbb CFcc BRbbb DVdd DRd DVdd CFcc C-y
+909	1	3	0	A-abb BRcdeecde CLgggg CFfhfhfhf CVfffff C-f
+909	2	3	0	A-abcd BFe CRfff BFe CRffe D-ee BFe C-e BFe C-e BFe E-gggggg
+910	1	4	0	N-n A-aabbccaabbccbb BVd C-efef DVg A-aaaabbb
+910	2	4	0	A-jk ALp BFabababab BRababb BFabababab BRabbb BFabab D-cddecde E-ffghgh BFabab A-jkjkkkk
+912	1	4	0	Z-z A-aabb BRbbbbbbbb AFaaaa BRbbbbbbbb AFaaaa CVcc BVbbbbbbbb AFaaaa C-c Z-z
+914	1	1	0	A-a BVbcbcb C-ddc DFee EReeee CLddc DFee EReeee CLddfffff DFee EReeeeeeeeeeee DFee EReeee FRgggg DFee ERee D-eee
+915	1	3	0	I-p A-ab BRcdef BLg CFhhiihhii K-kk A-ab K-kk A-ab ALj CFhhiihhii L-llmmnononono IVp A-ab
+915	2	3	0	A-ab BRcdbcdcdb C-efgf BRcdcd D-cd BRcdcd E-f
+917	1	3	0	ARa BFb ARa BFb ARa BFb ARa BFb
+919	1	1	0	A-a B-bcd C-efgh D-iiiijj E-iikghl
+919	2	1	0	A-a B-bcbc C-ddddddddddcb
+920	1	4	0	A-a ARaaaa BFbccb ARaaa BFbccb ARaa BFbccb ARaaaaa
+920	2	4	0	AFaa A-aa AFaab A-aaaaabaaaabaaaa AFaaa
+922	2	2	0	A-a BFbcddeef C-ghij
+923	1	2	0	CFab BRa CFababab
+924	1	2	0	Z-z AVabcdabcdabcccd Z-z BVabcbcbc B-b
+925	1	3	0	A-abab BRcd CLe BRcd CLe ALab BRcd C-e BRcd A-abab
+925	2	3	0	A-abab ALc A-ab ALc A-abab ALc A-ab ALc A-ababab
+926	1	3	0	A-abc BRdefgdehc CRijlkmnop DFqrstuvwpqrsxyabc B-d
+928	1	3	0	A-a BRb AVa BRb AVa BRb AVa BRb AVa BRb AVa BRb A-a
+930	1	4	0	A-aba BFcdeefgcdehj CLkk DFmnoopq D-x BFcdeefg B-cde F-xy
+930	2	4	0	A-abc BFdefg CFhi BFdefj ALc DFklmn EFop FLr BFdefg CFhi BFdefq
+931	1	0	0	A-ababc BRdefg CFhihijkkkhihijkk AVababc BRdefg CFhihijkkkhihijkkk
+932	1	1	0	AFaaaaaaaaaaaa BRbbbbbbbbbbbb CVccccc AFaaaaa DLdddd BRbbbbbb AFaaaa EVeeeeeeee AFaaaaaaaeeaa FFfghifghifhhi GRjhhjhhijji FFfghifghifghifhhii GRjhhhghijjjhikkijjkkkikkkkkkki GVllllllllllllllllllllllllllllllll G-llllllll FFfghifghifhhifghhihi HFmmnnmmnnmmnnmmnnmmmm IVoo HFmmnnmmnnmmmnmnmn IVooooo HFmmmmmmnnmmmnmmn J-ppppppppmn
+933	1	3	0	A-a BFbcdefgh CVcd DFmij BFacdefgh B-y
+933	2	3	0	AFabab B-cd AFaa B-cd C-eef AFaaa DVghgghggh AFab B-cd C-eeffff
+934	1	4	0	AFaabaabc B-aab A-ad CFefeegef AFaabc B-aab
+934	2	4	0	A-abc AFabde CFhi CLj AFab AVk DFmnmom DLpmq AFabde CFhi CLj A-a
+935	1	2	0	N-ttttu AFabbbbccddddeeddf BVgghi B-gghjklgghiggm CVnnnnooppq BVgghi B-gghjk AFabbddeedd A-rr
+935	2	2	0	A-abc B-de C-ff DVg EFhhh DVg EFh FFijjkjl G-mm HVnn FFjok B-e C-f EFhh DVg E-hp
+936	1	3	0	A-a B-abcd C-aefga D-hihihihi E-jj
+936	2	3	0	A-a AFaa BFbc AFaa BFbc B-bcbcbcbc A-aa
+938	1	4	0	A-aa BRbcdebcdea CFfghifghi BRbcde BVbcde CVfghia AVajajkkk BRbcde E-lmnoo
+939	1	0	0	A-abababab BVcdefghihcdefghik CVlmnopqrs D-tuvwy A-ababababababab
+939	2	0	0	AFaaaa B-bcdebcde C-fghi D-jkl E-mnmn F-mn AFaaaaaa A-a
+940	1	2	0	B-cd AFab BVcdcde A-aaaa AVf BVcdcd C-cc
+940	2	2	0	A-abc BFde AFabccab C-fghg AFabc D-abcij
+941	1	4	0	A-aa B-bcdbb CFefghi DVjj E-kbb CFefl A-aa
+941	2	4	0	A-abcdefg BFhij BLkl CFmm CLnoo BFhijp A-aq
+942	1	3	0	N-ef AFabcdef ARab AFcdef ARab AFcdef AVabcdefabcdef ARab AFcdef A-abcde
+942	2	3	0	A-a B-bca CRbcabca DVbcabca CRbca C-bca
+943	1	3	0	ARaabcaacd BVefbc ARaacd BVefbc ARaacd BVefbc ARaacd
+944	1	4	0	A-a BRbc CFde AVa BRbc CFde AVa BRbc CFde
+947	1	1	0	Z-z A-waabcdwaabcdwaae
+947	2	1	0	A-a BFbbcdebbcdbbc
+948	1	2	0	A-a BFbbbb BVbbbbbbbbbbbbbbbbbbbbbbbb CRbbbbbbbbbbb BVbbbbbbbb CRbbbbbbbbbbbbb BVbbbbbb BRbbbbbbbbbbbbb
+949	1	1	0	A-a B-bcdbdd CVbbd B-bcdbcd DVbbd B-bddbcd E-bb
+949	2	1	0	A-a BLb CRcdecde CVcde CRcdecde CVcde CRcdecde C-ccd
+950	1	2	0	A-a BRbb AFa BRb AFaa BVbb AVa BRb AFaa C-bbbbbbbb
+950	2	2	0	A-aaab BRccdeccde AFaaab BRccde AFaaabaaab BVccdeccde AVaaab BRccde AFaaabaaab BRccdcccdeccdcccdcccdcccdc B-ccdc
+951	1	4	0	A-a BRbcbc CFdcdc BRbcbc CFdcdc
+951	2	4	0	A-a BRbb CFcc DVd BRbb CFcc
+952	1	3	0	A-abacc BRabac CFdefc AVabacc BRabac CFdefc AVabacc CFdefc
+954	1	4	0	W-wyy ARabcd BRab BFef CRghcd BRab BFef AVabcd BVabef ARabcd B-ab BFef CRghcd BRab BFefef B-yy
+954	2	4	0	C-c ARabac BFdbac AVabac ARabac BFdbac C-cc
+955	1	4	0	A-n ARabab BFcdcd ARabab BFcdcd CVefefg BVcdc ARabab BFcdcd A-ababhizz
+955	2	4	0	A-a BRbb CFcc BRbb CFcc DVddee BRbb CFccccf
+956	1	3	0	A-aa ARaaaa BFbbbb AVaa ARaaaa BFbbbb CVccc A-aaaa
+956	2	3	0	A-yaa ARaaaaaaaaaaaaaaaa BFcc AVaaa BFcc A-aay
+957	1	0	0	A-abab BRcdefcdgf DFhief D-higf BVcdefcdgf BRcdefcdgf CFhief C-higfzz
+957	2	0	0	A-aa BRbcbc CFbcbc DRbcbc BRbcbc CFbcbc
+958	1	4	0	A-abab ARabcbcbcbabababacabcbababcbcbcbcbcb BVddd DRddde EVeeee DReee E-eeeee Z-z
+959	1	1	0	AVa B-dd CRbcbcc BLd BFddd DVbbbbbbbbbbbbbbbbbb BLd CRbbcc BLd BFdddd B-dd
+959	2	1	0	A-ab BRcdcd CRcc DVee CRcc DVeeee BRcd BFcdcdcd BVcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd BRcd CRcccc DVeeee BRcd BFcdcdcdcdcdc B-d
+960	1	2	0	Z-z C-hh AFabcdefabcdef AVabcdefabefabcdef CVhhhhhhhhhhhhhhhh AFabcde A-ft Z-z
+960	2	2	0	A-a ARab BFc ARab BFc CVdef ARa BFc AVab BVc AVaaaaaaaa ARab BFc
+962	1	4	0	Z-z A-aaaaaaa BRbaabaacaaababababacaaabaaca AVaaaaaaaaaaaaaaaaaaaaaaaaaa BRbababacacaabababab AVaaaaaa BRbaabaac AVaaaaa B-caaaacaaaaca Z-z
+963	1	0	0	A-aa AFaaaaaaaa ARaaaaaaaa AFaaaa AVaaaaaaaa AFaaaaaaaa A-aa
+963	2	0	0	A-a B-bbbbbbbbbbb CVbbbb B-bbbbb
+965	1	0	0	A-aaa BRbcd CFe D-f BRbdbb CFgee FVggggee GVbcbbbbbbbbbbbbbbbbd
+965	2	0	0	A-aaaa ARaaabaabb BFcd CRee ARaabaabb BFccdd CRee DVccccccb EVddddddddddddddddddddddddddddddddddddddd E-b
+967	1	4	0	A-abbbbbbbb B-ccc C-cc DFccc DRcccc DFcc E-cccc BVcdcdedde DRcccc FVffcc DRcccccccc DFcccccc
+967	2	4	0	B-bcdeddff K-kkkk KLh KRkkkk KFkkkk KVkk LRlll KVkk KFkkkk MVmmm MLnkkkkpr MVssso TLtt UVuuuvv ULw U-uuyvuuyv AVaaa ALg SVsso U-uuyvuuyv ULa TLtt KRkkkk JLjjj KFkkkkkkkkkkkk
+968	1	2	0	Z-z A-a BRbcba CFdada BRbcba CFdada AVa BVbcbabcbabcbabcbabcbabcbabcba BRbcba CFdadadada A-a Z-z
+970	1	2	0	AFabc ARabc BFabc ARabc BFabcab B-c
+970	2	2	0	ARabcabc AFabc ARabc AFabcab A-c
+971	1	0	0	A-a BRbcbcc CFdd D-e BRbcbcc CFdd D-ee CFdddd
+971	2	0	0	A-abc ARaabaabc BFdede ALa ARaabaabc BFdede CVfghc BFdede B-dede
+972	1	4	0	A-aabb BRaabb CVaabb BRaabb CVaabbaabb BRaabbb
+972	2	4	0	A-aa B-bb ARaa BFbb AVaa BVbb ARaa BFbb AVaa BVbb AVaa BVbb ARaa BFbbb
+973	1	1	0	A-abbca BRbbcabbca CVbbcabbca BRbbca D-bbca
+973	2	1	0	B-abbca BRbbcd BLa BRbbcd BLa BVbbcabbca BRbbcd BLa BVbbc B-a
+974	1	2	0	D-f ARaabb BFcdcd CLee ARaabb BFcdcd CLeee ARaabb BFcdcd Z-xy
+974	2	2	0	Y-y ARaa BVab CFcdcd DVee ARaa BVab CFcdcd EFfff ARaa EVff CFcdc C-d
+975	1	4	0	A-aa BLb CRcdcd DFee BLb CRcdcd DFee ALaa BLb CVcdcdcdccdcdcdcdcdcdc AVaa BLb CRcdcd DFee A-aaaaaaaaa
+975	2	4	0	A-aab BRcdcd CFee ALb BRcdcd CFee AVaab BVcdcdcdccdcdcdcdcdcdcd ALaab BRcdcd CFee A-aaaaaaaaa
+976	1	2	0	C-a ARabcabccabccabc B-ccc
+976	2	2	0	Y-y ARabacdbabacdbdbabacdbdbabacdbdb D-dbdb
+978	1	0	0	AFaaaa BFbc AFaa AVaaaa BVbc AVaaaaaa BVbc AVaaaaaa BVbc AVaaaaaaa BVbc AVaaaa B-bc AVaaaaaa BVbc AVaaaaaa BVbc AVaaaaaa BVbc AVaa CFdddd CVdd CFdc BFbc AVaa
+978	2	0	0	AFaaba AVaabaaabaaabaaabaaabaaabaaabaaaba BLdddd BVdd BLdd AFba
+979	1	4	0	A-abab ARababab BVcd AFabab ARabab BVcd AFabababa A-b
+979	2	4	0	A-aa ARaaab CFcdd CLe ARaab CFcdd D-dd
+980	1	4	0	A-aaaa BFbcbc AFaaaa CVdede AFaaaa DVffffffffffffff AFaaaa BFbcbcb E-gggd
+980	2	4	0	A-aaabc B-dede C-ffff B-dede C-ffff DVdddddddddddddd C-ffff B-dedededed
+981	1	2	0	A-ab CRcd DFef EVjg CRcd DFef BVhhi EVjg DFef
+981	2	2	0	Y-y A-aaaa ARaabaacbaa DFdefbaa AVaabaagabaa ARaabaacbaa DFdefbaa HVhijkl ALaa AVaabaagabaa DFdefba
+982	1	4	0	B-abcb BRabab CFdedf BVabab BRabab CFdedf BVabab BRabab CFdedf B-ababababa
+982	2	4	0	A-abcbc BRbcbc CFbcbc D-bcbc BRbcbc CFbcbc D-bcbc BRbcbc CFbcbc E-bcbcbcbc
+983	1	3	0	Y-y ARabacabac DVddde AVabac DVddde ARabac C-cc F-ff G-gggghhhhijijkkkkllllmmmn O-opopop Q-qqqqqqqqqqqq R-qqrqqqrq Q-qqqqqq
+983	2	3	0	A-a BRbbbb CFcc DVbb CFcc BRbbb E-ddddddd F-eeeeeeee
+984	1	0	0	Z-z A-aa BFbabababababacbabababababac CVbbbbbbbbbbbbbbbbbb BFbabacc CVbbbbbbbbbbbbbbbbbb BFbaba DVccccccc CVccccccccccccccccccccccccccc B-bacb Z-z
+986	1	0	0	AVa B-bbbbbbbbbb BRcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc B-bb Z-z
+988	1	1	0	A-aaaaa BRbcabcaabcaabc CFdddd AVaaaa BRbcabca CFddddd AVaaaaaaaaa BRbca CFdddd AVaaaaaaaaaaaa
+988	2	1	0	A-aaaaaa ARaaaaaaaaaaaaa BFbbb AVaaaa ARaaaaaa BFbbbb AVaaaaaaaaa ARaaa BFbbb A-aaaaaaaaaaaa
+989	1	3	0	Z-z A-a BVbcbc CRdede DRfghe ALa CRdede DFfghe ALa CRdede DRfghe ALa CRdede DFfghe ALa BVbc EVhhhihhhihhhihhhihhhihhhihhhi ALa DRfghefghe DVfghefghe DFfghe ALa CRdede DRfghe A-a Z-z
+990	1	3	0	A-aaaaaaaaaaaaaa BRbcbcbcbcbcb CVdd BRbcbcbcbcb B-z
+990	2	3	0	A-aaaaaaa BRaaaaaaaaaa CVaa BRaaaaaaaaa
+991	1	3	0	A-aaaa ARaa AFaa ARaa AFaa AVaa ARaa AFaa AVaaaaaaaaaaaaaaaa ARaa AFaa A-aa
+991	2	3	0	A-aa BRa BFa BRa BFa CVa BRa BFa DVaaaaaaaa BRa BFaa
+992	1	0	0	Z-z A-ababab BRcdcdcdcdcdcdcd CFefef BRcdcdcdcd CFefefefef BRcdcdcdcdcdcdcd CFefefefef BRcdcdcdcdcdc Z-z
+994	1	2	0	A-aa BRaaaa CFaa BRaaaa CFaaaaaa
+994	2	2	0	A-aa ARaaaa AFaa ARaaaa AFaaaa A-aa
+995	1	0	0	Z-z A-a BRbabacababaca CFbabadede BRbabacababaca CFbabadedede Z-z D-f EVgggg ERgg FFhiji ERgg FFhiji ERgg FFhiji ERgg FRhiji ERgg FFhiji GVkkkk HRlmmlmknklmmlmknk EVgggg GVkk HRlmmlmknk GVkk HRlmmlmknklmmlmknknknkn E-gg Z-z
+996	1	0	0	Z-z A-ac BRabcabddabcabdd AFacac BRabcabdd CVefghefghghghgh AVac B-abca Z-z
+997	1	4	0	A-abbb BRccddccddccdd CVcccc BRccddccdddd C-cccc
+997	2	4	0	A-aaabbb BFbb CLcc BFbb CLcc BFbb CLcc BRbbbb BFbb CLcc BFbb CLcc BFbb B-bbbb
+998	1	0	0	A-aaaa BRbb CFcd D-a BRbb CFcd D-a EVbbccdbbcd D-a BRbb CFcd D-a EVbbcd D-a EVbbcd D-a BRebb CFcd D-a
+998	2	0	0	AFaaa ARaa AFba ARaa AFba AVaabcaab AFa ARaa AFba AVaab AFa AVaab AFa BVde ARaa AFb A-a
+999	1	0	0	A-a BFbbb CVbbbbbbbbbbbbbbbbbb DVbbbbbbbbbbbbbbb BFbb E-cd
+999	2	0	0	CFaaa BVcccccc CVa BVccccccccccccccccccccccccc CLa CFaa
+1000	1	2	0	A-a B-bb CRbc B-bb CRbc D-de EVffffffffffffaffffffffffffffffa B-bb CRbc B-bbc
+1000	2	2	0	A-a BLbb BRbbbbc BLa CVdddddddddddd CLa CVdddddddddddddddd CLa BLbb BRbb B-be
+1002	1	2	0	A-aaa BRabcabc BVabcabc BRabcabc BVabcabc B-abc
+1002	2	2	0	A-yaaa ARab AFc ARab AFc AVabcdbc ARab AFc ARabc AVabcdbc ARab A-c
+1003	1	1	0	A-aaaa ARaaaa BVbbb AFaa ARaaaa CVcd AFaaaa ARaaaaaa BVbbb A-aaaaaaaa
+1003	2	1	0	A-aaaa ARaaaa BFbbbdd ARaaaa CVcceeee ALaa ARaaaa BFbbbdd B-dddddd
+1004	1	4	0	Z-z A-a AVbababab BLcccc CRacacacac DLde EFfgfgfgeh ALba AVbabababa EVijijid BLcc CRacacacac DLde EFfgfgfgeh ALba AVbabababa Z-z
+1005	1	3	0	Z-z A-abc BRbcdcbcdcbcdcbcdc CLef DFgggh BVbcdc BRbcdcbcdc CLef DFgggh BVbcdcbcdc EVij DFggghggghg Z-z
+1006	1	1	0	A-aa BRbb AVa BRbb AVac CFdede AVa BRbb AVac CFdede AVa DFfff AVac CFdededede A-a
+1006	2	1	0	A-aa BRbb CLc BRbb ALaa DFdede CLc BRbb ALaa DFdede EVffff ALaa DFdededede C-c
+1007	1	1	0	A-aa ARbcbabcba CVdd BRbcbabcba AFaa A-a
+1007	2	1	0	A-a BRbbbb CVc BVbb BRbbbb
+1008	1	3	0	A-y B-aaaaaaa BVabbc C-dd CVdeeef D-ggghhhhh DVh E-iiii EViiiiiiiiiii E-j
+1008	2	3	0	A-a B-bbbbbbbbbbbbbbbb C-cccccccccccccccccc D-dddddddddddddddd E-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffff
+1010	1	4	0	ARaaaa BFbb ARaa BFbb AVaa ARaa BFbb B-bb
+1010	2	4	0	ARaa BFb ARa BFb CVc ARa BFbb
+1011	1	4	0	Z-z A-a BRbc CRbcbc DFde BRbc CRbcbc DFde BVb EVfffg BVb CRbcbc DFde BVbfb EVffffghf FVghghghghghghghghghghghghghghghghghghghghghghghghghghgh B-bc Z-z
+1012	1	4	0	Z-z A-a BRabcdabcdabcd CFefefefef BRabcdabcd CFefefefef DVghihghi BVabcdabcd CFefefefef DRghihghia Z-z
+1013	1	0	0	A-aaaa BVbbb CRbbcbbbcb DLdede EFaafaaf AVaaaa BVbbbbbbbbb CRbbcbbbcb DLdede EFaafaaf ERaaf BVbbbb FVghghgh EFaafaafaafa Z-z
+1014	1	2	0	Z-z AVa BVbbbb CRbbbbccbccbb CFdedefgfg BVbbbbbbbb BRbbbbccbccbb CFdedefgfg DVfgfgfgfgfgfgb
+1015	2	4	0	A-ab BVddddddee CVfffdddddddd C-e
+1016	1	1	0	A-aa BRaa CFbb BRaa CFbb DVcca BRaa CFbb EVaabb FVdd GVaaaa CFbbbb
+1016	2	1	0	A-aaaa ARaaaa BFbbc ARaaaa BFbbc DVdddd ARaaaa BFbbc AVaaaa BVbbc AVaaaaaaaa BFbbc B-bbb
+1018	1	4	0	Z-z A-abab BRaaaaaaaaaa CFcbcbcbcb BRaaaaaaaa CFcbcbcbcb BRaaaaaaaa CFcbcbcbcbc Z-z
+1019	1	2	0	A-aaaaa BFbbccbbccbbdd CLe DVffgfgfgfgf E-ffgfgh
+1019	2	2	0	A-abbbbb CFbb DFcc CFbb DFcc CFbbbbb E-ddddbbbb
+1020	1	2	0	Z-z A-aaaa BVbccd CVeeefgcg AVaaaa DFhihi ERjjkk DFhihi ERkkkk FVllddlldd CVeeefgcg A-aaaa
+1021	1	3	0	A-aabb BFbbb BRbb BFbbb BRbb BFbbb BRbb BFbb CVbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb D-bbbbbbbbbbbbbbbbbbbbbbbbbb BFbbb BRbb BFbbb BRbb BFbbb BRbb BFbbb BRbbb BFbbbbbb
+1021	2	3	0	A-aaaa AFaa ARa AFa ARa AFaa ARa AFa ARa AFaa ARa AFa ARa AFaa AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ARaa AFaa ARa AFa ARa AFaa ARa AFa ARa AFaa ARa AFa ARa AFaa ARa AFa ARa AFaa A-aaaa
+1022	1	3	0	A-aa BFaa E-bc BFaa E-bc CVdd DVaa C-dd BFaaa
+1022	2	3	0	A-abab AFabab BRcdef AFabab BRcdef CVghij DVkjkj CVghij AFabab
+1023	1	4	0	A-aaa BRabcabcabcabcabcabcabcabc
+1023	2	4	0	I-aaa ARabcabcabcabcabcabcabcabc
+1024	1	4	0	Z-z A-aaaa ARaaaaaaaa BFbcaabc AVaa ARaaaaaaaa BFbcaabc AVaa CVdefghdef AVaa ARaaaaaaaa BFbcaaaa A-aaaaaaaaaaaa Z-z
+1026	1	0	0	A-abb BRbbbb CFcb BRbbbb CFcb CVbbbb CFcbbb C-bbbbbbbbbbbb
+1026	2	0	0	A-yaa ARaaaa BFba ARaaaa BFba AVaaaa BFba ARaa AVaaaaa A-aaaaaa
+1027	1	1	0	A-aaa BRaaaa CFbb D-cc EVaa BRaaaa CFbb D-cc EVaaaa F-adad
+1027	2	1	0	A-aaa ARaaaa BFbcdd ALaa ARaaaa BFbcdd AVaaaa C-eeee
+1028	1	3	0	A-aaaaaaa BFbbcdbbcd CVbcdbcdbcdbcdbbccccdbbcdeeeeeeeeebbcd D-ddd
+1028	2	3	0	A-aaabaaab CLc A-aaab ALaa DVaaaadefgaaaadefgaadefgaadefgaadefg AVaadefg DVaaaaaadddddefgaaaadefg HVhhhhhhhhhhhhhhhhhh D-aaaadefg G-gggggg I-i
+1032	1	0	0	A-aa AFaaaa B-bbbb AFaaaa B-bbbb AFaaaa B-bbbb AFaaaa B-bbbb AFaaaaaaaa A-a
+1032	2	0	0	A-aaaaaaaa B-bbbb AVaaaa A-aaaa B-bbbb AVaaaa A-aaaa B-bbbb AVaaaa A-aaaa B-bbbb AVaaaa B-bbbb A-aaaa B-bbbb
+1034	1	1	0	A-ya BRbcbc CFdd ARa BRbcbc CFdd AVa BVbcbc CVdde DVeeeeeeeeeeeeeeeeeeeeeeeee BRbabcbc CFde C-f
+1034	2	1	0	A-a BRbbbb CFcc ALa BRbbbb CFcc AVa BVbbbb CVcc DVddddddddddddd BLb ALa BRbbbb CFcc
+1035	1	3	0	A-aaaa ARaa BFb ARaaaa BFb ARaa AVaaaaaa ARaa BFb AVaaaaaaa A-a
+1035	2	3	0	A-aaaaaaaa ARaaaa BFbc AVaaaa ARaaaa BFbc AVaaaaaaaaaaaaaaaa ARaaaa BFbc A-aaaaaaaaaaaaaaaa
+1036	1	4	0	A-aa ARaaaa BFbb ARaaaa BFbb ARaaaa BRbbb B-b
+1036	2	4	0	A-a BRaa CFb BRaa CFb BRaa CFbb
+1037	1	4	0	A-aaaaaa DRab ALa DRab BFcc ALa DRab ALa DRab BFcc AVaaaaaaaaaaaaaaaaaaaaaaaa DRab ALa DRab BFcc B-cc
+1037	2	4	0	A-abababababac ARacacd AVac ARacacd EFeeee AVac ARacacd AVac ARacacd EFeeee AVabababababacac BVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac ARacacd AVac ARacacd EFeeeeeeee G-g
+1038	1	4	0	A-ababc BFdh CRee BFdhdh CVe CRee BFdh DVf CVeeee EVgggg B-dddddddd
+1038	2	4	0	A-abcdcde B-fggff CVf B-ggfg CVffffffff B-ffff
+1039	1	1	0	A-abab ARabab C-ccab DVcccc AVab ARabab C-ccab CVcccc A-abab
+1039	2	1	0	A-aa BRaaba C-cca BRaaba C-cc D-aaa
+1042	1	0	0	A-aaaaaaaaaaaa BRaabacaaabacaaabaca BVaabacaaabacaaabaca BRaabacaaabacacaca
+1043	1	2	0	Z-z A-abab ARabababab BFcdcd AVabab ARabab BFcdcd AVabab ARabab BFcdcd AVabababab BFcdcd B-e Z-z
+1043	2	2	0	A-aa ARaaaa AFaa AVaa ARaa AFaa ARaaaa AFaa AVaaaa AFaa A-a
+1044	1	3	0	A-abbbbcb BRbbbbcb CRbbbbcbb DRbbbbbbcbbbb EVbb FVbbbbbbbb G-bbb
+1044	2	3	0	A-a B-bbbb C-cbf BRbbbb CLcbf BRbbbb DFcdd BLb BRbbbbb DFcdd BVbbbbbbbbbbbbbbb
+1045	1	4	0	A-ababc ARababababc BFdefg CLab ARababababc BFdefg CLab DVhihihihiii ARabab BFdefjjjg C-abz
+1045	2	4	0	A-ababb CRcdcdcdcdd EFeefg AVab CRcdcdcdcdd EFeefg AVab H-hihihihi JLjjj AVabab EFeefeefg A-ab
+1046	1	4	0	Z-z AVaa BRbcbbcbcdddd CFefefeghi AVaa BRbcbbcbcdddd CFefefeghij DVjjjjkkjj EVjjjjjjjjj FRklklkl GVmmmm FRklkl GVmmmm F-k Z-z
+1047	1	4	0	Z-z A-ababccb BRababdbcc CFeb BRababdbcc CFeb BVabab BRababdbcc CFeb BRabababcccc CFeb BVabab BRababdbcc CFeb BVababdbcccb Z-z
+1048	1	2	0	Z-z A-a BRabccabccabccabccabccabccabccabcc CVabccabccdeffdeffddef D-ghiighiighiighiighii Z-z
+1050	1	2	0	A-a B-bcd BFbcd BRbcd CVbcd BRbcd BFbcd CVbcd BFbcd
+1050	2	2	0	A-abc AFabc ARabc AVabc ARabc AFabc AVabc AFabc
+1051	1	4	0	A-abbbb BRccccc C-dd DVcccc BRcccc C-deedee E-fcf DVcccccccccccccccccccccccccdd F-gggg
+1051	2	4	0	Y-y A-aaaaaaaabb BRbbbcbbbc DVdddd BVbebcbebc BRbbbcbbbc DVdd F-ff DVdd GVgg H-hih BVbebcbebc AVaaaaaaaa JVjjjj KVkkkk LVllllllllllllllllllllllllll DVdddd F-ffffm
+1053	1	4	0	Z-z A-aaaa BLbb CRbcbcbcbc DFdefg AVaa CRbcbcbcbc DFdefg AVaa BLbb CRbcbcbcbc DFdefg AVaa BLbb CRbcbcbcbcbcbc B-bbbbbbbbbbbbbbbbb Z-z
+1054	1	2	0	A-a BRbb CFc B-b DVbb BRbb CFc B-b DVbb CFc B-b D-b
+1054	2	2	0	A-a ARaa BFba AVaa ARaa BFba AVaa B-baa
+1055	1	1	0	A-aaa BRbbbbbb CVbbb DVc E-bdbdbde
+1055	2	1	0	A-aa BRbc BFbc BRbcbc BFbd BRbc CVffffff DVeeeeee
+1056	1	4	0	AVa B-bbbbb BLbbbbb CRccccccccccccccccccccdddddddddddd B-bbbbbbbbbbb A-a
+1058	1	0	0	BFaaaa DVbb BRaaaa B-aaaa BFaa BVaaaaaaaaaaaaaa BRaaaa BFaaaaaa
+1058	2	0	0	Y-y AFaaaa BVb ARaa BVb AFaa BVb AFaa BVb AFaa BVb AFaaa BVb AVaaaaaaaaaaaaaa BVb AFaa BVb AFaa BVb AFaaaaaa B-bb
+1059	1	3	0	A-ab BFbbcbbcb CVdeeeeeeeee DVeeeeeeeee EVffff BFbbbc
+1059	2	3	0	BFaaabaaba DVccccccccc D-ccccccc BFaa EVdddd BFaaba
+1060	1	0	0	Z-z ARabababcbabababcdabab BFeefd AVabab ARabab BFeefd AVabab BVeefdeefd AVabababab ARabababab BFeefdeefd AVabab ARabab AVabadabababab A-aba Z-z
+1061	1	3	0	Z-z A-aa BRbbbb CRbcbdebbcbdeb DFfffb BRbb CRbcbdeb DFfffb BRbbbbbbbbbb BVbbbbbbbbbbbbbb ELgggggggg BRbb CRbcbdeb DFfffbfffb BRbb CRbcb Z-z
+1062	1	2	0	AVaaaaaaaab BVcccccccccccccccccccd CFeeeeeeeeeeeeeeeeeeeeeee C-e
+1063	1	2	0	ARab BFcb ARab BFcb ARab BFcb ARabab BFcb ARabab BFc B-b
+1063	2	2	0	Y-y ARabac DFdbac ARabac DFdbac ARabac DFdbac AVabac ARabac DFdbac AVabac ARabac DFdbac
+1064	1	1	0	A-aa BRbb BVa B-bb CFcc AVa BRbb CFcc AVaaaaa BVbb CFcccc CVccccccc C-c
+1064	2	1	0	A-aaaa BRbbbaabbba CFcccd D-aa BRbbba CFcccd EVeeeeeeaaaabbbd CFcccdcccd EVcccccccccccccccc
+1066	1	1	0	A-aa ARaa BLb CFccd ALa ARaa BLb CFccd AVaa DVdedede FVffffffffffffffggggggggggffhijj A-a
+1066	2	1	0	A-abb BRbb C-c DFdde BRbbb C-c DFdde EVfffgfgfg FVhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhheh
+1067	1	0	0	Z-z A-aaa BRabcdaefdabcdaefdabcdaefdabcdaefdfd Z-z
+1068	1	0	0	A-aaa BRaaabcdefaaabcdefaaabcdefaaabcdefaaabcdefaaabcdef CLghgh DFghgh DVghgh AVii BRabbdaced CLghgh DFghgh DVghgh Z-z
+1069	1	2	0	Z-z A-a BVbcbc BRbcbcbcbc CLdede DFfefefebc BRbcbcbcbc CLdede DFfefefebc BVbcbcbcbc CLdede DFfefefebc D-bc Z-z
+1070	1	1	0	Z-z A-aaaa BRbcbcbcbcd AVadaa BRbcbcbcbcd AVada CFefa DVghiaghiaa BVbcbcd AVaaaa BRbcbcbcbcd AVada CFefa DVghiaghiaghiaghia D-iaia Z-z
+1071	1	1	0	N-n AFabcdefgab BVhhhhhh CVhhhhhhhhhhhhhhhhhh AFabcdefgab A-tz
+1071	2	1	0	A-a BFbbcb CVdddddddddddd BFbbc B-b
+1072	1	1	0	Z-z D-ababab ARababab BFabab ARabababababababab BFabab ARabababababab BFabab CVcccc AVababab ARabababab BFabababab Z-z
+1074	1	4	0	A-ababccab BRababdb CLee DFebabdbdb CLeeeeeeee CFeb AVababccab BRababdb CLeeee DFebabdbdb CLeeee CFebababdb CLee A-eeccab Z-z
+1075	1	2	0	Z-z A-a BVbcdeeebbcdd AVa BVbcbdbcbcd Z-z
+1076	1	4	0	Z-z A-abababab BRabab CLcd BFabab BRabab CLcd BFabab CVcdcd BVab BRabab CLcd BFabababab CLcd BFabababab D-a Z-z
+1077	1	4	0	ARaaaaba BVcc ARaaaa CVaade ARaaaa BVcc ARaaaa CVaaaaaaa
+1077	2	4	0	AFaaaa BVba CVcc AFaaaa DVddef AFaaaa CVcc AFaaaa AVaaaaa A-a
+1078	1	1	0	A-abbbbbbbb BRbcdb CVbcdb BRbcdb DVeffgeffgb BRbcdbb E-ab
+1078	2	1	0	A-a B-cd DRgh BVcd DRgh CVefef DRghi A-a
+1079	1	0	0	Z-z A-abababab BRabcddabcddb CFeaeae AVababab BRabcddabcddb CFeaeae AVab BVabcddabcddb CVeaeae AVab BRabcddabcddb CFeaeaeaeaea Z-z
+1080	1	0	0	Z-z A-aaaa BRbcbc CFdddef BRbcbc CFdddef CVdddef CFdddeeeff Z-z
+1082	1	0	0	A-aabc BVabc CRabcabc BVabcabcabcabcabc CRabcabc BVabcabcabc D-abc
+1082	2	0	0	A-a AFabc AVabc AFabcabc AVabcabcabcabcabc AFabcabc AVabcabcabc B-ddd
+1083	1	2	0	ARabc B-ddedde A-abc CVdddde B-ddedde D-fff
+1083	2	2	0	AFaaab CRcdcddcdcdd AFaaab CVcdcdcdcdd CRcdcdd AFaaabd D-dddddd
+1084	1	3	0	A-a BFbb CVccacacacacac DRbbbbbbbb Z-z E-dddddddddd FReeee GRfgfg HLhihi FFejej GRfgfg HLhihi FFejej HVhihi GRfgfg HLhihi FFejejejej IRkkkkkkkkkkkkkkk G-ffff
+1085	1	2	0	Z-z A-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa BFbcbcbc CRbcdefgf BFbcbc CRbcdefgfgfg BFbc CRbcdefgfg DVhihihihi CRfgfg DVhihi CRfffg ERjjjjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkjkj E-kkkkkkkk
+1086	1	4	0	A-aaaaaaaaaaaa BFbabab CFcbc EFddddddd F-eed
+1086	2	4	0	A-aaaa AFaaaaa AVa BFbabababa BVb CFcccccccccc
+1088	1	2	0	Z-z A-a BVbbbbbbbb BRbbbb BVbb BRbbbb BVbb CFcdcebffbgh BVbb BRbbbb BVbb BRbbbb BVbb CFcdcebffbgh BRbbbbbbbbbbbb BVbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb B-bbc Z-z
+1090	1	1	0	AFa BRbb AFa BRbb CVcc AFa BRbb BVbbbbbbbbbbbbbbbbbbbbbbbbbbb CVcc A-a
+1090	2	1	0	AFabab BRc AFab BVcccccccccccccc CVd A-a
+1091	1	0	0	A-a AFab BFac AFab BFac AVab BFac AVabab BFac B-ac
+1091	2	0	0	A-ababac ARababb AVabac ARababb AVabac ARababb AVabacabac ARababbababb E-e A-abac
+1092	1	1	0	A-a BRbb CFccddcc DVe CFccddd C-c
+1092	2	1	0	A-a BRbb CFcc BRbb CFcc DVdd CFccccce
+1093	1	0	0	A-aaaa ARaa BFbb ALaa ARaa BFbb AVaaaaaa ARaa BFbb AVaaaaaaaaa
+1093	2	0	0	A-aaaaaaaa BRbcbc DFdddd AVaaaa BRbcbc DFdddd AVaaaaaaaaaaaa BRbcbc DFdddd AVaaaaaaaaaaaaaaaa A-aa
+1094	1	2	0	B-aa CRbcdbcd CVbcdbcd CRbcd CVbcd C-bcd
+1094	2	2	0	A-abb BRcdecde CVcdecde BRcde CVcdecde
+1095	1	4	0	Z-z A-aaaaaaaaaaaa AVaaaaaaaaaaaa BVbbbbbbbb CVcccccccccccc DVccccc EVdeeddeeddeeddee FVfgfgfgfg A-aaaaaaaaa G-iiiiiiiiiiii
+1096	1	4	0	Z-z A-ab BRcdefefcgh CFijklcfci AVab BRcdefefcgh CFijklcfcijci A-ab Z-z
+1098	1	1	0	Z-z A-abab ARabababababababab BRcccc ARabababab CFdededede ARabababababab BRcccccccc BVcccc B-cccccccccc Z-z
+1099	1	1	0	A-a AVaaaaaaaaaa BVaaaa CVaaaaaaaaaaaaaaaaaaaa DVaaaaaaaa D-a
+1099	2	1	0	AFa AVaaaaaaaaaaaaaaaaaaa BVbbbbbbbbbbbb CVcccc DFdddddd D-d
+1100	1	2	0	Z-z A-nabcde ARabcde BFfghi ARabcde AVabcde CVkkkkkkkkkkkcddee BFfghi ARabcddee A-t Z-z
+1100	2	2	0	E-a ARabcabc CFdd ARabc AVab EVaaaaa ALbc CFdd ARabc
+1101	1	3	0	Z-z A-aa BRabcdabcdabcdabcd CFefghefi AVaa BRabcdabcdabcdabcd CFefghefi AVaa BRabcdabcd CFefghefi A-aa Z-z
+1102	1	3	0	A-abcdc BReeeeeeeeeeee CFffffffff BReeeeeeee CFffffffff BVeeeeeeee BReeeeeeee CFffffffff BReeee A-bcdc Z-z
+1103	1	1	0	Z-z A-aaaaaa BRbcdebdcebcdebdce CVfgfgffhe AVaaaacaaaaaaaaaaaaaaaccaaaa CVfgfgffhe BRbcdebdcecece Z-z
+1104	1	3	0	Z-z A-aaaa BVaaaaaaaaaaaaaaa CRbbbb AFaaaa CRbbbb AFaaaa AVaaaa BVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa AVaaaa AFaaaa CRbbbb AFaaaa AVaa B-aaaaaaaa BVaaaaaaaaaaaaaaaa CRbbbb AFaaaa CRbbbb A-aa Z-z
+1106	1	2	0	A-abc BFdedede C-fg
+1107	1	2	0	Z-z A-aba BVbcbc BRbcbcbcbc CFbcbc BVbcbc BRbcbcbcbc CFbcbc DVdeefgg BVbcbcbcbc BRbcbc CFbcbc BVbcbcbcbc CVbcbc A-aa Z-z
+1108	1	4	0	Z-z A-abab BRabab CFcdcb AVab BRabab CFcdcb AVa DVfffg CFcdcb AVabab BRabab AVabab Z-z
+1109	1	2	0	Z-z A-abab BRababcdab AVabab BRababcdab BVababcdab AVabababababab A-ababab Z-z
+1110	1	1	0	A-aa BRaaaa CFaa DVaa BRaaaa CFaaab
+1110	2	1	0	A-aaa ARaa BVab CFcc BVab ARaa BVab CFccc C-d
+1111	1	0	0	A-aaaa BLbb CRbbbb DFcccc B-bb CRbbbb DFcccc EVcc BVbb EVcc CLb DFcccc E-ccd
+1111	2	0	0	A-aaaa B-bb BRbbbb AFaaaa BLbb BRbbbb AFaaaa AVaa BVbb BLbb BRb AFaaaa A-aa
+1112	1	0	0	Z-z AVaaaaaaaaabbbbbababbbbaa ARbbbb BRcdcd CLefghcd DFiiiijjjj AVakakakakakakakakakakakakakakakak ARak BRcdcd CLefcd DFiiiijjjj AVakakakakakakakakakakakak ARakak BRcdcd CLefcd DFiiiijjjj A-aaaaaaaaaaa
+1114	1	3	0	AFaaba BVcd AVaaba BVc AVaaba BVcd AVaaba BVcd AFaaba B-cd
+1114	2	3	0	A-a AFacabb AVaaccbbaccabbaaccbb AFaacab A-b
+1116	1	1	0	Z-z A-aa ARaaaabaaca BLdef CVgg ARaaaabbaaca BLdef CFgg AVaaaabbaaca BVdef DFhhhh AVaaaabbaaca BVdef DFhhhh Z-z
+1117	1	1	0	Z-z A-aaaa ARaaaaaaaaaabbcd BRaabbcd CFefgh AVaa BRaabbcd CFefgh DViiii BRaabbcd CFefgh DViiii BVaabbcd CVefgh DViiii BVaabbcd CVefghh Z-z
+1118	1	2	0	A-aa B-bc BRcbc CFdddd AFaa BFbc BRbcbc CFdddd AFaaaa DVee AVaa BVbcbcbc AVaa EVfffffffff AVaaaaaa CFddd C-d
+1118	2	2	0	A-aa B-bc BRbcbc CFdddd ALaa BLbc BRbcbc CFdddd AVaaaa DVeeffffffffffffffffgffffffff C-dddd
+1119	1	1	0	A-aa ARabab BFcd ARabab CFcd CVccccccc C-c
+1119	2	1	0	I-aaaa ARaabcaabc DFdded ARaabcaabc DFdded E-ddddddddddddddddd
+1120	1	1	0	A-ab AFab BRccc CVd AFab BRccc CVd AFab A-ab
+1120	2	1	0	A-ab BFab CRaa A-ab BFab CRaaac BFab CRaaac BFab A-ab
+1122	1	4	0	BRabab BFab BVab BRab BFab BVab BRab BFab BVab BFab
+1122	2	4	0	A-a AFabcd BRefef AFabcd AVabcd BRefef AFabcd AVabcd BRefef AFabcd AVabcd AFabcdd A-d
+1123	1	2	0	Z-z A-aaaa BRbcdebcde CFde DVcceeccee CVeeee BRbcdebcde CFde DVcceeccee CVeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee AVaaaa BRbcdebcde CFdededededede C-dedededededededededededededededededededededededededede Z-z
+1124	1	0	0	Z-z ARabc AVaabc AFaabc BRdefgfh AFaabc AVaabcaabcaabcaabcc BRdefgfh AFaabcaabc Z-z
+1125	1	3	0	Z-z A-abab ARabababab BRababcdcd CVefef BRababcdcd CVeeff BRababcdcd C-efefefefefefefefffff
+1127	1	4	0	A-aa BFbbccdbccd BLb CVef BFbccd BLb CVef BLb DLgh FViiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii CVef BFbccd BLb E-oooo
+1127	2	4	0	A-aa AFaabb AVc AFabb AVc BFdd AFabb AVc BFdd AFabb CVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa AVaaaaaa BFdd AFabb AVca B-dd
+1128	1	1	0	A-a BRbbabbcd CFeecd BRbbbb D-fg CFeecc EVhhhi F-bbb GVbbbbbbbbbb
+1128	2	1	0	A-a ARab ALa ARab BLcd CFef ALa ARbb EVgh ARab CFef ARbb FLj AVaaaaaaaa F-ji
+1130	1	1	0	Z-z A-aa ARaaab BRaaabcaaaabca CFdefedega ARaa BRaaabca CFdefedega AVaaabaaabaaab BVaaabcacaca ARaa BRaaabcacach AVaaaaaaaabaaabaaabaaabaaabaaab BVaaabcaca
+1131	1	1	0	A-abcd BRaaefaaef CLgg BRaaef CLgg DFhchc EVaaa FVaccc CLgg DFhchchchc DVhchchchchchchchchchchc A-aaaaaaaaaaaaa Z-z
+1132	1	0	0	Z-z ARabab BFcdcef ARabab BFcdcef CVgghh BFcdcefcdcef A-aba Z-z
+1133	1	0	0	A-abbbbbb BRbcdbcd BVbcdbcdbcd BRbcdb CVbbbbbbbbbbbbbbbbbbbbbbbbcccc BRcddd D-aaaaaaaaaaa
+1133	2	0	0	A-aa B-bbbb BFbb CFbcdbcd CVbcdbcdbcd CFbcd BVbbbbbbbbbbbbbbbbbbbbbbbbbdddd CRbcd CVe A-aaaaaaaaaaf
+1134	1	0	0	A-aa BVabcabcabcabcabc B-abc
+1134	2	0	0	A-ab BVcdecdecdecdecdecde
+1135	1	2	0	Z-z A-ad BRaabacdaabacd CLefeg BFaabacd BVaabacdaabacd CLefeg BFaabacd BVaabacdaabacd CLefeg BFaabacdaabacd Z-z
+1136	1	0	0	Z-z A-aabb BRabaaabbabababababab A-ababababbbbb
+1138	1	3	0	A-abcabc BVdddddddddddd C-ddddddddddddddddddddddddd
+1139	1	2	0	A-a B-bbbbb CFbb B-bbbbb CFbb DVcccc CFbbb
+1139	2	2	0	BRaaaaaaaaa CFbbbb BRaaaaaaaaa CFbbbb DVcccc C-bbbbb
+1141	1	1	0	A-ababaababababababababaaa BVcccc BRcccccccccccccccccccccccccccc CVcccccccc CFcccccccc CVcccccccc CFcccccccc CRcccccccc CVcccccccccccccccccccccccccccccccc CFcccdeded BRcccccccccccccccccccccccccccc CVcccccccccccccccccccccccccccccccccccccccc CRcccccccccccccccc CVcccccccc CFcccdcddc CVddeeddeeddeeddeeddeeddeeddeeddeecccccccc BRcccccccccccccccccccccccccccccc Z-z
+1142	1	2	0	A-ab B-ee CRccc DFddd DVdddddd
+1142	2	2	0	AVa BVbb BLc CFdd CLe DRfff DVffffff D-a
+1143	1	3	0	A-abc BRbc CVbcbc BRbc CVbcbc BRbb D-bccccbccccccccccc
+1143	2	3	0	B-ab BRab BVabab BRab BVabab BRab CVccc DVdddddddddddddddddddddddddddddd
+1144	1	2	0	Z-z A-aaabaaab BRcdefcdefccdefcdef CLghijgk DFlmnolmnp BRcdefcdefcdef CLghijgk DFlmnolmnp BRcdefcdefcdef DFlmnolmnplmnolmnp A-a Z-z
+1146	1	0	0	A-aaa ARaaaaaa BFbbbb BVbbbbbbb BLb BFbbbbbbbb B-b
+1146	2	0	0	A-aaa ARababab BFcccc BVcccccccc B-cccccccccc
+1147	1	4	0	A-aa AFaa ARaaaa AFaa ARaaaa AFaa AVaa AFa A-a
+1147	2	4	0	A-aaaa AFaaaa ARaaaaaaaa AFaaaa ARaaaaaaaa AFaaaa AVaaaa AFaaaa
+1148	1	3	0	AFaa BVbb AFaa BVbb CFcccc DVdd EVeeeeeeeeeeeeeeeeeeeeeeeeeeeee AFaa B-bbb
+1148	2	3	0	A-abbabb B-ccd CVeeeeeeeeffffff D-ggghh
+1149	1	2	0	A-aa BRbb GLcc CFdede BFbb GLcc CFdede EVfgg F-hhhhhhi
+1149	2	2	0	A-aaaa BRbbbb CFcdcd BRbbbb CFcdcd ELe BVbb F-ffggffh
+1150	1	4	0	A-a ARaa BFba ALa ARaa BFba AVaaaa ARaa BFba DVddddd DRdddddddd DVddd
+1150	2	4	0	A-aa ARaaaa AFaa ARaaaaaaaa AFaa ARaa AVbaaaaaaaa ARaaaa AFaa ARaa AVb BVcccccc CVdddd CRdddddddddddeddd DVff CVdddddd C-b
+1151	1	2	0	Z-z AFaabaaabaaabaaabaaabaaabaaabaaaba BRccdcccdcccdcccdcccdcccdcccdcaaba AFaabaaabaaabaaabaaabaaabaaabaaaba AVaabaaabaaabaaabaaabaaabaaabaaaba BVccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdc AFaabaaabaaabaaaba BVccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdcccdc AFaabaaabaaabaaaba A-aaba Z-z
+1152	1	4	0	Z-z ARababababababab AFabab ARabababab AFabab ARabababab AFabab ARabababab AFabab AVabababababab ARabababababab AFababababa Z-z
+1154	1	2	0	Z-z A-a ARaaba BFacda ARaaca BFacda AVaaba BVacda ARaaba BFacda ARaaba BFacda AVaaba BVacda ARaaba BFacda ARaaba BFacda AVaaba BVacda ARaaba BFacda ARaaba BFacda Z-z
+1155	1	2	0	A-aaa B-bb BRbbbbbb CFcccc CVccccccc DVddddddddd CFccccc CVccccccc DVdddddddddd CFcccccc
+1155	2	2	0	A-abbbb BRbbbbbb BFbbbb BVbbbbbbbbbbbbbbbb BFbbbb BVbbbbbbbbbbbbbbbbbb BFbbbbb B-b
+1156	1	0	0	Z-z ARaaaaaa EVaaaa ARaaaaaa BVbcbcbcbc CVdedededef DRgggg ARaaaa EVaaaaaaaaaa E-a Z-z
+1156	2	0	0	ARaa BFb ALaa ARaa BFb CVcccc DVdddde CLcc ARaa BFb A-aaaa
+1157	1	4	0	Z-z A-aaaaaa BRbcbcbcbcbcbc CLbdbcbcbc DFefefefef BRbcbcbcbcbcbc CLbdbcbcbc DFefefefef DVefefefefefefefef FVefefefef DFefefefefefefefef DVefefefef F-efef
+1158	1	3	0	Z-z A-aaaaaaaaaa BRaaaaaaaa CFbcbc DVdede EVeeeeeeeeeee CFbcbc AVa BRaaaa A-aaaaaaaa Z-z
+1159	1	1	0	A-a ARaaaaaa BFbcbcdcdc ARaaaa BFbcbcdcdc C-efghc Z-z
+1160	1	2	0	Z-z A-aaaaaaaa BVbbbb CRcdefcdefcdef BFbbbb CVcdcd CRcdefcdef DVcgcf BFbbbb EVfhiffhif BFbbbbbbbbb Z-z
+1162	1	4	0	A-a BFbcbbc CVbbbbbbbbbcbbbbbbbbbcbbcdddddd DLddddddddc B-bbb
+1162	2	4	0	AFaa BLaa AVaaaaaaaaaaaaaaaaaa AFaa AVaaaaaaaaaaaaa AFaaa
+1163	1	0	0	Z-z A-aaaaaaaab BRcbcd CFef BRcbcd CFef BVcbcd CVef BRcbcd CFef BVcbcd CVef BRcbcb CFef BRcbcd DVeg BRcbcb C-efef Z-z
+1164	1	3	0	A-abababab BRcdcdcdcdcdcdcdcdcdcdcdcdcdcd CLefef DFghghijijghghijij AVabababab BRcdcdcdcdcdcd BVcdcd BRcdcdcdcd CLefef DFghghijijghghijij E-klmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnklmnm
+1165	1	4	0	A-abc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf CRbcbc BFdedf
+1166	1	2	0	A-aa BLa CRa DFbc E-aa CRaa DFbcbc FVaa CRaa DFbccc
+1166	2	2	0	ARaaaaaaaa BFbcd ARaaaaaa BFbcbcbc BVd AVaaaa ARaaaa BFbcbcbc B-d
+1168	1	0	0	Z-z A-ababababababa BRbacdbaea CFfafagaea BRbacdbaea CFfafagaea BVbacdabeabacdbaeabacdbaeabacdbaeabacdbaeabacdbaea BRbacdbaea CFfafagaeafafagaea C-eaeaea Z-z
+1170	1	3	0	A-aaaaaa ARaaaa AVaaaaaaaaaaaaaaa ARaaaa BVb AVaaaaaaaaaaaa B-b
+1170	2	3	0	A-aa AFaaaa ARaa AFaa AVaaaaaaaaaaaaaaa ARaa AFaa BVb ARaa AVaaaaaaaaaa B-b
+1172	1	1	0	A-a BVbcc CRcdef DFghef BVbc CRcdef DFghef BVbcc CRcdef DFghef BVbc CRcdef DFghef DVghef BVbc CRcdef DFghef BVbc CRcdef DFghef DVghef B-bc Z-z
+1173	1	2	0	AFabab BVaaaaaaaaaaaaaaaaaaaa AFabab BVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa CRbbbbbbbbbb BVaaaaaaaaaaaaaaab
+1174	1	0	0	A-aa BRcc CFdd DVef AFa BRcccc CFd DVf EVgghi AFa BRcccc CFdede A-a
+1174	2	0	0	CRcccc DFde CRcccc DFde EVffgh CRcccc DFde D-de
+1175	1	4	0	A-a AFaa ARaa BVb ARaa BVbb AVaaaaaaaaaa ARaa BVb AFaa CVcccccccccccccc A-a
+1175	2	4	0	A-aaa BRaaaaaa C-b DVccccccccce BReeeaa EVfgggggggggggggga
+1176	1	3	0	A-aaaa AFaaaaa AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa BVbbbb AVaa AFaaaaa A-a
+1176	2	3	0	A-aa BFbab C-aaaa DVaaa EVaaaaaaaaaaa BFababa
+1179	1	3	0	Z-z A-a BFaaaa CRbbbc AFaaaa CRbbbc DVdede CVbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddd DVefefefefefefefefefefefefefefef AVaaaaaaaaaaaaaaaaaaaaaaaaaa AFaaaa Z-z
+1180	1	3	0	Z-z A-a BRbcbdbcbd CFefeg BVbcbdbcbd BRbcbd CFefeg BVbcbd CVefeg CFefegg Z-z
+1182	1	1	0	Z-z ARabcdabcd BFefefeghi ARabcdabcd BFefefeghi ARabcdabcd BFefefeghjhjhi Z-z
+1183	1	0	0	Z-z A-abab ARabababab BFcc ARababababab BFcc ARababab A-a Z-z
+1183	2	0	0	A-abab ARabababab BFbb ARababababab BFbbbb ARab A-ab
+1184	1	1	0	D-abababababab ARabababab BFcdcd ARababab CVab ARabababab BFcdcdcdcd CVabababababababab BFcdcdcdc B-dz
+1184	2	1	0	A-aaaaaa ARaaaa BFbb ARaaaaaaaa BFbbbb AVaaaaaa ALaa B-bbbb
+1186	1	3	0	Z-z A-abab AFababababab BRcdeff AFabababab BRcdeffff AFababababababababab BRcdeff AVab AFabababababababab ARababababbbba Z-z
+1187	1	2	0	Z-z A-aaaa BRbcbcbcbcbcbc CFdededede BRbcbcbcbc CFdededede DRfgfgfgfg DVfgfgfgfgf Z-z
+1188	1	4	0	Z-z A-aa ARabab BRababcdcdababcdcd CFefcgef AVabababab BRababcdcdababcdcd CFefcgef ARabababababababababababab AVabababababababababababababababababababab A-aba Z-z
+1189	1	4	0	A-aab BRcddebcddebcdde CVeeeeeee
+1189	2	4	0	A-aaaa BFbb CRcc DVddd EFee BFbb CRcc DVddd EFee BFbb CRcc DVddd EFee EVeeeeeeeeeeeeee E-e
+1190	1	2	0	A-abb BRcb EFccdb BRcb EFccdbeb BRccccc CRccccbccccbcccbec D-ccf
+1190	2	2	0	A-a B-bb BRbb CFcceb BRbb CFcceb DVdf BRbb CFccc BRbbbb BLb BRbbbbbbbb DVdf B-bb
+1191	1	2	0	Z-z AVa BRbcbcbcbcbcbc CFddefa BVbcbc BRbcbc CFddef DVggg BRacbc CRdda BRbcbc CFddeefa Z-z
+1192	1	0	0	Z-z A-a BRbbcbdabbcbda BVbbcbdabbcbda BRbbcbda BVbbcbdabbcbda BRbbcbda BVbbcbdabbcbdabbcbdabbcbda BRbbcbda A-aa Z-z
+1194	1	4	0	A-aa BRaab CVa BRaab CVa DVcaaaaaaaaaaa EVaaca BRaab C-ad
+1194	2	4	0	A-aaaa BFabab CVcc AFaa BFabab CVcc AFaa DVdd AVaaaaaafaa EVg AVaaaaaaaaaa CVcc AFaa BFabab CVcc AFaa
+1195	1	4	0	A-a BRaa CFbb BRaa CFbb BRaa CFbb DVaaaaaa BRaa CFbbb
+1195	2	4	0	A-aa BRbbbb AFaaaa BRbbbb AFaaaa BRbbbb AFaaaa AVaaaaaaaaaaaa BRbbb AFaaaa A-aa
+1196	1	4	0	Z-z A-aaaab ARaaab AFaaaaaaab BRcdce AFaaaaaaab BVcdce AVaaab AFaaaaaaab BFcdce AFaaaaaaab Z-z
+1197	1	0	0	Z-z A-aaaa BRbabacada CFeaefga BRbabacada CFeaefga BRbabacada CFeaefga Z-z
+1198	1	1	0	A-abab AFab AVbabbababababababababababababababababab AFab AVb A-abab
+1198	2	1	0	A-a AFbdabdab BVbbbbbbbbbcbcbbbbbbbbbbbbbb BFbd A-aabd
+1199	1	0	0	ARaabaab B-aac CVaab A-a
+1199	2	0	0	ARabab BFcd ARabab BFcd CVefeghi AVabab BVcd A-ab
+1200	1	4	0	Z-z A-aa BRbcbc CRdddd BFbcbc BVbc CRdddd BFbcbc BLb DVeeeec BVbcbcbcbcbcbcbcbc CRdddd BFbcbc BRbcbc Z-z
+1202	1	4	0	A-a ARaa BFbbc ARaa BFbbcc ARaa BFbbcbbc
+1202	2	4	0	A-aa ARabadcd BFfgf CVhi ARabadcd BFfgf CVhihi ARabadcd BFfgfdfgf C-hi
+1203	1	3	0	A-aa ARaaaaaaa BFb AVaaaaa ARaaa BFbb AVaaaaaaaaaaaa ARa BFb B-b
+1203	2	3	0	Y-y A-aaababaaab ARaaab AVaaab ARaaab AVaaab ARaaab AVaaab ARaaab BFabab AVaaabaaabaaabaaabaaab ARaaab AVaaab ARaaab BFababbba BLa AVaaabaaabaaabaaabaaabaaabaaabaaabaaabaaabaaabaaab ARaaab BFababbba
+1204	1	3	0	A-aaaa AVa A-aa AFaa AVaaaa BVbb BFbbbb BVbbbbbbbbbbb CFcccc DVddeedddaa AVaaaaaaaaaaaaaaaaaaaaaaaaaaa A-a
+1204	2	3	0	A-a B-bbbbbbbb C-cc B-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbd
+1206	1	2	0	B-a BRabab CFcc BRab BVab CFcc BRab B-a
+1206	2	2	0	C-de ARaabaaaba BFcc ARaaba AVaaba BFcc ARaaba C-de
+1207	1	0	0	Z-z A-abcb ARabababcbabcbabcbabcb AFabcbabcb ARabcbabcbabcbcb AFabcbabcb BVdedeffgg AFabcbabcba Z-z
+1208	1	2	0	Z-z A-aaaaabbb ARabababab BFcdcdcdcd ARabababababab BFcdcdcdcd CVefefefef BFcdcdcdcdcdcd ARababa Z-z
+1210	1	3	0	Z-z A-aaaaaa BFabab AVaa BFabab AVaa CRcbcb AVaa BFabab CRcbcb
+1211	1	0	0	N-n ARabababab BFcdef ARabab AVabab BFcdefcdef C-ggggz
+1211	2	0	0	A-aa ARaaaaaaaa AVb ARaaaaa C-cc
+1212	1	4	0	A-aaaaaaa BFbbb CVccccccccc BFbc DVddddddddddddd BFbc EVeeeeeeeeeee BFbbb F-bbbb
+1212	2	4	0	A-a B-bb BFb CVccccccccc BFb CVcccccccccccc BFb CVccccccccccc BFbbb F-ffff
+1213	1	0	0	Z-z A-ababab ARabababab BFcdefaaag AVabab ARabababab BFcdefaaag AVabababab BFcdefaaag CFaaagagaga Z-z
+1214	1	0	0	A-aa BRbabaababa AVaaaa BRbabaa CRcccca DVdedef EFfgfgfgfgfgfg ERfgfg EFfgfg A-a Z-z
+1215	1	0	0	Z-z A-aaaaaaaaaaaaaa BVbcbcbcbcbcbc AVaaac BVbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc CVdedededededebedebededededed Z-z
+1216	1	4	0	Z-z A-abcd ARabcdabcd AFabcd AVabcd ARabcd AFabcd AVabcdabcd ARabcdabcd AFabcd Z-z
+1218	1	3	0	A-a BFaa CRaaaa BFa DVa CRaaaaa BFaa EVaaa BFaa
+1218	2	3	0	A-ab AFabab ARabababab AFab AVab ARababababab AFabab AVababab AFabab
+1219	1	3	0	Z-z A-aaaaaaaa AFaaaa BRbbbc CRddddd BLbbbc AFaaaa CRdddd BLbbbbc AFaaa BLbbbccc Z-z
+1220	1	2	0	Z-z A-aaaa ARaaaaaaaa BFbbbb ARaaaaaa AVaa ARaaaa BFbbbb BRbbbb ARaa Z-z
+1221	1	3	0	Z-z A-aaaaaaaaaaa BRbaabaabaabaa CFcdcdcdcd ARaaaa BRbaabaa CFcdcdcdcd AVaaaa CVcdcd CFcdcdcdcd ARaaaa CFcdcdcdcd ARaa Z-z
+1222	1	1	0	A-aaaa BRaaa CVaaaa BRaaaa CVaaaaaaaa BRaaa CVaaaa BRaaaa C-aa
+1222	2	1	0	A-aaaa ARaaa B-bbbb BFbbbb AVaaaaaaaa ARaaa BVbbbb BFbbbb A-aa
+1223	1	0	0	A-a BRaab CFc BRab CFc DVd CFccc
+1223	2	0	0	A-ab ARabab BLc CFdde ARabab CFdde DVff C-ddddee
+1224	1	0	0	Z-z A-abcd ARabcdabcd AFabcd ARabcdabcd AFabcd AVabcdabcdabcdabcd ARabcdabcd AFabcdabcd Z-z
+1226	1	0	0	A-a BVbcjddefgghhiii
+1226	2	0	0	A-yaa BFbaa CVccd BFbd A-aaa
+1228	1	2	0	Z-z A-aabab BRaaaaaaaa CFcd BRaaaa CFcdd DVeeefeef BRaaaaaa CFcdd Z-z
+1229	1	4	0	Z-z A-a BRbbcdefefg CFhihihi ALa BRbbcdefefg CFhihihia BRbbcdefefg CFhihihi ALa CFhihihi A-a Z-z
+1230	1	4	0	AFaaaba BFcc AFaaba BFcccc CVddddddcdddcd BFcccc BVcccccccccccc AFab A-y
+1230	2	4	0	A-aa AFaaba BFcd AFaaba BFcdcd DFegeg BVcdcdcdcdcdcdcdcd AFaaba
+1231	1	0	0	A-aaa AFaa ARaa AFa AVaaa ARaaaa AFaa ARaaa AVaaaaaaaaaaaaa ARaaaa AFaaa ARaa AVaaaaaaa ARaaa AFaa A-aaa
+1231	2	0	0	A-a BRaaa BVaa BRaaaaa BVaaa CVaaaa DRaaaaa CVaaa DRaaaaa
+1232	1	3	0	A-yaaaaaaaa BVbbbb CFccdecc DFffff EFgggg DFffff EFgggg FVhhhhhhhhhhhhhhhhhhjkkkkkkkkmmnnnnnnnnoooo EFgggg DFfff DVf EFggg E-g
+1232	2	3	0	A-a BVbbbbbcccc C-ddd D-ee E-fff D-ee E-gggggggggg FVhiiiiiiiiiiiee C-ddj D-eek
+1234	1	0	0	A-aa BRcbcb AFagag DLi BLcb BRcbcb AFaga A-g DViiij CVkkkl DLi BRcdcd A-ag
+1234	2	0	0	A-aa BRbcbc CFaaaaa BRbcbcbc CFaaaaaaaa DVdddda BRbcbc E-e
+1235	1	4	0	Z-z AFab BRcdef AFab BVcdef BRcdef AFab BRcdef AFab Z-z
+1236	1	2	0	Z-z A-aa BVbcbcbc BRbcbcbc CFdede BVbc BRbcbcbc DFdede BVbcbcbc CVefefef CFefefefefeff Z-z
+1237	1	3	0	Z-z A-a BFbcbcbc CRdbecf BFbcbc DVghihi BFbcbc CRdbecf BFbc DVghihi E-jklmjklmm Z-z
+1238	1	3	0	Z-z AVa A-b BRcdcdcdcd CFefef ALb BRcdcd CFefef BVcdcd CVefef BRcdcd CFefeff
+1239	1	2	0	Z-z ARabcdefghabcdefghabcdefghabcdefgh Z-z
+1239	2	2	0	AFabcd BVefg AFabcd BVefg AVabcd BVefg AFabcd B-efg
+1240	1	3	0	N-aaaa ARabbcdaabbcdaabbcdaabbcda AVabbcd ARaabbcdaabbcda AVabbcd ARaabbcda AVabbcd N-aaaaz
+1240	2	3	0	A-aaaa BRbccd ALa BRbccd ALa BRbccd ALa BRbccd ALa BVbccd ALa BRbccd ALa BRbccd ALa BVbccd ALa BRbccd ALa BVbccd A-aaaa
+1242	1	1	0	Z-z AVabab ARabab BFcdce AVab ARabab BFcdcee AVabab BVcdceef ARabab BFcdceee AVabab Z-z
+1243	1	1	0	Z-z A-aaaaaaababa BVcade CRaaafag CLa CRafag CVafagaafag CLa CRafag CLh BVcade CLa DRiiiiiiiiiiiiiiiiiiiii E-iiiiiiiiiiiii Z-z
+1244	1	3	0	A-a BVabcdeff CRghijghij BVabcdeff CRghijghij DFklklmm CRghijghij DFklklmm BVabcdeff CVghijghij DFklklmmmmmm E-nnn Z-z
+1246	1	4	0	A-a BRaa CFb D-aaa BRaa CFbbbb D-a BRaa CFbbbbb D-bb ELbb CFbb
+1246	2	4	0	A-a ARaa BLb ALaa ARaa BLbd CFeeef ARaa BLbdd CFeeef BLdd C-eeef
+1247	1	3	0	Z-z A-aaaaaaaaaaaaaaab ARaaab BRaaaaaaaa CFcdcdcdcd ALab BRaaaaaaaa CFcdcdcdcd DVeeee BRaaaaaaaa CFcdcdcdcd A-aaaaaaa Z-z
+1248	1	1	0	Z-z A-abab BRaaacaaac CFdede AVab BRaaac CFdede DVfffg Z-z CFdededede Z-z
+1250	1	4	0	A-aaa BRabab CFcc DVaa BRabab CFcc DVaa BRabab CFcc
+1250	2	4	0	A-ababab BRhijhij CFefgg ARabab BRhijhij CFefgg ARabab BRhijhij CFefg C-g
+1251	1	3	0	A-aaaa BRaaabbbb CVaa BRaaaabbbb D-abababab
+1251	2	3	0	A-aaa ARaaaa BFbbbb ALaa ARaaaa BFbbbb CVcdcd C-cdcd
+1252	1	4	0	A-a BRbbbbbb CLcc DFdedededede BRbbbbbb CLcc DFdedededede EVffff DFdedededededede Z-z
+1253	1	0	0	Z-z A-a BRbbbbbbbbbbbb CFcdcd DLeb BRbbbbbbbb CFcdcdf EVfffffffffe FVgg G-hhhhhhhhhhhhh F-g Z-z
+1254	1	3	0	A-aaaa AVaaaaaa ALaaaaaa ARaaaaaa AFaaaa AVaaaaaaaaaaaaaaaaaaaaaaaaaa ARaaaa AFaaaa AVaaaaaaaaaaaaaaaaaaaa A-aaaa
+1254	2	3	0	A-aaaa AFaa AVaaaaaaaaaa ARaaaaaa AFaaaaaa AVaaaaaaaaaaaaaaaa AFaa AVaaaaaa ARaaaa AFaaaaaa AVaaaaaaaaaaaaaaaaaa AFaaa A-a
+1255	1	2	0	A-a BRaaaa CFbb DVaa BRaaaa CFbb EVcc CFbbbb C-bb
+1255	2	2	0	A-a ARaa DLdd BFbb ALaa ARaa DLdd BFbb EVef BFbbbb B-bb
+1256	1	4	0	Z-z A-ab BFcdcd CRefeb DVgggg CRefeb BFcdcd CRefeb B-c Z-z
+1258	2	0	0	A-aa ARaaaa BFbbbb ALaa ARaaaa BFbbbb CVcccccccccccc DVddddd
+1259	1	3	0	A-aaaaa AFaaa BVbbbb ARa AFaa BVbbbb AFaaa ARaaaa AFaa AVaaaa CVc ARaaaa AFaaa AVaaa A-a
+1259	2	3	0	A-ab BRbbcccbcbc B-ccb CVcbd BRccc DVbb E-c
+1260	1	3	0	A-aaaa BFbb BRbbbb CVc BVbb BRbbbb CVcc BVbbbbbb AFaa DFdddd DVdddddddd DFdddddddd A-aa
+1260	2	3	0	A-aaaabb BRbbbb C-ccbb BRbbbb C-ccccbb DVbbbbcc BRbbbb DVbbbbbbbb BRbbbbbbbbb
+1261	2	2	0	A-a B-bbcc BVbbccbbccbbccbbcc
+1262	1	1	0	A-ababababab AVababab A-abab AFabababab
+1262	2	1	0	AFabababab AVabababababababababababababababababab AFabababababa A-b
+1263	1	3	0	A-abcd BLe CRfgeg DLhihj EFccck BLe CRfgfg DLhihj EFccck AVabcd BLe CRfgfg DLhihj EFccckccckk A-abcd Z-z
+1264	1	1	0	Z-z A-a BRbbbbba AFcaca BVbbba AVcaca BRbbba AFcaca BVbbba AVcaca BVbbba CVcaca BVbbba AVcaca BRbbba AFcacacaca Z-z
+1266	1	0	0	Z-z A-abbbb BRcccc AFbbbb BRcccc AFbbbb CVdddd AFbbbb CVdddd DLaa BVcccc DVaaaaaaaa EVefefefefefefefefefef C-ddddddddd Z-z
+1268	1	3	0	Z-z A-aaaaa ARaaabaaab BFcdefgiiii CVaaaaaa BFcdefgiiiih A-aaaap Z-z
+1268	2	3	0	A-aaaaaa ARaaaaaaaa BLbcd CFee AVaaaaaa BLbcd CFeef A-aaaa
+1269	1	0	0	Z-z A-aaaa AVabcdabcd BRefghefgh AVabcd BRefghefghh CVijijj DLklkmklkl EFnlnl AVabcd BRefghefghh CVijijj DLklkmklkl EFnlnl AVabcdabcd BRefghefghh CVijijj DLklkmklklklkmklkl EFnlnlnlnl AVabcdabcd Z-z
+1270	1	2	0	Z-z ARabcbdeabcbdeabcbde AVabcbdeabcbde ARabcbde AVabcbdeabcbde ARabcbdb Z-z
+1271	1	0	0	Z-z A-aaaa BRaabc CLde DFddfc CLde DFddfc BVaabc CLddecdddg DFddf A-aaaaacccaaaaa Z-z
+1272	1	2	0	Z-z AVaaaaa BVbbbbbb CVcccccc A-aaaa Z-z
+1274	1	3	0	A-aa BRbb CFcc D-cc BRbb CFcc EVddd ERddddd F-bbb
+1274	2	3	0	A-aa BRbbbb CLcccd DFeeee BRbbbb CLcccd EVffffffff DFeeee D-ee
+1275	1	4	0	Z-z AFabab BLcc CRdededede AFabab BLcc CVdededede CRdede AFabab BLcc CVdededede CRdede AFabab BLcc CRdede AFabababab B-c Z-z
+1276	1	3	0	Z-z A-aaaa AVaaaa ARaaaa BRaaaaaaaa CRbcbc AVaaaa BRaaaaaaaa CFbcbcbcbc AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa DVaaaaaaaa CVbcbcbcbc ARaaaaaaaa BRaaaaaaaa CFbcbcbcbcbcbcbcbc DVbcbcbcbcb Z-z
+1277	1	0	0	Z-z AVa BRbbbbbbbb BVbb BRbbbbbbbb BVbb BRbbbbbbbbbbbbbbbb CLbbbbcccccccc DVddddddddddddddddddddddddddddddddddddddddddddddddddde E-efefefegd Z-z
+1278	1	2	0	A-aba BRaa CVcd BRa CVcd BRaa DVee E-ff F-ggg
+1278	2	2	0	A-aa AFaa AVaa ARaaaa BFbbc A-aa BFbbc CRdddd CVdddd DFeeee AFaa B-bba
+1279	1	1	0	A-abbbbb BRbcd CVbcd DLb BRbcd EVbcdbcbbbcdd FVdd GRdddd H-ddd
+1279	2	1	0	A-aaaaa BRabab ALa BRabab AVaaaaaa CVcccccccd A-ab
+1280	1	2	0	A-abab BVabcdabcd ARabababab BVabcd ARabababab CFefefg BVacd ARabababab CFefefgacd DVhijijijijijijihijiji D-hijijihijijijih Z-z
+1282	1	2	0	BFaaa CVbbc EVeeeeee CVbbc EVeeeeeeeeeeeeef BFaaa
+1282	2	2	0	A-a AFaaa BFbb CVcc AVa AFa AVaaaaaa BFbb CVcc DVdddddddddddddd AVa A-aaa
+1283	1	4	0	A-a BRbb CFc A-a BRbb CFc A-a DVcc BRb C-ccc
+1283	2	4	0	A-aa BRbb ELcd CFef ALaa BRbb ELcd CFef DVggggggh BRbb C-eeeei
+1284	1	2	0	Z-z ARaaaaaaaaaaaaaa AVaaaaaa ARaaaaaaaa ALaaaa BRbbbb AVaaaa BRbbbb CFcdcd AVefghefgheh CFcdcd CVcdcd Z-z
+1285	1	3	0	Z-z A-a BFbbcbbd CVeefee BFbbd DVghhijjjjjjhhgg BFbbbc F-ddddhhhh Z-z
+1286	1	0	0	A-aaaaa AVaaaaaaaa BVab ARaa CFcc ARaa AVaaaaaa ARaaa AVa DFddd AVaaaaaaaaaaaaaa ARaaaaaaaa CFcc C-c
+1286	2	0	0	B-aaaaaaaaa BRaa DFbb BRaa BVaa EVccdc BVaaa IVjjjjjjjjjjjjljl BLaa BRaaa G-ggggg D-bb H-fh
+1287	1	0	0	A-aa AFaaaa BFbbbb AVaaaa BVbbbb AFaaaa CVccc AVaaaaaaaa DVdd AVaaaa EVeeeeeeeeeeeeeeee AFaaaa BFbbbb AFaa BFbb A-aaaaaaaa E-eeeeeee
+1287	2	0	0	A-a B-aa C-bbcbbbbbd DVbbbbbbbbbbbbbbb E-ee C-bbcbbbbbb F-ffff
+1288	1	3	0	A-aaa ARaa BVbc CFd ARaaa BVbc CFd ARaaa BVbc CFd A-a
+1288	2	3	0	A-a BRb CFcda BRb CFcda BRb CFcda
+1290	1	1	0	A-aaa ARaaa BFba ARaaa BFba AVaaaaaaa DVdddddd A-aaaaaa
+1290	2	1	0	A-aa AFaaaa ARaaaa AFaa BVbc AFaa ARaaaa AFaa BVbc AFaa AVaaaaaaaaaaaaaaaaaaaaaaaaa AFaaaa A-aaaaaaaaa
+1292	1	0	0	Z-z ARabababab BRccddeeccddeeccddee AFabababab BRccddeeccddeeccddee AFabababab CRfgfgfgfg CVfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfg CRfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfgfg CVfgfgfgfgggf BRccddeeccddeeccddee AFabababab Z-z
+1293	1	3	0	Z-z A-a BVbbbb CRcccc DLcccc BFbbbb CRcccc DLcccc EVdddeddde BFbbbb CRcccc DLcccc EVdddeddde BFbbbbbbbbe Z-z
+1294	1	3	0	Z-z A-aaaa ALaa ARaaaa AFaaaaa ALaa ARaaaa AFaaaa ARaaaaaa BRbbbb B-bbbbbbbbbbbbbbbb Z-z
+1295	1	4	0	N-n ARabc BFd ARab BFd CVe A-ab Z-z
+1295	2	4	0	A-aa ARaaaa AFaaaa ARaaaa AFaaaa AVaa AFaaaaaa
+1296	1	2	0	A-aa B-bbbbccbbbbcc CVbb B-bbbbccccbbbbccccc
+1296	2	2	0	A-aa BFbaba CVcc BFbaba CVcc ALaa BFbaba DVddef BFbaba D-ddef
+1298	1	1	0	Z-z ARaaaaaaaa AFaaaa BRbbbc CLdddd AFaaaa BRbbbc BLdddd AFaaaa ARaaaaaaaaaaaaaaaaaa AFaaaaaaaa ARaaaa Z-z
+1299	1	0	0	Z-z ARabababababab BFabab AVabababab ARabab BFabab AVababababababab ARabab BFabababababab AVabababababababa Z-z
+1300	1	0	0	Z-z A-aaaaaaaa AVaaaaaaaaaa BRbcbc CFadad AVaaa BRbcbc CFadad AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa BRbcbc CFadadadad AVaaaaaaaaaaa Z-z
+1301	1	0	0	A-aaaa BRaaaaabaaaaaa DFcdc CVaaa BRaaba DFcdcef C-aaaa
+1301	2	0	0	A-aaaa ARaaaaa BFb ARaaaaaa CVcdc AVaa ARaaa BFb CVcdce AVaaaa
+1302	1	0	0	A-abbbcccc BRdd CVc BRdd DFee C-cc BRdd CVc BRdd DFee CVccccee AVbbc C-ccee
+1302	2	0	0	A-aab B-ccdd BRdc BLc BRcc CFef BLcd BRcc BLc BRcc CFef BVcccc CVef AVaab BVcc C-ef
+1303	1	3	0	ARabc BFddde ARabcdabcdabc BFddde ARabcdabcdabcdabc BFdddedddd C-aaaaaaaaaaaaa Z-z
+1304	1	0	0	Z-z A-a BVbb BRbbbb CFccd BVbb BRbbbb CFccd BVbb BRbbbb CFccd BVbbbb BRbbbb CFccdb Z-z
+1306	1	4	0	A-ab BRccc BFd BRccc BFd CVcccdcccd BRccc BFd BRccc BFd CVcccdcccd BRccc BFd DVcc CVcdcccd BRccc BFd E-dda
+1306	2	4	0	A-a BRbbb BFc BRbbb BFc BVbbbcbbbc BRbbb BFc BRbbb BFc BVbbbcbbbc BRbbb BFc AVa BVbbcbbbc BRbbb BFccc A-a
+1307	1	3	0	A-abbbb BFcdcd C-dd D-dddd BFcdcd EVdddddddddddddddddddddddddd F-dddddd
+1307	2	3	0	A-aa ARaaaa BFbaba ALaa ARaaaa BFbaba AVaaaaaaaaaaaaaaaaaaaaaaaaaaaa A-aaaa
+1308	1	0	0	Z-z ARabcbabcb BFdedfded C-gg CVgggggggg ARabcbabcbabcbabcb BFdedfded CVgggggg BFdedf Z-z
+1309	1	1	0	Z-z A-aaaa ARaaaa AVaaaa ARaaaaaaaa BFbbaabbcc AVaaaa ARaaaaaaaa BFbbaabbcc AVaaaaaaaa ARaaaaaaaaaaaaaaaaaaa AVaaaa ARaaaa AVaaaa Z-z CRdedfdedfdedfdedf CVdedfdedfdedfdedfdedf CFdedfdedfd Z-z DRghihihgj ELj DRghihihgj ELj DRghihihgj ELj FFgkikikgk ELj DVghihihgj ELj DRghihihgj ELj FFgkikikgk E-jjjjjjjjjjjj
+1310	1	3	0	A-a BFbaba ARaaaa BLbaba BFbaba ARaaaad BVbaba BFbaba BLbaba DVbabababa B-babae
+1310	2	3	0	A-b ARabab BVccccd CFefef ARabab BVccccd DRefef DFefef DVd ARababababababab A-aba
+1311	1	2	0	A-aa BRbb CFcdd BRbb CFcdd D-aa BRbb CFcdd EVbbcddbbcddbbcddbcddd BRbb CFcdd D-aa BRbb CFcddddd D-aa
+1311	2	2	0	A-aa BRbb CLc DFdd BRbb CLc DFdd ALaa BRbb CLc DFdd BVbb CVc DVdd BVbb CVc DVdd BVbb CVc DVdd BVbb CVc DVdd BRbb CLc DFdd ALaa BRbb CLc DFdd D-ddd A-aa
+1312	1	0	0	A-aaa AVaaaaaaaaa BVbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb CVcbcbcbcb DLde ERfbbbbbbb DFdedededf ERfbbbbbbb DFdedededfd FVgggg BVbbbbbbbbbbbbbbbbbbbb BRbbbbbbbbbbbbb BVbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb DFdedededf E-fbbff Z-z
+1314	1	4	0	A-aa ARaa BFbca ARaa BFbca CVdef ARaaaa BFbcaa A-aaaa
+1314	2	4	0	A-aaaaaaaa BFbcd ALaa ARaaaa BFbcd ALaa CVefgfhi ALaaaa ARaaaa BFbcd D-acaabbbbbbaaj
+1315	1	4	0	A-aa BRbb ARa BRbb ARa CFcc AVa BVbb AVa BVbb AVa BRbb ARa C-ccc
+1315	2	4	0	A-abbbb BRcc CVbd BRcc CVbd DFee CVbd EVcc CVbd EVcc CVbd BRcc CVbd B-cccc
+1316	1	3	0	C-ee ARaaaa BFbcbd A-aa ARaaaa BFbcbd A-aa CFef DVghgh ARaaaa BFbcbd A-a CFefefefe C-f
+1316	2	3	0	A-aa BRbcbc CFdede D-bb BRbcbc CFdede D-bb EVffgggg BRbcbc CFdede D-bb F-ffffffff
+1317	1	0	0	AFaaba BVcd AFaaba BVcd AVaaba BVcd AVaaba BVcd AVaaba BVcd AVaaba BVcd AVaaba BVcd AVaaba BVcd AVaaba BVcd AFaaba BVcd C-e
+1317	2	0	0	Y-y AFaaaabcbdaaaabcbd AVaaaabcbdaaeabcbdaaeabcbdaaeabcbdaaeabcbcaaeabcbdaaeabcbd AFaaaabcbd D-ddd
+1318	1	1	0	A-aa AFaaaa CVbb AFaaaa CVbb DLc EVdddd AFaaaa CVbb D-c
+1318	2	1	0	AFaaaaaa BFbb AFaaaa BFbb CVc AVaaaaaaaa A-aa C-c
+1319	1	4	0	Z-z A-aaaa BRbaaabaaa CFaacc AVaaaa BRbaaabaaa CFaaaaccaa AVaaaaaaaaaaaaaaaaa CVdededededede AVaaaa BRbaaabaaa CFaaaaaaaaaaaaa A-aaaaaaaaa Z-z
+1322	1	4	0	A-a ARaaaaaaaa BVbcbcddbc CRef CLefef CRaaef AFaaaa CVfefefefeefefefef CRef CLefef CRaaef AFaaaa BVbcbcddbc A-aaaaaa
+1323	1	0	0	Z-z A-aa ARabababab BFcd ARabababab BFcd AVabab BFcdcd A-ababp Z-z
+1323	2	0	0	A-a ARaaaa BFb ARaaaa BFb AVaa BFbb A-aa
+1324	1	1	0	A-abbcb BRbbcbbbcb CVbbcb BRbbcb CVbbcb BRbbcb CVbbcbbb
+1324	2	1	0	A-aaba ARaabaaaba AVaaba ARaaba AVaaba ARaaba AVaaba A-aaa
+1325	1	3	0	Z-z A-aaaaa BRbcdebcde CFbcdf BVbcde BRbcde CFbcdf BVbcdebcde BRbcdebcde CFbcdff Z-z
+1326	1	4	0	A-a BRbcbcbcbc CLddddddefeeeg DFhi BRbcbcbcbc CLddddefefeeegg DFhihi DVjjgjjggg DFhihi BRbcbcbcbc Z-z
+1327	1	4	0	Z-z A-aaaa BLbba CRcdcd ALaaaa BFbb CRcdcd ALaaaaaaaa BFbbbaaa DVeeee DReeeefgfg EFhhhh DReeeefgfg EFhhhh FViiii D-eegh Z-z
+1328	1	0	0	Z-z ARabcd BFeefgeefg CRghihgggg ARabcd BFeefgeefgfg CRghihgg ARabcd BFeefgfgfgfg Z-z
+1330	1	4	0	A-a BRbbc CFb DVb BRbbc CFb EVbb BRbbc CFb D-bc
+1330	2	4	0	A-a ARaa CLb BFc ALa ARaa CLb BFcc ALa ARaa CLb BFcc C-b
+1331	1	0	0	AVaaaa B-bbcd CFeeeeffff DRghgh CFeeeeffff DRghghghgh ALaaaa EViiii AVaaaaaaa FRjjjj FVjjjjjjjjjjjjjjjjjjjjjjjjjj AVaaaaaaaaaaaaaaaaaaah DRghghghghghghgh GRkk GVkkkkkkkkkkkkkkkkkk HVllllllll ALaa B-bbcd Z-z
+1332	1	0	0	Z-z A-aaaa BRbbbcbbbbbbbbbbbcbdebbbbcbdeb CVfgfgfghi BRbbbcbdeb BVbbbcbdebbbbcbdebbbbcbdeb BRbbbcbdebebeb Z-z
+1333	1	0	0	A-aaab BRbcdbbcdb CLefefghh BRbcdbbcdb CLefefefghh DFijijijij AVaaaaaaaaaabb BRbcdbbcdi CLefefefghh DFijijijij DVijijijij DFijijijij D-ijijijiji Z-z
+1334	1	0	0	A-a BRaa CVa BRaa DFbb EVaaa BRaa DFbb F-aa
+1334	2	0	0	A-ab ARabababababcdcd AVeababab ARabab BFcdcd BVe A-aba
+1335	1	2	0	A-a BFa CRbb BFaa CRbb BFaa
+1335	2	2	0	A-aaaae CRcdcd BFbbb CLd CRcdcd BFbbb C-c
+1336	1	2	0	Z-z A-aa BVb CRcccc DRcdefcdef BVb DRcdefcdef BFb DRcdef DVcdefcdefcdef ERgggg EVgggggggg DVcdefcdefcdefcdefcdef DRcdefcdefff B-bbbbbbbb Z-z
+1338	1	3	0	A-aa BRaa BFba BRaa BFba CVaaaaaaa BRaa BFbb CVaaaaaaaa
+1338	2	3	0	A-aa ARaa BFb ARaaa BFb ARaaa AVaaaaa ARaa BFbb AVaaaaaaa A-a
+1339	1	0	0	A-abbbbb BRbcbc CFdddd D-bb BRbcbcbc CFdddb E-eeef F-bc CFddddee
+1339	2	0	0	A-aaaaa BRbcbc CFddee FLii BRbcbcbc CFddee DVfffgf CFddee
+1340	1	1	0	A-a BRbcbcbcbc CFdede BRbcbc CFdededede DRfgfg DVfgfgfgfgfgfgfgfgfg CFdededede B-ab Z-z
+1341	1	1	0	Z-z A-abab ARabababababababa BLbbbb ARabababababa BLbbbb ARabababababa BLbbb ARababababa CVccccdddd CFccccccccddddccccccccddddccccccccdddd C-cc Z-z
+1342	1	1	0	A-aaaaaa ARaaaaaa AFaa ARaaaaaaaaaaaaaa AFaa A-aa
+1342	2	1	0	B-bbbbbb BRbbbbbb CFcc BVbbbbbbbb BRbbbbbb CFcc C-cc
+1343	1	0	0	A-a AFaa ARaaaa BFbb AVaaaaaaaaaaaaaa AFaa ARaaaa BFbb ARaaaaaaaaaa A-aaa
+1343	2	0	0	A-aaa BRaaa CVbbbbbbb D-a BRaaa CVbbbbb D-aaa
+1344	1	2	0	AFaa BFbbbb BRbb CFcccc BRbb CFcccc BRbb CFcccc BVbbbbbbbb BFbbbb BRbb CFcccc A-a
+1344	2	2	0	A-aabbbb BRbb CFcccc BRbb CFcccc BRbb CFcccc DVddddddd EVeeeeeeee CFccccaa
+1346	1	2	0	A-a BRbb CFc ALa BRbb CFc BVbbbb AVaa DVd AVaa DVd EVfff GVgggggggg HVhhh JVkkkkkkk LVjj A-aa D-d
+1346	2	2	0	A-xaa BRbbbb CVc AFaaa BRbbbb CVc AFa AVaaa BVbbbbbb AVaaa DFdd EVeeee DFdd EVeeeeeeeeeeeeeeeeeeeeeeee FFffffffffffffffffffff GVgggg H-hhhh D-dd
+1347	1	1	0	Z-z AVaabb ARaabbaabb AVaabb ARaabb AVaabb Z-z
+1348	1	4	0	Z-z A-aaaa BRbaba CFcd AVaa BRbaba CFcd AVaa DVeeef ARaaaaaaaaabbbb AVaaaa BRbaba CFcd AVaa B-bb Z-z
+1349	1	4	0	Z-z A-abab ARabababababab BFabab ARabab BFabababab CVcccccccc ARabababab BFabababababab BVaaaa CVcccccccccccc ALabab AVabababababab
+1350	1	3	0	A-ab BRabab C-cc BRaab C-cc DVa BRab C-cc BRababab C-cc
+1350	2	3	0	A-aaab BRcccdcccd CRefe GFgg BRcccd CRefe HVhh BRcccd CRefe GFg BRcccdcccd GFgggjg A-ab Z-z
+1351	1	3	0	A-aaabbcc BRcccc CFdd BRcccc CFdd DVccccdcccccdcccccccccdd CFdd BRcccc CFdddd
+1351	2	3	0	A-aaa BVbb CFcc CRcccc DFdd CRcccc DFdd CVcccc DVdd CVcccc DVdd CVcccccccc DVdd DFdd CRcccc DFdddd E-e
+1352	1	0	0	A-aaabcaaabcd B-e BRff CFgg BRff CFgg AVaaabcaaabc DVaaaaaaaaaaaaaaaa CFgg
+1352	2	0	0	A-aaabaaab BLcccc BRcccc CFdddd BRcccc CFdddd AVaaabaaabaaaaaaaaaaaaaaaa C-dddd
+1354	1	2	0	Z-z A-aaaaaaa BFbcbcbc CRdededededededededede BFbcbcbc DRfgfgfgfgfgfgfgfg BFbcbcbc EVhhhhhhhhhhhi A-aaaaaaaaa
+1355	1	2	0	Z-z A-aaaaaaaaa ARaaaaaaaaaaaaaa BFbcbc AVaaaa ARaaaaaaaa BFbc DVbbddddb ARaaaaaaaa BFbc E-eeeeeeeeeeeeeeeeeef
+1356	1	4	0	Z-z A-aa ARabcaabca BLdefa CFdega ARabcaabca BLdefa CFdegadega Z-z
+1358	1	4	0	A-abb B-cdeccdecddd CVcde B-cddd CVcde B-cff
+1358	2	4	0	B-bb CFcdec DFffgc EVhhi CFcdec EVhhi DFffgc B-bb
+1359	1	0	0	Z-z A-a BRaa CFbb BRaa CFbbb Z-z
+1360	1	0	0	Z-z A-abab AVabab BRcccccccccccc CLddde DFaaf AVabab BRcccccccc CLddde DFaaf AVab CVdddee BRcccccccc CLddde DFaafaaff BRcccccccc AVabab BRccccccccccccc Z-z
+1362	1	4	0	A-aaa BRaaaaaa CVaa BRaa CVa BRaaaab
+1362	2	4	0	A-aaaaaa ARa AFa ARa AFa ARa AFa ARaaa AFa ARa AFa AVaaaa AFaaa ARaaa AFa ARa AFa AVaaa A-a
+1363	1	0	0	A-abbc BRaaaac CFaacaa D-aaaa EVaa F-aaa
+1363	2	0	0	BFaa CRbbbbc BFaaaa DVddeefg E-hh
+1364	1	1	0	Z-z A-aaaa ARaaaa BVbc ARaaaa BVbc ARaaaa BVbc ARaaaa BVbc CLdd DFefefefeg ARaaaa BVbc ARaaaa BVbc CLdd DFefefefeg ARaaaa BVbc ARaaaa BVbc DRdfefefeg DVefefefegefefefegefefefegefefefeg ARaaaa BVbca Z-z
+1365	1	0	0	A-aa ARaabcaabc BFdddd ARaabc BFdddd CVeefg BFdddddddd E-hihihi Z-z
+1366	1	1	0	A-aaaaaa BRaaaa CVaa BRaa CVaaa DVaaaaa BRaaaaaaaa EFaaaa BRaaaa EFaaaa DVaa CVaaaaaaaa F-aaaaaa
+1366	2	1	0	A-aaaa AFaa ARaaaa AVaa ARaa AVaaa BVbbbbb CRcccccccc DFdddd CRcccc DFdddd AVaaaaaaaaaa DFdddd D-dd
+1367	1	1	0	A-ab BRbbcb CVbbbb BRcbb
+1367	2	1	0	A-ab ARabab BVcd ARab AVabababab BVcd A-abb
+1368	1	0	0	Z-z A-aaaaaa AFabbcc AVabbcc ARabbcc AFabbcc AVabbccabbcc ARabbcc AFabbcc AVabbccabbccabbcc AFabbccabbcc AVabbccabbcc Z-z
+1370	1	2	0	A-aa ARaaaa BLbb CFcc ARaaaa BLbb C-cc
+1370	2	2	0	A-aa ARaaaa BLbc CFdd ARaaaa BLbc CFdd
+1371	1	1	0	ARaa BLbc CFdd ARaa BLbc CFdd AVaa BVbc CFdd ARaa BLbc CFddd C-d
+1371	2	1	0	ARab BFc ARab BFc DVab BFc ARab BFcc
+1372	1	4	0	A-aaaaa BFbcbc CRdede DLfbebgfgc BFbc ELbha BVbcbc CRdede DLfbebgfgc BFcc BLbc ALaa FFijiiiijjjjklmn BVbcbcbcbcbc ELhh BFbcbc BVfg A-aaaa
+1372	2	4	0	A-aabb BRccccc CFcccde BRccccc CFcccd DVfgggggggggggg CFcccdd
+1373	1	3	0	A-aaaaaaaa AVaaaa AFaa ALaa ARaaaa AFaa ARaaaa BVbbbb AVaaaa AFaaaa BVbbbb A-aaaaa
+1373	2	3	0	A-a B-bbbbb C-cc DFcc C-cc DFc C-cc EVdd C-cc DFcc E-dddd
+1374	1	4	0	BRbb CFcc BRbb CFcc DVdae CFcc D-d
+1374	2	4	0	A-a BRbb CFcc BRbb CFcc DLdae CFcc A-a
+1375	1	2	0	A-a BFbc CRdedededede BFbc CRdedededede BFbcbc BRdededededededede Z-z DFff ERgggg DFff FVhhhhhhhh ERgggggg DFff ERgggggggggggggggg D-f Z-z
+1378	1	0	0	Z-z A-abab BRcdcdcdcef AFaagaa BRcdcecdcef AFaagaa CVgggg BVcdcecdcef BRcdcacdcecdcef AFaagagaaaaaaaa D-hh Z-z
+1379	1	0	0	A-a BFbb C-ccc BVbb C-ccc BVbb C-ccc BVbb C-ccc BVbb C-ccc
+1379	2	0	0	AFabab CFhihihi CVe BFfgfg CFhihihi CVe BFfgfg CFhihihi AFabab CFhihihi BVfgfg CFhihi C-hi
+1380	1	1	0	Z-z D-nmaab ARcdcd BLjjjj CFefghefghef DRaab ARcdcd BLjjjj CFefghefghef DRaab ARcdcd BLjjjj CFefghefghef DVaabb D-t Z-z
+1380	2	1	0	BLa CRb DLc EFddd BLa CRb DLc EFddd BLa CRb DLc EFddd B-a
+1381	1	1	0	A-aaaa BRbcaabcaa CLcdcd DFeafda BRbcaabcaa CLcdcd DFeafda EVghiijjj BRbcaabcaa CLcdcd DFeafda AVaaaaaaaaaaaaaaaaaeaaaeaaaa FVklaaklaaklaaklaa AVkaaa FVklaa AVaaaa FVklaaklaaklaaklaaklaaaaklaaaaklaaklaa ARaaaaaaaa F-klaaklaaklaakla Z-z
+1382	1	4	0	Z-z A-ab ARabacdeababacdeababacdeaf B-fb
+1383	1	2	0	Z-z ARaaaaaaaaaaaa BFaaaa ARaa AVaaaa ARaaaaaaaaaaa BFaaaaaaaaaa ARaa AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa BFaaaaaaa Z-z
+1384	1	3	0	Z-z A-aaaa AVaaaa ARaaaaaa BVaaba ARaaaa DFaaaa ERaaaa ARaaaa AFaaaa BVaaba ARaaaa DFaaaa ERaaaaaaa AFaaaaaa Z-z
+1386	1	1	0	A-aaaaaaaaaaaa B-bbbbbbc A-aaaa BVbbbbbbbbbbbbbb C-bb B-bb A-aaaaaa D-dddd
+1386	2	1	0	A-aa BFbababababa CVccddcc BFbaba EVffffffffffffff FLgggg BFbababa G-hhhh
+1387	1	1	0	Z-z A-aaaa BRba CRcdcefg BFba CRcdcefg BFba DVhihijj BFba CRcdcefg BFba CVcdcefg BVba CVcdcefg BVba DVhihijj BFba CRcdcefg BFbababa BRba Z-z
+1388	1	3	0	Z-z A-aaaaaaaaa BRbcaabcbccccc ARaaaa AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa CVdededede DVdaaaffgg CVdededada ARdaaaaaaa BRbcaabccccccccccca ARaaaa AVaaaaaaaaaaaaaaa EFhhhh AVaaaaaaaaaaaaaa EFhhhhhhhh B-bbbbcaaa Z-z
+1389	1	3	0	Z-z A-a BRabababababab CFcdce BRabababab CFcdce BRababa Z-z
+1390	1	0	0	A-aa BFaa CRbb BFaa CRbb BFaa CRbbbbbbb C-bbbbbbbb
+1390	2	0	0	A-aa AFaa ARaa AFaa ARaa AFaaaaa ARaaaa AVb A-aaaaaaa
+1391	1	1	0	A-a BRaa CFbc D-a BRaa CFbc E-d FVd CFbc G-b
+1391	2	1	0	A-ab ARabab CFccd ALab ARabab CFccd DVeeef CFccd A-ab
+1392	1	2	0	AFabcabc BVabcabcabcabcabcabcabc AFabcabc C-cc
+1392	2	2	0	AFaabacaaabaca AVaabacaaabacaaabacaaabaca A-aabaca AVaabacaaabaca AFaabacaaabaca C-caca
+1394	1	2	0	A-ab BRcc CLdd DFeeb BRcc CLdd DFee EVffb BRcc CLd DFee E-ff
+1394	2	2	0	A-yab ARabab BLcdce CFfgfg AVa ARabab BLcdce CFfgfg DVhhhi ARababab BLce CFfgfg D-hhhi
+1395	1	2	0	A-aaaaaa B-aa CRaaaa DFbd B-a CRaaaa DFbd EVaaaaaa F-eeaeeaaf
+1395	2	2	0	A-aaaaaa AVaa ARaaaa BFbc ALa ARaaaa BFbc AVaaaaaa C-cdcd
+1396	1	4	0	A-abab ARabab BRcdce CFfgfh DVi BRcdce CFfgfh DVi EVjklm AVabababababab BRcdce CFfgfh D-hhhha Z-z
+1397	1	1	0	Z-z A-a BRbcbcbcbc CVdd DFeeeeeee D-e CVdddddddd AVa BRbcbcbcbc CVdd D-ee Z-z
+1399	1	3	0	A-ab AFabab AVab AFabab AVab AFabab AVab AFab A-b
+1399	2	3	0	A-ab ARabab AVab ARabab AVab ARabab AVab ARab C-c
+1400	1	4	0	A-a BFbb BRbb CFc BFbb BRbb CFc AVa BVbbbbbbbb BRbbbb CFcc A-aaaa
+1400	2	4	0	A-abcc BRccdccccdc CVccddcccc BRccccdd D-cccc
+1402	1	4	0	A-aab BRcc CFdd DLfg BRcc CFdd DLfg EVhihi DLfg GVjjkl BRcc BVcc FVmnmnmmmmnmnoommmmmmmmppp HLrs IVtttutuv
+1402	2	4	0	A-abb BRcc CFdd DRee BRcc CFdd DRee EVfgfg DRee DVeeee BRcc FVgggg DVeeeeeeeeeeeeeeeeeeeeeeeeeeee E-eee
+1403	1	4	0	Z-z AFabababac BRdedfdegdedfdeg AFabababac BRdedfdegg AFabababac CRijikijikijikijik BVdedeg AFabababababababababababa Z-z
+1404	1	2	0	Z-z A-ab AVccdcab BRccdcabccdcabccdcab BVccdcabccdcabccdcab BRccdcabccdcabccdcab Z-z
+1405	1	1	0	Z-z AVaaaaaa BRbbbbbbbcbbbb CVcccc DVdddd ERdedfdedf FFghghgh DVdddd ERdedfdedf FFghghghg DVddddcddddc C-cccccccccccccc Z-z
+1406	1	0	0	Z-z A-aaaa BRaabacdcaaabacdca CFefegg AVaaaa BRaabacdca CFefegg AVaaaaaaaaa Z-z
+1407	1	1	0	A-abb BRbbc CFddb B-bbc CFddb D-eeeb DVbb B-ddc E-dddd
+1407	2	1	0	A-aa AFaaaa ARaaaa BLb CFcccc AFaa ARaaaa BLb CFcccc AFaa DVdedefg AFaa AVaaaa ARaaaa BLb CFccccccc C-c
+1408	1	4	0	A-abab ARabab B-cdcdcdcd CVefef D-ghghghgh E-ijklijlimnopmnopq F-rsrsrsrsrsrs G-tutu
+1408	2	4	0	A-a BFb CFccc DFdd EVeeff FFfff G-g
+1412	1	2	0	Z-z A-aaaaa BRaaaaaaaaaaaaaaaa CFaaaa BRaaaa CFaaaa BRaaaaaaaa DVbbbbbbbbb Z-z
+1413	1	4	0	A-abbbbb BRbbbbcb C-defg DVbb BRbbcb C-defg DVbbcbcb ERbbbb DVbb BRbbcbb B-bb
+1413	2	4	0	A-aa AFaaaa ARaaaa BFba CFcdef AVaa ARaa BLba CFcdef AVaa BVba CVca DVghghghgh AVaa A-aa B-ba A-aaa
+1414	1	3	0	A-a B-bb C-cbcb D-db C-cbbcbcb D-db C-c D-db DVddb C-cbcbb
+1414	2	3	0	A-aa BFb AFa BFb AFa CFc AFa EFe AFaa DFd AFa DFd AFa CFc AFa EFe CVcccc AFa EFe FFf EFe A-aa
+1415	1	2	0	A-a BRbb CFc BRbb CFc DVb CFccd
+1415	2	2	0	I-i ARabab CFccd ARabab CFccd EVee ELf CFccccd
+1416	1	4	0	A-aaaa BFbbbb AVaaaa BFbbbb CRcdcdcdcd BFbbbb CRcdcdcdcd DVeeeeeeee BFbbbb CRcdcd EVffffffffffffffffffffffff FVghihihih EVffffffffff BFbbbb EVffffffff BFbbbb Z-z
+1418	1	0	0	A-abbb BFccdd CVee DVff E-ccccddcccc BFccdd CVee DVff E-ccccdd F-cc
+1418	2	0	0	A-ya AFaa BFbbccddeeffffggff BVbb BFbbccddeeffffggf B-f
+1419	1	4	0	A-aab BRbbbb CFcc D-b BRbbbb CFcc D-b E-ccb
+1419	2	4	0	A-aa B-b BRbbbb CFcc BLb BRbbbbb CFcc BLb D-dd B-b
+1420	1	1	0	A-aa BFaa ARaa BFaa ARaa BFaa CVaaaaaa BFaaaa D-aa
+1420	2	1	0	ARaaaa BFbbbb ARaaac BFbbbb ARaaac BFbbbb AVaaac BVbbbb AVaaac BFbbbbbbbb A-aaaa
+1421	1	3	0	Z-z A-a BRbbcdeabbcdea BVbbcdeabbcdeabbcdeabbcdeabbcdeabbcdeabbcdeabbcdeabbcdeabbcdeabbcdea BRbbcdeaea Z-z
+1422	1	2	0	A-ab BFabab CVab BRab BFab BRab BFab CVab BRab BFababab
+1422	2	2	0	A-abcd AFabcdabcd ARabcd AFabcdabcdabcdabcd ARabcd AFabcdabcdabcd A-abcd
+1423	1	2	0	A-abc B-abcabcabc CRabcabc B-abcabcabcabc CRabc B-abcabcabcaabcabca
+1423	2	2	0	A-abc AVabcabcabc ARabcabc AVabcabc AFabc AVabc ARabc AFabc AVabcabc AFabc AVabc
+1424	1	0	0	Z-z ARabcde BRabcabcddf CFghij AVabcde BRabcabcddf CFghij AVabcde BRabcabcddf CFghijghijghijghij Z-z
+1427	1	2	0	A-c AFaabbcaabbc AVaabbcaabbc AFaabbc A-aabbc
+1427	2	2	0	A-aaab BVcddda CRccddda DVccddda EVccddda CRccddda F-ccddda
+1428	1	2	0	C-ccca AFaaaaa BRbb AFaa CVc AFaa BRbb AFaa CVc AVaaaaaaaaaa CVcc BRb BVbbbb AFaaaa D-dd A-aa
+1428	2	2	0	A-aaabbbbbb BRbb CFbbb BRbbbb CFbbb DVbbbbbbbbbbb EVbb DVbbbb F-bbbbbbcc
+1429	1	2	0	A-ab ARabab AVab ARab AVabab ARab
+1429	2	2	0	A-abcd ARabcd EFef AFabcd EVef AVabcd ARabcd EVef AVabcdabcd EFef AFabcd D-dd
+1431	1	4	0	I-ii A-aaaa BRbb CLcc DFdd AVaa BRbb CLcc DFdddd AVaaaaaaaa CLcc DFdddd A-aaaa
+1431	2	4	0	A-aaa ARaa BVbb CFcc ARaa BVbb CFcccc ARaa BVbb C-cccc
+1432	1	1	0	Z-z A-a BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFdddd BRbcbc CFddddb Z-z
+1434	1	4	0	Z-z A-aa BFbbcc CRdededede BFbbcc CRdededede D-bbccbbcc Z-z
+1435	1	3	0	A-mno BRabab CFcde BRabab CFcd DVffggo BRabab CFcdcd C-nz
+1435	2	3	0	A-a ARaa BFba ARaa BFb CVcc BVba ARaa BFbb A-a
+1436	1	0	0	A-abb BFbcbc C-de BFbc DVbcbcdebcbcbcbcbcbcbcbcbcbbbbbbbbbbbbbbbbbc BFbc C-de BFbc E-bb
+1436	2	0	0	A-a C-y BFbbcb BVbbcbbbcbbbcb CVyyyyyyyy BFbbcb
+1437	1	2	0	A-ababababab BRcccc CRddddeeee BFcccc CRddddeeee BFcccc DVfgfgfgfg EVh ARababababab BRcccc BFcccc C-dz
+1437	2	2	0	A-a BFbbb CRcc DFb CRcc DFb EVdd FVef BFbbbbg
+1438	1	1	0	Z-z B-cdcdf ARabaw BFcdce BVcdcdcdcdf ARabaw BFcdce CVghghghghghghghghghghghghghghghghg BRcdcdcdce ARabaw BFcdce B-q Z-z
+1438	2	1	0	A-aa ALb BRcc CFdd CVdddd CLb BRcc CFdd DVeeee EVffffffffffffffffffffffffffff ELgg A-aa BRcc CFdd C-b
+1439	1	4	0	Z-z AFaaaa BRbcbbcb CLde AFaa BRbcbbcb CLde AFaa DVfgefghi AFaa BVbcbbcb CVde AFaa BRbcb CLdedede AFaaaaaaaaaaaaaaaaa Z-z
+1442	1	0	0	A-abb BRbb DVbb BRbbbb CVcc DVbb BRbbbb BFbb CVcc DVbb BRbbbb BFbb C-cc
+1442	2	0	0	B-bb BRbb BVbb BRbbbb CFcd BVbb BRbb BVbb BRbb CFcd BVbb BRbb BVbb BRbb CFcd
+1443	1	2	0	Z-z A-ab BRcdcdeeee CRfghifghj DFgfgfgfgc BRcdcdeeee CRfghifghj DFgfgfgfgc BRcdcdeeee CRfghifghj DFgfgfgfgc BRcdcdeeee CRfghifghj DFgfgfgfg A-abc Z-z
+1444	1	4	0	Z-z A-aa ARaaaaaaaa AVaa ARaaaa AVaa ARaaaa B-aba Z-z
+1445	1	4	0	Z-z A-ababababababababababab Z-z
+1446	1	0	0	A-aa BRbbbb CFc A-aa BRbbb CFc A-a CFcc
+1446	2	0	0	A-aa B-b BRbbbb CLccd DFce ARaa BRbbb CLccd DFce ARaa EVfg DFce
+1447	1	3	0	A-aaaa BRaaaaa CVaaaa BRaaaaa CVaaaaaaaaaaaaaaaaaaaaaaaaa
+1447	2	3	0	A-aaaa BRbbb DFdd ALaa BVbb BRbb BVb DFdd CVccccccccccccccccccccccccc
+1448	1	3	0	Z-z A-a BRbcbcbcbc BLbcbc BFbcbc BRbcbcbc BLbcbc BFbcbcbcbc BLbc BRbcbc BLbcbc BFbcbcbcbcbcbcbcbcb Z-z
+1450	1	3	0	A-aaaaaac BVaabcaabcaabcaabcaabcaabcaabc CVaabcaabcaabc D-aaaaaaaa
+1450	2	3	0	A-a AFaaabc AVaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabcaabc
+1451	1	4	0	A-aa BRbbbb CFcccb DVbb BRbb CFcccbbbb
+1451	2	4	0	A-ee BRbcbc CFddde BVbc BRbc CFddde A-eef
+1452	1	3	0	Z-z A-aa ARaaaa AFaaaa BRbbbbcccc AFaaaaaaaa CVddbb BRbbbbcccc AFaaaaaaaa CVddbb Z-z
+1453	1	4	0	Z-z A-abbbb CVcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdefcdef B-bbb Z-z
+1454	1	0	0	A-aab ARaaaa CFcc ARaaa CFcca A-aa
+1454	2	0	0	A-aad ARaaaa BFbb ALa ARaa BFbbc A-aa
+1455	1	4	0	AFaaaaaaaaaaaaaaaaaaaaaaa BFbbbbbbb BVbbbbbbbbbbbbb CVccccccccc BVbbbbbbbbbb EFeeeee BVbbbb DFdddd DVddddd DFd D-d
+1455	2	4	0	A-a B-bbbbbbbc C-ddddddddddddddddeeee D-dddddddddeeeeedddd E-ddddddd FVdddd G-ffffffffff
+1456	1	4	0	A-aaaa ARaa BFb ARaaaa BFbccc ARaaaa BFbccc ARaa CVdada BFccccc A-aaaaaaaa
+1456	2	4	0	A-aa BRa DFba BRa DFbba BRa DFbba CVaa DFbb E-aaaa
+1458	1	0	0	A-aaa AVaa BFb AVaaa BFb CFcdcc DFeeeeeeeeeee D-eeeee
+1458	2	0	0	A-aaaaaaaaaa BFbb AVaaaaaa BFbb BLc CVdddd DFee DVeeee DFee DVeeeeeeee
+1459	1	0	0	Z-z A-abaaaa BFcacacaca BRcacacaca BFcacacacacacacaca C-dedfgfdedfgfhihihij Z-z
+1460	1	2	0	Z-z A-nababcccccccccc BRcdcdcdcdcd C-oo BRcdcd C-oo DVffgh BVcdcdcdcd BRcdcd C-oooooooo
+1460	2	2	0	A-abbbccccc BRccc CRccdccd D-ee EVcccc CRccd F-ddd
+1461	1	1	0	Z-z A-abababababab BRcccc CVaefafaefaefa AVabab CVaaaaaaaa AVabababababababab CVaaaaaaaaaaaaeeaa ARabababababababab AVaaaaaaaaaaaa BRcccca Z-z
+1462	1	0	0	A-abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd BVefefefefefefefefefefefefefefefefefeggggegefefefegggfefgggffggggffhhhhhh Z-z
+1464	1	0	0	D-ab ARcdcd BLefef CFghij DRab ARcdcd BLefef CFghij DRab EVklkm DVabab ARcdcd BLefef CFghij DRab CFghij C-opz
+1464	2	0	0	A-a BRbbcc CFde ALa BRbbcc CFde ALa DVfg CVdd BRbbcc CFde ALa C-de
+1467	1	0	0	Z-z A-a ARabababab CRcdcdcdcd AFabababab BRcdcdcdcd AFabababab CVeeee BVcdcd BRcdcdcdcd AFabababab ARabababab AVabababababababab A-abab Z-z
+1468	1	4	0	Z-z A-aa BRaaaaaaaa CFbabcdefa DVaegh BRaaaaaaaa CFbabcdefa BRaaaa D-aaaaiaiaiaiaaaaiaaaiihha Z-z
+1469	1	0	0	A-abb BRcdcd CFed DVcd BRcd CFed DVcdcd CFedd
+1469	2	0	0	A-yaa BRbcbc CFdc BVbc BRbc CFdc BVbcbc CFdc C-c
+1470	1	3	0	AFaaa BFbc CFcccc
+1471	1	1	0	A-aa BRaaa CFaa D-a BRaaa CFaa EVbb D-a BRaaa FVaaaaaa
+1471	2	1	0	A-aaaa ARaaaaaa BFbcbc BLd AVa ARaaaaaa BFbcbc EVeef AVa ARaaaaa AVaaaaaaa ARaaaa A-aa
+1472	1	1	0	Z-z A-aaaa BFaabacdaabacd CRefgaefhg AVaa BVaabacdaabacdaabacdaabacd AVaaaa AFaabacdaabacd CRefgaefhg AVaa AFaabacdcdcdcd Z-z
+1474	1	3	0	A-a BRaa CFaaa BRaa CFaa
+1474	2	3	0	A-a ARab BFcc CVd ARab CFc C-c
+1475	1	2	0	A-aabbb BRcbbbcbcb CVbbb DVbbbbb BRcbbbcb CVbb BRcbb CVbbb BRcbbb D-bbbb
+1475	2	2	0	A-a B-bbb C-c BFb CVcc CRc BFb CRc BFb DVddd BLbbbbb CFc BFb CVcc CRc BFb DVdd BLb CRc BFbbbbb CFc BFb CVcc BLbb CVc B-b
+1476	1	2	0	A-abb BRcccc CFdd D-bbbb BRcccc CFdd E-ee FVffff GVgggg C-dddd H-bb
+1476	2	2	0	D-ddde DRdddeddde FFfgfg DVdddeddde DRdddeddde FFfgfg HVhhhi JVjjjkjjjk LVlllklllk FFfgfgfgfk D-dddeddk
+1477	1	0	0	ARabacabab BFdd ARabac BFdd AVabababab ARabac
+1478	1	1	0	A-aaabb BRbbcc CVdd CFbbd BRbbcc CVdd CFbbd DVeeeeee E-ffggg FVhhhhhhhh CFbb G-iid
+1478	2	1	0	A-aa ALb BFbb CRcc DLdd ERef FFgg FVh CRcc DLdd ERef FFgg FVh GFiiii GVii HFjj HVjjf FVgggggggg FFgggg F-h
+1479	1	1	0	A-abcdefgh B-ij C-klm D-no E-ppp
+1479	2	1	0	KLcd LFefefefef
+1480	1	2	0	A-aaabc BLeeee BFee CVf BLee BFee CVf DVggggggggggggggggggg EVhhhh BLee BFeee
+1480	2	2	0	I-iiiijkjl A-aaaaaa BLbcd AVaaaa BLbcd E-ee EVeeeeeeeeee ELf G-ggggggg P-pqprpqpr AVaaaaa
+1482	1	0	0	A-aa AFaaaaaa AVaaaa AFa AVaaaaaaaaa BVbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb AFaaaa A-a
+1482	2	0	0	A-aa BFbbbbbbb CVcc BFbb CVcccccccccccccccccccccccccccccccccccccccc BFbbbb
+1483	1	4	0	A-aaa ARaa BFbb AVaa ARaa BFbb AVaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa CRcccccc B-bb
+1483	2	4	0	A-abcb BRdd CFbb D-dd BRdd CFbb D-dd EVddddddddddd FVdddddddddddddddddddddddddd G-dddddd C-bb
+1484	1	0	0	A-aaa AFaaaaa AVaaaaaaaa BVbbbbbb AFaa AVaaaaaaaaaaaaaaaaaaa BVbbbbbbbbbbbbbbbbbb AVaaaa AFaaaaa A-a
+1484	2	0	0	AFaaaaaaaaaaaaaaaa BFbbbbba AFaaaaaaaaaaaaaa BFbbbbbbbbbbaaaa AFaaaaaaaaaaaaaaaaaaaaaa
+1485	1	0	0	A-a B-bb BRbbbbbbbb ALa BRbbbbbbb ALa BVbbbbbbbbbbbbb A-ad
+1485	2	0	0	I-i A-abb CRcbcbcbcb AVa CRcdc EFeeee AVaff GVggggggggggg A-a
+1487	1	3	0	I-i A-aaaa B-bbbb C-cccc D-dddd E-eeee F-ffff C-cccc GVgggggggggggggggggggggggggggggggggggggggggggggggggggg T-t H-hhhh C-cccc D-dddd B-bbbb
+1487	2	3	0	A-aa AFaa BFbb BVbb CFcc DLdd AFaa AVaaaaaaaaaaaaaaaaaaaaaaa ELee CVcc AFaa B-bbbb
+1488	1	1	0	Z-z AVa A-aababaaab CFacac DRdddb CFacac DRdddc CFacac AVaaaa CVacac AVaaaaacacaaaaaaaaaaaa CFacac D-bbbaaa Z-z
+1490	1	4	0	A-abb BRbbbb DFbb CVb BRbbbb DFbb EVbbbbbb BRbbbbb
+1490	2	4	0	A-a B-aaaa BRaaaaaaaa CFbcbc BLaa BRaaaaaaaa CFbcbc BVaaaaaaaaaaaa BRaaaa CFbcbc D-d
+1491	1	1	0	A-abb BRbbccbb C-d
+1491	2	1	0	A-aaa BFbcbc BRbcbc CLcd BRbcbc CLc
+1492	1	2	0	A-ab BRccc CFab BRccc CFabab DVababababababab CFabababab
+1492	2	2	0	A-ab BFccc AFab BFccc AFabab AVababababababab AFab A-ababab
+1494	1	0	0	Z-z ARabacabadaabacabada AFabacabada ARabacabada AFabacabada BVefefefgh AVabacabada ARabacabada AFabacabadaabacabadada Z-z
+1495	1	0	0	A-abababcb ARabababcb AFabababcb ARabababcb AFabababcb ARabababcb AFabababcb AVabababb ARabababcb AFabababcbabababcbcbcb Z-z
+1496	1	2	0	A-a BRaab BFaaabaa CVaa D-aaaa
+1496	2	2	0	A-aa ARaaaa BLbb CFccccd ARaa BLbb CFccccd AVaaaa CFccccd C-cccc
+1498	1	4	0	A-abbbbb B-bbbbb CVbbbbb B-bbb
+1498	2	4	0	A-aa AFaa AVaaa AFaaa ARaa AVaaaaa AFaaa
+1499	1	1	0	AFaaaabbaaabbaaaa BVaccccccc A-dbbdbbaaaa AFaaaabbaaabbaaaa BVaccccccc A-dbbdbbaaaa AFaaabbbbbbbbaaa BVabbabb C-aaaaeeeeaeeaa AFaaabbacaabbaaaa BVaccccccccc A-dbbdbbaaa C-aaaaaaaaccccffffffffffffadaabbaaa Z-z
+1501	1	2	0	AFaa BLbc CFddef DFghijk AFaa BLbclm CFddeennof E-pqrst AFaa BLbclm CFddeenno CVv EVu E-f
+1502	1	2	0	A-ab BFcde CFfgfhfr D-i B-cde F-jk CFfhfr D-i G-lmceno
+1503	1	4	0	AFaabbcdbcbd BVefefggghd AFaabbbbbbbbbbd CVbbbbeffd AVdbbd BVefefg AVgabbbbbbbbbbd DVbbdbbdggghhhhhhhhhhhhhhhhhhhhhhhhiiiiii AFaahhhhhbd BVefefgggghd AFaabbc DVhbdhbdhhhhh AVbbc DVhhhhggahhhhiiii EVjjjjjjjjjkkkjjjjjjjjjjjjjjjeeekkkkkkkkkkkjjjjjjjjlllllllllllcbbbbb AFaabbcdbcbd
+1504	1	1	0	Z-z A-aaa BFbbbbc A-aaa BFbbbbc CLdddefggcbbhh DViiiiiiiijjjhh EVkkkklkkkkll FVmnmnmnmn CLdddddhhc A-aaa BFbbbbc A-aaaa BFbbhh DViiiiiiiijjjhh EVkkkklkkkkll FVmnmnmnmn C-eeeeeeefggggcghggggcghghgggghh Z-z
+1506	1	3	0	AFaabcdae BLfg AFae CFhhihhjkikmn CVo AFaabcdae CFhhihhjkikmn CVo AFaabcdae BLfg AFae C-hmoa
+1507	1	4	0	AFaabb BLc CVdef AFaabb B-c CVdef F-aggghhhhhhi AFabb CVdef
+1508	1	0	0	A-ababccaababccca B-abadddeeffaaaag CRhhhiihhihh DFjjjkkjjjkjk CRhhhhhhhi DFjjjjj CRhiiiiiiihhhhhiihhhh DFjjjkkjjjkjk B-hhddedddffaaaag
+1509	1	3	0	A-aaa BFbaaccccaa CRdeefgfgh AVaaaaa BVbbbbbaaaaaaaaaaa BFbaacccaa CRdedeeehiifgiiffffggghh FVjkjkjkjkjkjkjkjkjjjjjkjkjkjkjjkkkkkkkk A-aaa BFbaaccccaa CRdeefgfgh AVaaaaa BVbbbbbaaaaaaaaaaa BFbaacccaa CRdedeeehiifgiiffffggg
+1510	1	4	0	ARabababab BFcccdcccd CVeefgfg ARabab BFcccdd
+1511	1	1	0	AFaabc BLde CFfg DFhhi E-aajk EVm E-ffno AFaab BLde CFfg DFhhi DVp CFfqbfr
+1512	1	4	0	A-ab AFab BFcd AFab BFcd AFab C-efeghi
+1514	1	0	0	A-aaaaaa BFbcbdeefgbcbdeefgh CRijijkkkk BFbcbdeefgh DLlm ERmmnnmmmn DLlm ERmmnnmmmn FRoooooooooooooooo BFbcbdeefg G-hhbcgh
+1515	1	0	0	A-a BFbcbcbcbdbcbcbcbd CRefefefgf DVbcbcegbgb BFbcbcbcbdbcbcbcbd CRefefefgf DVbcbcegbgc BFbcbcbcbdbcbcbcbd CRefefefgf DVbcbcegbgggg BFbcbcbcbd E-ggggg
+1516	1	0	0	AFabab BFcd AFab CFefgh AFab DFijkm AFab EFnopq AFab
+1517	1	4	0	A-abab BFcaca CFddee AFabab BFca
+1518	1	4	0	AFaabbcd BVeeff AFaabbccdg CRhihihia AFaabbccg CRhihihia AFaabbccd D-jjj EVklkllmmnnaajjaajjaaaaooodaaaaoood FLppapaaaa AFaabbcd BVeeff AFaabbccdg D-jjjjjjjaaaa
+1519	1	1	0	A-aa BFbcdcedcfbcbcgggchi AVa CRhihijjcckkjjiiibeg BFbcdcedcfbcbcgggchi C-bcggbaiaaa
+1520	1	0	0	A-a BRbcdebcde CVfgfghihi BRbcdebcjk A-aa
+1522	1	0	0	BFab CFcc BFa DLf BFaba E-f
+1523	1	3	0	A-abcdedebeabfgh ARaabcbcdedebabcdedehabcdeabfghghe A-abfghe
+1524	1	1	0	A-a BRbcdefggfe CFhhiijjkiijjk DLlm EVnnnnmnnmoppiiikok F-aaqaqka
+1525	1	4	0	A-ab ARabbacc BFdefdef CVghgh ARabbacc BFdefdef DViijjefkl C-ghh Z-z
+1526	1	3	0	A-aa BRbcbc CFdedf DVgg ERhihi FFjkjk DLggmb BRbcbc CFcdcee A-aa
+1527	1	2	0	A-a ARaa BFbc ALa ARaa BFbc
+1528	1	3	0	A-aaabcdd BVee BFefeghijk CLl DRmnmnoppqrst BFefeghijk C-lulull
+1530	1	2	0	A-aa BRbbbbbc CLddde DFfghi BRbbbbbc CLddde DFfghi BVbbbc EVjklmn DFfghifghiio A-aaaaaaa
+1531	1	0	0	A-aa ARaa BVbc AFaaaa AVaa ARaa BVbc AFaaaa AVaa AFaaaa A-aaaa
+1532	1	3	0	A-aa ARaa BLbc CFdd ARaa BLbc CFdd DVef ALa ARaa BLbc CFdd C-dd
+1533	1	2	0	Y-y A-aa ALy BRbcbd ELefegy HFhihi AVaa ALy BRbcbd ELefegy HFhihi JVjkll ELefegyy HFhihi A-aay
+1534	1	2	0	A-abab ARabababababab BLcdcecdc CFfgfg AVab ARabab BLcdcecdc CFfgfg DVgg EVahahfgfgahahfgfg ARabab BLcdc CFfgfg AVabababab A-ababab
+1535	1	2	0	A-a BRbcdebcdfbcdebcdf CFghijghik AVa BRbcdebcdfbcdebcdf CFghijghik AVa BVbcdebcdfbcdebcdf BRbcdebcdfbcdebcdf CFghijghik
+1536	1	3	0	A-aaaa AFaaaaa BFbb AFaaaa BFbb AVaa AFaaaa BFb B-b
+1538	1	0	0	A-abab C-cccc DRdddd CVcccc EFefefefef G-gggg CVcccc HVhhhh C-cccccccc
+1539	1	4	0	A-aaaaaa BRbbbb BFbbbb BVbbbb BRbbbb BVbbbb BRbbbb BFbbbb BRbbbbbbbbbbbbb
+1540	1	0	0	A-aaaa ARabab BRcccc CLcccc DFcccc CRcc BRcccc BLcccc DFcccccccccccc EVdede CRcc CVcccccccc DFcccccccccccc
+1541	1	4	0	A-aa ARaa ALaa BFbb ARaa ALaa BFbb AVaaaa AFaaaaa BFbb A-aaaaa
+1542	1	1	0	A-aa BFbcde CLfg BFbcde DVhijk CVfg BFbcde B-e
+1543	1	0	0	Y-yyyy AFaaabaaac DFdefg AFaaac AVaaabaaac DVdefg AVaaacaaabaaac DVdefg AVaaac AFaaabaaac DFdefg AFaaac
+1544	1	1	0	A-a BRbcbd BFbcbdbcbd CRefefefeg BFbcbdbcbd BVbcbdbcbd CRefefefeg BFbcbdbcbdbcbdbcbd
+1546	1	4	0	A-a BFbcbc CVdeef BFbcbc DVg EFhihiiihiiihi AVa BFbcbc
+1547	1	0	0	A-abc ARabcabc BFdebc AVabcabc BFdebc A-abc
+1548	1	0	0	A-abcdabcd E-eeefeejk A-abcdabcd E-eeefeejk G-ghgighgighgighgi A-abcdabcd E-eeefeejk G-ghgighgighgighgi A-abcdabcd E-eeefeejkeeefeejkeeefeejkkk
+1549	1	1	0	A-abc BRdcdefghidcdefghi CFjklmjkno BRdcdefghi BVdcdefghi CFjklmjkno BRdcdefghi B-fghihiii
+1550	1	1	0	A-a BRbcdcbcdc C-dcdcdcdc BRbcdcbcdc C-dcdcdcdc BRbcdcbcdc C-dcdcdcdc BRbcdcbcdc C-dcdcdcdc BRbcdcbcdc C-dcdcdcdc BRbcdcbcdc C-dcdcdcdcdc Z-z
+1551	1	1	0	A-aaabc ARaaabcaaabc AVaaabcaaabc ARaaabcaaabc AVaaabcaaabc ARaaabc AVaaabcaaabc B-d
+1552	1	3	0	A-aaaa BRbbcdbbcd CFeefgh ALaa BRbbcd CFeefgheefgh A-aa
+1554	1	4	0	A-abcd BRefefghij BFefefghkl CVmnmnmnopmnmnmnooo BFefefghklkl A-abcd
+1555	1	3	0	A-aa BRaaabcabaac CFdededede ARaa BRabaacaabac CFdededede DFdedede
+1556	1	2	0	A-ab ARacab AFac BFdb ARab CFec ARab AFac BFdb ARac B-db
+1557	1	3	0	A-ab BRcde CFfg ALab BRcde CFfg ALa C-g
+1558	1	0	0	M-mabcd ERefgh IFij LLlnd ERefgh IFij CLcd ERefgh IFij M-mabcdo
+1559	1	1	0	AFabcd B-efgh C-ijkl A-abcd BVefgh C-ijkl D-mnop AFabcd A-qr
+1560	1	4	0	ARabacddef BFabacddghh AVabacddef BVabacddgh ARabacddef BFabacddghhhhhhhh
+1562	1	1	0	A-a BFbcbc CVde BFbcbcbc CVde BFbcbcbc CVde BFbcb CVde B-bc
+1563	1	3	0	AFaabacaaabaca AVaabacaaabacaaabacaaabacaaabacaaabaca AFaabacaaabaca C-ca
+1564	1	1	0	N-nm AFabab B-cdab AVabab B-cdab AVabab B-cdab AVabab B-cdab AVabab B-cdab AVabab B-cdab AFabab B-cdab
+1565	1	1	0	AFaabcdeaabcde AVaabcdeaabcdeaabcdeaabcdeaabcdeaabcdeaabcdeaabcd A-e AFaabcdeaabcdede
+1566	1	3	0	A-a BFbbbbcdbbcd BVbbcdbbcdbbcdbbcdbbcdbbcdbbcdbbcd BFbbcdbbcd B-bbbb
+1567	1	2	0	A-abab AFabab BVccdd AFabab AVabababab BVccdd AVabab AFabababab BVccdd AFabab
+1568	1	3	0	B-aa AFaabacca AVaabaccaaabaccaaabaccaaabacca BVaaaaaaaaaa A-aabacca B-aaaaaaa
+1570	1	2	0	A-abab BFabab CVcc DRddde ELfbfg BFabab CVcc DRddde ELfbfg BFabab CVcc BFabab
+1571	1	1	0	A-aa DRe ARaa BLbc CFdd DRe ARaa BLbc CFdd DRee BLbc CFdddd D-ee
+1572	1	1	0	A-ab BRaabbaabb CLcc DFdde BRaabb CLcc DFdde
+1573	1	4	0	A-aaaa BRbcbd ELef GFghgi AVaa BRbcbd ELef GFghgi AVaaaa ELef GFghgighgi A-aaaa
+1574	1	0	0	A-abab BRcdcd CFefefg DVhihik BRcdcdg CFefef EVlmnop CFefefefef A-abq
+1575	1	1	0	A-abab BFabab CVcccc DRdddeddde ELfgfh BFabab CVcccc DRddde ELfgfh BFabababab DVdddfdddf BFabababab BVabab B-abababab
+1576	1	1	0	A-a B-bb BRbbbb CLcd DFeefg BRbbbb CLcd DFeefg EVhh CVcd DFeefg A-a
+1578	1	4	0	A-abcd EFefeg HVhh IRiiij KVklmn EFefeg HVhh IRiiij KVklmn EFefeg OVopqr EFefegefeg E-efegefe
+1579	1	1	0	A-nabab ARabacabac BLdedf CFghgi ARabacabac BLdedf CFghgi CVghgighgi CLdedf CFghgighgig C-h
+1580	1	4	0	A-aa BLb CFaa BLb DRcdcd ELeeef CFaa BLb DRcdcd ELeeef CFaa BLb DVcdcd ELeeef CFaaaaaaaa C-aa CFaa
+1581	1	4	0	A-a ARabcabc BLdefg CFhihj DVk ARabcabc BLdefg CFhihj EVmnfg CFhihioj C-j
+1582	1	0	0	A-ab BRcdcd CLef DFghgi ALab BRcdcd CLef DFghgi EVjk DFghgi A-b
+1583	1	1	0	Y-y A-ablm CRabcdabce FLfghi JFabjkabjk AVablm CRabcdabce FLfghi JFabjkabjk NVnonp F-fghi JFabjkabjk A-ablmaq
+1584	1	1	0	A-ab BRcdef B-cdef C-gh AVa BRcdef CFghgh DVij BRef CFghgh A-abp
+1586	1	0	0	A-a AFaa ARaaaa BFbbc ARaa AVaaaa BFbbc B-c
+1587	1	4	0	BRbcdebcde CLffgh DFiiij ELl BRbcdebcde CLffgh DFiiij E-ll
+1588	1	0	0	A-aab C-cdce F-fgfh C-cdce F-fgfh I-ijik AVaab C-cdcecdce
+1589	1	2	0	AFnabacdd BRefghefgh CLijikl AFabacd BRefgh CLijikl AVabac DVmnopn AFabababac A-dddq
+1590	1	0	0	A-abb BRcdae CLfgh DFijkl EVmn BRcdae CLfgh DFijklijkl A-bb
+1591	1	3	0	A-a BRb CFc AVa BRb CFc DFdd BRb CFc AVa BRb CFc DFdd BRb CFc A-a
+1592	1	3	0	B-aa CRbbbbbbbb DFcccd ELg CRbbbb DFcccd FVeeff CRbb DFcccd ELgg B-aa
+1594	1	0	0	A-nabac BRdedf CLghij DFklkm AVab BRdedf CLghij DFklkm EVopoq BVdedf CLghij DFklkmklkm A-abacab
+1595	1	4	0	A-abac BFdede CRfgh DViijk BFdede CRfgh DViijk AVabac BFdede CRfgh DViijk BFdede CRfgh AVabac BFdede CRfgh A-b
+1596	1	2	0	A-aa ARaaaa BFbbcd ARaaa BFbbbbcd ARaa BVbb BFbbcd A-aa
+1597	1	2	0	A-a BRbc CLde DFffg ALa BRbc CLde DFffg AVaa DFffg A-aaa
+1598	1	3	0	Y-y A-aa BRbcbc DLde AVaa BRbcbc DLde FFffg AVaa BRbcbc DLde FFffg AVaaaa DLdede FFffffg A-aaaa
+1600	1	1	0	ARab BFcc ARab BFcc AVab BFcc ARab BFccc C-dddd
+1602	1	3	0	A-a F-bc BLii CFc DRddef BLi CFc DRddef EVggggge FVb C-cc E-gggggg
+1603	1	3	0	ARabcdefcd CFghgi ARabcdefcd CFghgi AVabcdcd CVghgigi C-i
+1604	1	0	0	A-aaa BRab CFaca BRab CFac DVdddddea BRab CFac C-ac
+1605	1	1	0	A-aa ARaa BFbb ARaa BFbb ARaa BFbb BLbb CVcccc C-c
+1606	1	2	0	ARaabc BFdefg CLh ARaabc BFdefg B-defg
+1607	1	1	0	A-a BLbcbc BRbcbc CLbcde DFffgh ALa BRbc CLbcde DFfffgh ALa BVbc C-bcdebcd
+1608	1	1	0	A-abbc BRcc CFde D-c BRcc CFdef ELff FVggg GVhi H-jjjc BRcc CFddek
+1610	1	4	0	A-a BRcd ELef CFghi ALa BRcd ELef CFghi CVghi A-a ELef CFghii A-aa
+1611	1	2	0	A-a ALa BRaa CFbb CLa BRaa CFbb CLa DVccc CVbbd BRaa CFbb B-aaaaae
+1612	1	4	0	A-a BRbc CFd D-e BRbc CFd D-f BVbc CFdd C-dd
+1613	1	3	0	A-a ARaaaa BFbcbc CLdd ARaaaa BFbcbcc DLeeeeeec BFbc CLd BFbc CLd B-b
+1614	1	2	0	A-ab B-cc CRdede BFccc CRdede BFcccc DLffff CVdede BFcccc B-ccccc
+1615	1	2	0	A-a ALb CRcdcd DFe DLb CRcd DFe DLb EVf DFe D-e
+1616	1	4	0	A-abb BRbbc CFdee BRbbc CFdee DVbb EVdd C-eeeee
+1618	1	1	0	A-ab B-cc CRdefg EFh BLc CRdefg EFh DVijkl CRdefg EFh B-c
+1619	1	1	0	ALa BRababaababa CFcd BRababaaba D-aaaa
+1620	1	4	0	A-ab BRcccc CFddb BRcccc CFdd DVee BRcccc CFdddd E-fffffffffff
+1621	1	4	0	A-xaaaa ARaaba BFcaa ARaaba BFcaaaa C-ddddx D-eeee ARaa BFcacac A-aaaaaaaaaa
+1622	1	2	0	A-abab ARabab BLcccd CFefef DVgggh ARabab BLcccd CFefef DVgggh AVabaf DVgggh CFefef C-efe
+1623	1	3	0	A-a ARaaaa BLcc CFdd CLa ARaa BLcc CFdddddddd CLaa D-eeeeef
+1624	1	1	0	A-aaaa BRaa CLbb DFdc BRaa CLbb DFcccc EVdd DFcccc F-e D-ccccc
+1626	1	3	0	A-ab BRcdef CLgdeh DFijkhmno ALab BRcdef CLgdeh DFijkhmno EVplqrh DFijkhmno A-aaaaaaa
+1627	1	4	0	A-a BRbbcd BLa BRbbcd BLa CVef BRbbcdadadad B-g
+1628	1	2	0	A-aa BRaabc CFdea BRaabc CFd DVaaea BRaabc CFd E-aaaaa
+1629	1	4	0	C-aa AFabc ARabca BVdefg AFabcaa BVdefg AFabcaaa A-abcabc
+1630	1	1	0	A-a B-bbbb C-cc B-bbbb C-cc D-dde E-bbbb C-cccc F-ff
+1631	1	2	0	A-xaaaa BFbcbd CLef BFbcbd CLeg D-hi
+1632	1	0	0	A-ab BRccdcc CFej DVff ALb EVgggggghi ALb BRcc CFej D-ff
+1634	1	3	0	ARaaaa BFbb ARaac BFbb CVcc ARaa BFbb B-b
+1635	1	2	0	A-aa BRbcbc CLded DFf ALa BRbcbc BLded CFe DVfgfg BLded CFe A-ada
+1636	1	1	0	A-a BRbb CFcd BRb CFcd BVb CFcd BRb AVa B-bb
+1637	1	2	0	A-a BRbbcdbbcd CFef BRbbcd DVghid CFef BRbbcdd B-a
+1638	1	1	0	A-a BRbbc CFdd BRbbc CFddd A-aaaa
+1639	1	2	0	A-aa BRcccc AFaa BRcccc AFaa BVcc CVde BRcccc AFa A-a BVcc C-d
+1640	1	1	0	A-aaaa BRbbbcbbbc AVaaaaaaaa BRbbbcbbbc B-cccc
+1642	1	3	0	A-a BRbcabc CFdefg BRbca BVbca BRbc CFdefg C-g
+1643	1	2	0	AFaabc BRdd AFaabc CVefgh BRdd AFaabc CVefgh BRdd AFaaab D-i
+1644	1	1	0	A-a G-kk BRbcde CFfg BRbcde CFfg DVhi ALa FVjj BRbcde CFfg DVhi ALa C-fg
+1645	1	1	0	ALaa BRaaabaaaaaba CFcdce BRaaba CFcdce BRaabaaaf
+1646	1	4	0	A-ab B-cdecde A-ab B-cde A-ab B-cd C-eee
+1647	1	3	0	A-abcd ARabcdabcd BFefef CLgggggh DFijki E-mmmmmmmm
+1648	1	4	0	BRabcde CFff BRabcde CFf
+1650	1	2	0	A-a BRbb CFcdd BRbb CFcdd BRbb CFcddc C-c
+1652	1	1	0	A-ab AFabab BRcdcd AFabab AVabab BRcdcd AFabab A-abababab
+1653	1	0	0	A-a BRbbbc BLd BRbbbc BLd CFee CLd BVbbbc BLd CFee CLd BRbbbc BLd D-d
+1654	1	0	0	A-a BRbcd CFe ALa BRbcd CFe DVff BVbcd CFe DVff BRbcd C-ee
+1655	1	4	0	A-ab BRbccbc CFde BRbc CFde B-bcc

@@ -1,0 +1,6 @@
+# Preserve the original bytes of the release sources on all platforms.
+* -text
+*.bin binary
+*.png binary
+*.ttf binary
+*.woff2 binary

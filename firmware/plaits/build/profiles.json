@@ -1,0 +1,12 @@
+{
+  "schema": 2,
+  "about": "Device profiles of the package. A profile is a header that sets the engine switches a unit is built with; a firmware includes it before any package header. From JamesOS 1.0 the FM-1 and the SMK-37 Pro use the same one. Settings that used to be passed to both units as -D flags (source rate, calibration, caches) are now the defaults in the sources.",
+  "profiles": {
+    "fm1": {
+      "header": "profiles/fm1_smk37.h"
+    },
+    "smk37": {
+      "header": "profiles/fm1_smk37.h"
+    }
+  }
+}
