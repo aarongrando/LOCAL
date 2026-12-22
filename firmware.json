@@ -4,9 +4,9 @@
   "name": "LOCAL",
   "author": "Aaron Grando",
   "license": "GPL-3.0-only",
-  "description": "Play a few notes and leave a little space. Local answers with a band. Each of four places has nine sounds and its own Small Music Model running on the FM-1. Lock a part you like, fill a gap or solo over the band.",
+  "description": "Play a few notes and leave a little space. LOCAL answers with a band. Each of four places has nine sounds and its own Small Music Model running on the FM-1. Lock a part you like, fill a gap or solo over the band.",
   "tags": ["generative", "synth", "groovebox", "drum-machine", "fm", "midi"],
-  "screenshot": "docs/images/local-porter-st.png",
+  "screenshot": "docs/images/hub-card.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014", "EB6014"],

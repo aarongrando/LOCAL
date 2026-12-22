@@ -1,0 +1,9 @@
+{
+  "what": "Play a few notes and leave a little space. LOCAL answers with a band. Each of four places has nine sounds and its own Small Music Model running on the FM-1. Lock a part you like, fill a gap or solo over the band.",
+  "author": "Aaron Grando",
+  "kinds": [
+    "synth"
+  ],
+  "image": "docs/images/hub-card.png",
+  "sounds": "licensed: BigSoundBank field recordings, CC0. Wavetables and patch data from Mutable Instruments Plaits, MIT."
+}
