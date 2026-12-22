@@ -2,7 +2,7 @@
 
 <p align="center"><strong>A generative synth experience for the M-VAVE FM-1.</strong></p>
 
-<p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="docs/LOCAL.md">User guide</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
+<p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
 
 Settle in to a melody by the campfire. Arpeggiate over the breaks below the city streets. Escape upstate for a chill beat.
 
@@ -18,8 +18,6 @@ On **Porter St**, count the white keys from the left. Play **5, 8, 6** on “one
 - Turn up **Drift** to let the music mutate and evolve, or tighten it up to get back to what you played.
 - Press **ENV**, browse with **KNOB 1** or **SELECT**, then press **ENV** again to visit another place. **HOME** cancels.
 - Stop the band to play any of the 36 instruments on its own.
-
-The [illustrated playing guide](docs/LOCAL.md) covers playing over a loop, changing scales, mixing the band and connecting over MIDI and USB audio.
 
 ## Install on your FM-1
 
