@@ -2,7 +2,7 @@
 
 <p align="center"><strong>A generative synth experience for the M-VAVE FM-1.</strong></p>
 
-<p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/play/">Play in your browser</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="docs/LOCAL.md">User guide</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
+<p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="docs/LOCAL.md">User guide</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
 
 Settle in to a melody by the campfire. Arpeggiate over the breaks below the city streets. Escape upstate for a chill beat.
 
