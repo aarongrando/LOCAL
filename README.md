@@ -2,11 +2,11 @@
 
 <p align="center"><strong>A generative synth experience for the M-VAVE FM-1.</strong></p>
 
-<p align="center"><a href="https://gjelly.com/Local/what-is-local">What is LOCAL?</a> · <a href="https://gjelly.com/Local/install">Install LOCAL</a> · <a href="docs/LOCAL.md">Playing guide</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
+<p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/play/">Play in your browser</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="docs/LOCAL.md">User guide</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
 
 Settle in to a melody by the campfire. Arpeggiate over the breaks below the city streets. Escape upstate for a chill beat.
 
-**LOCAL 1.0** turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each locale has nine instruments, five animated views and a Small Music Model that runs right on the FM-1.
+[**LOCAL 1.0**](https://gjelly.com/LOCAL/what-is-local) turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each locale has nine instruments, five animated views and a Small Music Model that runs right on the FM-1.
 
 <p align="center"><img src="docs/signe/places.png" width="720" alt="Porter St, Downshore, Hudson and Undercity in the Home, Mix and FX views"></p>
 
@@ -19,11 +19,17 @@ On **Porter St**, count the white keys from the left. Play **5, 8, 6** on “one
 - Press **ENV**, browse with **KNOB 1** or **SELECT**, then press **ENV** again to visit another place. **HOME** cancels.
 - Stop the band to play any of the 36 instruments on its own.
 
-The [illustrated guide](docs/LOCAL.md) covers playing over a loop, changing scales, mixing the band and connecting over MIDI and USB audio.
+The [illustrated playing guide](docs/LOCAL.md) covers playing over a loop, changing scales, mixing the band and connecting over MIDI and USB audio.
+
+## Install on your FM-1
+
+Save your work and make a backup. Connect the FM-1 by USB and open the [LOCAL installer](https://gjelly.com/LOCAL/install) in desktop Chrome or Edge. If it asks for JamesOS first, follow the link to install JamesOS 1.0.1, then come back to LOCAL. **Installing JamesOS from M-VAVE V16 clears all twelve project slots.**
+
+LOCAL leaves saved JamesOS projects in place but can’t open them. To use them again, [return to JamesOS](https://gjelly.com/JamesOS/install).
 
 ## Build the firmware
 
-The [1.0 release](https://github.com/aarongrando/LOCAL/releases/tag/v1.0) contains the FM-1 application for build **9134**. The [installer](https://gjelly.com/Local/install) checks the connected instrument before updating it. The application leaves the bootloader in place.
+The [1.0 release](https://github.com/aarongrando/LOCAL/releases/tag/v1.0) contains the FM-1 application for build **9134**. The application leaves the bootloader in place.
 
 The source includes the Plaits engines, model weights, pixel art and sound bank. Follow the [compiler setup](docs/BUILD.md) and [build recipe](BUILD-REPRODUCIBILITY.txt) to build it with pi32v2 LLVM and the AC79 SDK. The application and updater use shared USB IDs for private use. See the [firmware notes](tools/signe/README.md) for details.
 
