@@ -61,8 +61,8 @@ static void hp_streak(int x,int y,int w,int color,int alpha)
 static void hp_sky(const Dx *s)
 {
     if(!dx_clip(0,139))return;
-    dx_grad(0,0,240,42,0x2f4c7b,0x4f76b1);
-    dx_grad(0,42,72,92,0x4f76b1,0xb67b94);
+    DX_PAINT(0,0,
+        DX_GRAD(0,0,240,42,0x2f4c7b,0x4f76b1),DX_GRAD(0,42,72,92,0x4f76b1,0xb67b94));
 
     for(int k=0;k<68;k++){
         unsigned n=dx_rand(k*49+12);
@@ -74,8 +74,8 @@ static void hp_sky(const Dx *s)
         hp_streak(x-3,y+1,w/2,y<44?HP_LILAC:HP_LIGHT,63);
     }
     hp_radiance(26,98,52,38,HP_PEACH,94);
-    hp_rule(-1,35,27,53,HP_PLUM);hp_rule(27,53,71,70,HP_PLUM);
-    hp_rule(3,39,43,65,HP_PLUM);
+    HP_STAMP(0,0,1,
+        HP_L(-1,35,27,53,PLUM),HP_L(27,53,71,70,PLUM),HP_L(3,39,43,65,PLUM));
     for(int i=0;i<19;i++){
         unsigned n=dx_rand(i+18);
         int a=n%120,b=15+(n>>10)%38;
@@ -87,21 +87,22 @@ static void hp_sky(const Dx *s)
  * stoops and damp pavement all follow the same fixed perspective. */
 static void hp_side(const Dx *s)
 {
-    if(!dx_clip(73,99))return;
+    if(!dx_clip(73,99)||!dx_near(36,44))return;
     static const uint8_t pos[]={0,19,32,41,47,53};
-    dx_grad(0,133,71,37,0x354565,0x725969);
-    hp_bar(57,84,14,65,HP_BLUE);
-    hp_rule(57,85,70,76,HP_SLATE);
-    hp_bar(59,81,12,59,HP_BLUE);
-    hp_bar(61,78,10,66,HP_NIGHT);
+    DX_PAINT(0,0,
+        DX_GRAD(0,133,71,37,0x354565,0x725969));
+    HP_STAMP(0,0,1,
+        HP_R(57,84,14,65,BLUE),HP_L(57,85,70,76,SLATE),HP_R(59,81,12,59,BLUE),
+        HP_R(61,78,10,66,NIGHT));
     for(int k=0;k<3;k++){
         hp_bar(65,93+k*16,3,9,HP_SHALE);
         hp_bar(66,98+k*16,1,4,k?HP_PEACH:HP_LILAC);
     }
     hp_radiance(67,118,6,14,HP_ORANGE,88);
-    hp_bar(66,116,2,5,HP_LIGHT);
-    hp_bar(65,115,4,1,HP_NIGHT);
-    dx_grad(0,137,71,33,0x634e64,0x252237);
+    HP_STAMP(0,0,1,
+        HP_R(66,116,2,5,LIGHT),HP_R(65,115,4,1,NIGHT));
+    DX_PAINT(0,0,
+        DX_GRAD(0,137,71,33,0x634e64,0x252237));
     for(int j=0;j<5;j++){
         int x=pos[j],w=pos[j+1]-x;
         int top=81+x,base=160-x*3/8,h=base-top;
@@ -123,8 +124,8 @@ static void hp_side(const Dx *s)
         hp_bar(x+1,top+1,1,h-3,HP_UMBER);
         hp_rule(x,top+3,x+w-1,top+w+2,HP_NIGHT);
         if(!j){
-            hp_bar(10,84,4,8,HP_PLUM);
-            hp_bar(10,84,4,1,HP_TAWNY);
+            HP_STAMP(0,0,1,
+                HP_R(10,84,4,8,PLUM),HP_R(10,84,4,1,TAWNY));
         }
         for(int k=0;k<(j<=2?4:2);k++){
             int low=k&1,front=k<2;
@@ -162,30 +163,29 @@ static void hp_side(const Dx *s)
             }
         }
         int lamp=x+2,b=base-h/4-11;
-        hp_bar(lamp-1,b-2,3,7,HP_NIGHT);
-        hp_bar(lamp,b,1,3,HP_LIGHT);
+        HP_STAMP(lamp,b,1,
+            HP_R(-1,-2,3,7,NIGHT),HP_R(0,0,1,3,LIGHT));
         hp_radiance(lamp,b+1,7-j,13-2*j,HP_ORANGE,103+s->v[3]);
         hp_bar(lamp,b,1,2,HP_WHITE);
         if(j<=2){
             int h0=10-j*2,u=x+w-1;
             for(int i=0;i<4;i++)hp_bar(u-i*3,base-h0-1+i,1,h0,HP_INK);
-            hp_rule(u-9,base-h0+2,u,base-h0-1,HP_INK);
-            hp_rule(u-9,base-h0+1,u,base-h0-2,HP_BRASS);
+            HP_STAMP(u,base-h0,1,
+                HP_L(-9,2,0,-1,INK),HP_L(-9,1,0,-2,BRASS));
         }
     }
     /* Distant rain collecting in the shallow gutter. */
-    hp_rule(-1,161,52,141,HP_STEEL);
-    hp_rule(-1,163,52,141,HP_SLATE);
-    hp_rule(14,169,53,141,HP_NIGHT);
-    hp_rule(15,169,53,141,HP_SKY);
+    HP_STAMP(0,155,1,
+        HP_L(-1,6,52,-14,STEEL),HP_L(-1,8,52,-14,SLATE),HP_L(14,14,53,-14,NIGHT),
+        HP_L(15,14,53,-14,SKY));
     for(int i=0;i<61;i++){
         unsigned n=dx_rand(147+i);
         int a=n%56,b=141+(54-a)*2/5+(n>>8)%11;
         hp_streak(a,b,1+(n>>16)%6,n&64?HP_SKY:HP_BLUE,137);
         if(a<32 && a%13<7)hp_streak(a,b+1,1+(n>>21)%4,HP_GOLD,135);
     }
-    hp_bar(40,139,1,10,HP_INK);
-    hp_bar(38,138,5,3,HP_NIGHT);hp_bar(39,138,1,2,HP_GOLD);
+    HP_STAMP(0,138,1,
+        HP_R(40,1,1,10,INK),HP_R(38,0,5,3,NIGHT),HP_R(39,0,1,2,GOLD));
     hp_radiance(39,139,6,8,HP_ORANGE,117);
 }
 /* Each course turns a different mix of red and brown. Draw the mortar
@@ -193,7 +193,8 @@ static void hp_side(const Dx *s)
 static void hp_house(const Dx *s)
 {
     if(!dx_clip(13,168))return;
-    dx_grad(71,23,169,151,0x401728,0x451624);
+    DX_PAINT(0,0,
+        DX_GRAD(71,23,169,151,0x401728,0x451624));
     for(int row=0;row<31;row++) {
         int y=27+4*row;
         if(!dx_clip(y,4)) continue;
@@ -201,6 +202,7 @@ static void hp_house(const Dx *s)
             unsigned n=dx_rand(261+47*row+j);
             int x=72+9*j-4*(row&1);
             if(x<71)x=71;
+            if(!dx_near(x+4,6))continue;
             int d=x-140;
             int shade=(d*d>>7)+(row<5?(5-row)*13:0);
             int warm=dx_clamp(136+(int)(n>>25)-shade,18,255);
@@ -216,9 +218,9 @@ static void hp_house(const Dx *s)
     }
     /* Last light and the shadow of the drooping branch at the corner. */
     hp_bar(71,27,2,138,HP_WINE);
-    dx_wash(74,29,3,122,0x1b1226,84);
-    dx_wash(78,29,1,122,0xe97441,69);
-    dx_wash(205,32,35,114,0x17162c,106);
+    DX_PAINT(0,0,
+        DX_WASH(74,29,3,122,0x1b1226,84),DX_WASH(78,29,1,122,0xe97441,69),
+        DX_WASH(205,32,35,114,0x17162c,106));
     for(int i=0;i<106;i++){
         unsigned n=dx_rand(39+i);
         int x=(n&32)?177+n%53:76+n%34,y=32+(n>>11)%89;
@@ -241,29 +243,30 @@ static void hp_house(const Dx *s)
         }
     }
     if(dx_clip(143,32)){
-        dx_grad(72,143,168,29,0x322334,0x20182b);
+        DX_PAINT(0,0,
+            DX_GRAD(72,143,168,29,0x322334,0x20182b));
         hp_bar(72,143,168,2,HP_INK);hp_bar(73,143,167,1,HP_TAWNY);
         for(int j=0;j<20;j++){
             int x=73+j*9;
             hp_bar(x,147,8,5,j%4?HP_WINE:HP_GRAPE);
             hp_bar(x-2,153,8,5,j&1?HP_CHARCOAL:HP_PLUM);
         }
-        hp_bar(176,147,29,25,HP_INK);
-        hp_bar(175,148,31,2,HP_BARK);
-        dx_grad(180,152,21,16,0xa04420,0xffb842);
+        HP_STAMP(175,147,1,
+            HP_R(1,0,29,25,INK),HP_R(0,1,31,2,BARK));
+        DX_PAINT(0,0,
+            DX_GRAD(180,152,21,16,0xa04420,0xffb842));
         hp_radiance(186,161,16,11,HP_ORANGE,84+s->v[3]);
         for(int j=0;j<6;j++) hp_bar(179+j*4,151,1,18,HP_INK);
-        hp_bar(179,158,23,1,HP_NIGHT);
-        hp_bar(179,163,23,1,HP_NIGHT);
-        hp_bar(200,152,2,17,HP_WINE);
-        hp_bar(177,169,26,1,HP_WINE);
+        HP_STAMP(188,160,1,
+            HP_R(-9,-2,23,1,NIGHT),HP_R(-9,3,23,1,NIGHT),HP_R(12,-8,2,17,WINE),
+            HP_R(-11,9,26,1,WINE));
     }
 }
 /* Each window looks into a different room. Levelling the blades from
  * bottom to top lets a single-pixel highlight catch fine tempo changes. */
 static void hp_window(const Dx *s,int x,int y,int room)
 {
-    if(!dx_clip(y-8,58))return;
+    if(!dx_clip(y-8,58)||!dx_near(x+11,30))return;
     int upper=room<2,left=!(room&1);
     int air=s->v[3],pulse=s->meter[room];
     int heat=dx_clamp(air*3/2+97+pulse/2,0,255);
@@ -280,33 +283,32 @@ static void hp_window(const Dx *s,int x,int y,int room)
     hp_radiance(a+10,b+19,15,21,HP_ORANGE,94+air/2+pulse/3);
     hp_radiance(x+11,y+20,26,28,HP_ORANGE,air/2+pulse/4);
     /* Curtains, the side of the bookcase, lamplight on a ceiling. */
-    dx_wash(a,b,2,32,0x4d2031,112);
-    dx_wash(a+17,b,2,32,0x70242b,112);
+    DX_PAINT(a,b,
+        DX_WASH(0,0,2,32,0x4d2031,112),DX_WASH(17,0,2,32,0x70242b,112));
     hp_streak(a,b+3,19,HP_GOLD,84);
     /* Narrow muntins shadow the ceiling. */
     for(int k=0;k<3;k++)dx_wash(a+3+k*6,b,1,14,0x622539,95);
     hp_streak(a,b+2,19,HP_WINE,83);
     hp_streak(a,b+13,19,HP_PEACH,86);
     if(room==2)for(int r=0;r<3;r++){
-        hp_bar(a,b+11+r*7,7,6,HP_UMBER);
-        hp_bar(a,b+10+r*7,7,1,HP_ORANGE);
+        HP_STAMP(a,b+r*7,1,
+            HP_R(0,11,7,6,UMBER),HP_R(0,10,7,1,ORANGE));
         for(int j=0;j<3;j++)hp_bar(a+1+j*2,b+12+r*7,1,5-j%2,j==r?HP_BRASS:HP_BARK);
     }
     /* A shaded table lamp and a plant at the sash. */
     int lx=a+(left?13:5),ly=b+(room==1?24:20);
     if(room!=3){
         hp_radiance(lx,ly+2,11,13,HP_GOLD,heat+22);
-        hp_bar(lx-4,b+28,8,4,HP_PLUM);hp_bar(lx-5,b+27,10,1,HP_BARK);
+        HP_STAMP(lx,b,1,
+            HP_R(-4,28,8,4,PLUM),HP_R(-5,27,10,1,BARK));
         hp_bar(lx,ly,1,b+28-ly,HP_WINE);hp_bar(lx-2,b+26,5,1,HP_WINE);
         dx_quad(lx-2,ly-3,lx+2,ly-3,lx+4,ly+2,lx-4,ly+2,dx_mix(0xb8602c,0xfff9a4,heat));
-        hp_bar(lx-4,ly+2,9,1,HP_ORANGE);
-        hp_bar(lx-2,ly+1,5,1,HP_WHITE);
-        hp_bar(lx-1,ly+3,3,1,HP_LIGHT);
-        hp_bar(lx-2,ly-1,1,2,HP_GOLD);hp_tip(lx+1,ly,HP_LIGHT);
-        hp_bar(lx-1,ly-2,2,3,HP_LIGHT);
+        HP_STAMP(lx,ly,1,
+            HP_R(-4,2,9,1,ORANGE),HP_R(-2,1,5,1,WHITE),HP_R(-1,3,3,1,LIGHT),
+            HP_R(-2,-1,1,2,GOLD),HP_R(1,0,1,1,LIGHT),HP_R(-1,-2,2,3,LIGHT));
         hp_streak(lx-3,ly+4,7,HP_ORANGE,110);
-        hp_tip(lx-3,b+29,HP_TAWNY);
-        hp_tip(lx+2,b+29,HP_TAWNY);
+        HP_STAMP(lx,b,1,
+            HP_R(-3,29,1,1,TAWNY),HP_R(2,29,1,1,TAWNY));
     } else {
         /* A drawn-back curtain and a tall plant above the basement. */
         for(int j=0;j<28;j++){
@@ -315,13 +317,13 @@ static void hp_window(const Dx *s,int x,int y,int room)
             hp_tip(u,b+j,j%3?HP_TAWNY:HP_PEACH);
         }
         hp_radiance(a+8,b+23,11,18,HP_LIGHT,heat);
-        hp_bar(a,b+28,13,4,HP_BARK);
-        hp_bar(a+4,b+24,2,4,HP_PLUM);
-        hp_bar(a+6,b+23,2,5,HP_UMBER);
-        hp_bar(a+9,b+25,2,4,HP_CHARCOAL);
+        HP_STAMP(a,b,1,
+            HP_R(0,28,13,4,BARK),HP_R(4,24,2,4,PLUM),HP_R(6,23,2,5,UMBER),
+            HP_R(9,25,2,4,CHARCOAL));
     }
     int px=a+(left?4:14),py=b+30;
-    hp_bar(px-2,py-3,5,4,HP_WINE);hp_bar(px-3,py-3,6,1,HP_UMBER);
+    HP_STAMP(px,py,1,
+        HP_R(-2,-3,5,4,WINE),HP_R(-3,-3,6,1,UMBER));
     for(int i=0;i<(left?4:8);i++){
         int u=px+(i*2+room*5)%8-3,v=py-6-(i*7+room)%(left?6:13);
         hp_rule(px,py-3,u,v,HP_INK);
@@ -330,30 +332,29 @@ static void hp_window(const Dx *s,int x,int y,int room)
     }
     dx_wash(a+1,b,1,30,0xffce8e,68);
     for(int k=0;k<6;k++)hp_streak(a+3+k/2,b+k,2,HP_FOG,55);
-    hp_bar(a,b+14,19,2,HP_WINE);hp_bar(a,b+14,19,1,HP_TAWNY);
-    hp_bar(a+3,b+14,7,1,HP_PEACH);
+    HP_STAMP(a,b,1,
+        HP_R(0,14,19,2,WINE),HP_R(0,14,19,1,TAWNY),HP_R(3,14,7,1,PEACH));
     hp_streak(a,b+16,19,HP_UMBER,86);
     hp_bar(a+9,b,1,15,HP_BARK);
     if(upper) {
         hp_bar(a,b,19,blind+1,HP_BARK);
         for(int k=0;k<blind;k+=3){
-            hp_bar(a,b+k,19,1,HP_BRASS);
-            hp_bar(a+1,b+k+1,17,1,HP_TAWNY);
+            HP_STAMP(a,b+k,1,
+                HP_R(0,0,19,1,BRASS),HP_R(1,1,17,1,TAWNY));
         }
         hp_bar(a,b+blind,19,1,HP_APRICOT);
         hp_streak(a,b+blind,19,HP_BARK,rise%127);
         hp_streak(a,b+blind+1,19,HP_NIGHT,48+(rise%127));
-        hp_bar(a+16,b+blind+1,1,3,HP_CREAM);
-        hp_tip(a+16,b+blind+4,HP_GOLD);
+        HP_STAMP(a,b+blind,1,
+            HP_R(16,1,1,3,CREAM),HP_R(16,4,1,1,GOLD));
     }
     dx_wash(a,b,19,32,0x19223b,dx_clamp(72-air-pulse/2,0,127));
     hp_bar(x,y+35,1,3,HP_TAWNY);
     hp_streak(x+4,y+37,10,HP_PEACH,118);
     hp_streak(x+2,y+39,12,HP_TAWNY,93);
-    hp_bar(x+21,y+5,1,18,HP_UMBER);
-    hp_bar(x-1,y+3,1,29,HP_WINE);
-    hp_bar(x+1,y+36,19,1,HP_INK);
-    hp_tip(x+3,y+38,HP_PEACH);
+    HP_STAMP(x,y,1,
+        HP_R(21,5,1,18,UMBER),HP_R(-1,3,1,29,WINE),HP_R(1,36,19,1,INK),
+        HP_R(3,38,1,1,PEACH));
 }
 static void hp_lantern(const Dx *s,int x,int index)
 {
@@ -371,10 +372,9 @@ static void hp_lantern(const Dx *s,int x,int index)
         HP_R(-1,-3,3,7,LIGHT),HP_R(0,-2,1,5,WHITE),
         HP_R(-2,4,5,1,BARK),HP_R(-2,6,5,1,INK),HP_R(0,8,1,1,COPPER));
     hp_radiance(x,109,8,10,HP_LIGHT,112+spark/2);
-    hp_bar(x,107,1,5,HP_WHITE);
-    hp_bar(x-1,101,3,1,HP_BARK);hp_tip(x,101,HP_GOLD);
-    hp_bar(x-4,106,1,6,HP_INK);hp_bar(x+4,106,1,6,HP_INK);
-    hp_tip(x+1,114,HP_BRASS);
+    HP_STAMP(x,0,1,
+        HP_R(0,107,1,5,WHITE),HP_R(-1,101,3,1,BARK),HP_R(0,101,1,1,GOLD),
+        HP_R(-4,106,1,6,INK),HP_R(4,106,1,6,INK),HP_R(1,114,1,1,BRASS));
 }
 static void hp_entry(const Dx *s)
 {
@@ -404,20 +404,18 @@ static void hp_entry(const Dx *s)
         hp_bar(143+k,top+1,1,1,HP_DENIM);
         if(!(k&3))hp_bar(143+k,top+2,1,93-top-2,HP_IRON);
     }
-    hp_rule(131,92,143,87,HP_SLATE);
-    hp_rule(155,92,143,87,HP_SLATE);
-    hp_bar(142,86,3,7,HP_INK);hp_bar(142,86,2,1,HP_LILAC);
-    hp_bar(130,92,26,1,HP_IRON);hp_bar(130,93,26,1,HP_INK);
-    hp_bar(132,95,1,3,HP_CLOUD);hp_bar(153,95,1,3,HP_BRASS);
-    hp_bar(137,94,13,1,HP_NIGHT);hp_bar(138,98,10,1,HP_GOLD);
-    hp_tip(142,96,HP_LIGHT);hp_tip(146,97,HP_ORANGE);
-    hp_bar(140,90,1,3,HP_BARK);hp_bar(146,90,1,3,HP_BARK);
+    HP_STAMP(142,0,1,
+        HP_L(-11,92,1,87,SLATE),HP_L(13,92,1,87,SLATE),HP_R(0,86,3,7,INK),
+        HP_R(0,86,2,1,LILAC),HP_R(-12,92,26,1,IRON),HP_R(-12,93,26,1,INK),
+        HP_R(-10,95,1,3,CLOUD),HP_R(11,95,1,3,BRASS),HP_R(-5,94,13,1,NIGHT),
+        HP_R(-4,98,10,1,GOLD),HP_R(0,96,1,1,LIGHT),HP_R(4,97,1,1,ORANGE),
+        HP_R(-2,90,1,3,BARK),HP_R(4,90,1,3,BARK));
     /* Leaded oval. The little diamond and paired leaves stay visible even
      * when the darker glass beyond the glass changes colour. */
     int heat=76+s->v[3]+s->meter[1]/3;
-    dx_oval(143,122,8,17,0x573022);
-    dx_oval(143,122,7,17,0xe3812a);
-    dx_oval(143,122,6,16,0x321520);
+    DX_PAINT(0,0,
+        DX_OVAL(143,122,8,17,0x573022),DX_OVAL(143,122,7,17,0xe3812a),
+        DX_OVAL(143,122,6,16,0x321520));
     dx_oval(143,122,5,15,dx_mix(0xb8441c,0xffcf4a,heat));
     hp_radiance(143,121,6,15,HP_LIGHT,175);
     for(int d=-1;d<=1;d+=2) {
@@ -429,9 +427,9 @@ static void hp_entry(const Dx *s)
         hp_rule(143+3*d,128,143,122,HP_COPPER);
         hp_tip(143+4*d,122,HP_LIGHT);
     }
-    hp_bar(143,119,1,7,HP_GOLD);hp_tip(143,121,HP_WHITE);
-    hp_bar(151,125,2,8,HP_UMBER);hp_bar(151,126,1,6,HP_BRASS);
-    hp_bar(151,127,2,2,HP_LIGHT);hp_tip(151,127,HP_WHITE);
+    HP_STAMP(147,0,1,
+        HP_R(-4,119,1,7,GOLD),HP_R(-4,121,1,1,WHITE),HP_R(4,125,2,8,UMBER),
+        HP_R(4,126,1,6,BRASS),HP_R(4,127,2,2,LIGHT),HP_R(4,127,1,1,WHITE));
     hp_lantern(s,121,1);hp_lantern(s,165,2);
 }
 static void hp_planter(const Dx *s,int x,int y,int size)
@@ -456,7 +454,8 @@ static void hp_planter(const Dx *s,int x,int y,int size)
         hp_tip(a-1,b-1,HP_LEAF);
         if(n&64) {
             hp_bar(a-1,b-3,3,2,j%4?HP_ROSE:HP_CREAM);
-            hp_bar(a,b-4,1,3,HP_APRICOT);hp_tip(a,b-3,HP_LIGHT);
+            HP_STAMP(a,b,1,
+                HP_R(0,-4,1,3,APRICOT),HP_R(0,-3,1,1,LIGHT));
         }
     }
 }
@@ -467,8 +466,8 @@ static void hp_steps(const Dx *s)
 {
     if(!dx_clip(120,61))return;
     dx_shade(137,172,53,4,0x120f22,162);
-    hp_bar(95,152,69,19,HP_INK);
-    hp_bar(94,151,27,20,HP_WINE);
+    HP_STAMP(0,151,1,
+        HP_R(95,1,69,19,INK),HP_R(94,0,27,20,WINE));
     for(int i=0;i<4;i++)for(int k=0;k<4;k++){
         int x=94+k*7,y=155+i*4;
         unsigned n=dx_rand(i*15+k);
@@ -477,11 +476,10 @@ static void hp_steps(const Dx *s)
         if(n&16)hp_bar(x+1,y,4,1,HP_GRAPE);
     }
     /* Pale stone projects just past the face of the brick. */
-    hp_bar(93,150,74,5,HP_INK);hp_bar(93,150,73,3,HP_SHALE);
-    hp_bar(94,151,71,1,HP_LILAC);hp_bar(118,150,44,1,HP_APRICOT);
-    hp_bar(136,150,15,1,HP_CREAM);hp_bar(124,152,40,1,HP_BARK);
-    hp_bar(95,154,26,1,HP_NIGHT);
-    hp_bar(96,154,1,16,HP_BARK);hp_bar(97,155,1,14,HP_GRAPE);
+    HP_STAMP(114,152,1,
+        HP_R(-21,-2,74,5,INK),HP_R(-21,-2,73,3,SHALE),HP_R(-20,-1,71,1,LILAC),
+        HP_R(4,-2,44,1,APRICOT),HP_R(22,-2,15,1,CREAM),HP_R(10,0,40,1,BARK),
+        HP_R(-19,2,26,1,NIGHT),HP_R(-18,2,1,16,BARK),HP_R(-17,3,1,14,GRAPE));
     /* Every tread has a worn edge, the shadow under the nosing and
      * chips in the paint. The pool of light moves with Weight. */
     for(int j=0;j<5;j++){
@@ -504,19 +502,19 @@ static void hp_steps(const Dx *s)
             if(n&128)hp_tip(a+1,y+3,HP_UMBER);
         }
     }
-    hp_bar(116,172,55,3,HP_NIGHT);hp_bar(116,172,55,1,HP_STEEL);
-    hp_bar(117,173,53,1,HP_SHALE);hp_bar(129,172,30,1,HP_TAWNY);
+    HP_STAMP(122,172,1,
+        HP_R(-6,0,55,3,NIGHT),HP_R(-6,0,55,1,STEEL),HP_R(-5,1,53,1,SHALE),
+        HP_R(7,0,30,1,TAWNY));
     /* Uprights, two rows of collars, curled finials and a handrail. */
     for(int k=0;k<6;k++){
         int x=97+k*5;
-        hp_bar(x,132,1,19,HP_INK);
-        hp_bar(x-1,137,3,2,HP_INK);
-        hp_tip(x,137,HP_BRASS);
-        hp_bar(x-1,147,3,2,HP_NIGHT);hp_tip(x,147,HP_STEEL);
+        HP_STAMP(x,139,1,
+            HP_R(0,-7,1,19,INK),HP_R(-1,-2,3,2,INK),HP_R(0,-2,1,1,BRASS),
+            HP_R(-1,8,3,2,NIGHT),HP_R(0,8,1,1,STEEL));
     }
-    hp_bar(96,132,28,3,HP_INK);hp_bar(96,132,28,1,HP_APRICOT);
-    hp_bar(97,145,26,1,HP_INK);
-    hp_bar(161,132,5,3,HP_INK);hp_bar(161,132,5,1,HP_BRASS);
+    HP_STAMP(128,138,1,
+        HP_R(-32,-6,28,3,INK),HP_R(-32,-6,28,1,APRICOT),HP_R(-31,7,26,1,INK),
+        HP_R(33,-6,5,3,INK),HP_R(33,-6,5,1,BRASS));
     for(int d=-1;d<=1;d+=2){
         int x=143+21*d;
         for(int k=0;k<4;k++){
@@ -525,8 +523,9 @@ static void hp_steps(const Dx *s)
             hp_bar(a-1,b+4,3,2,HP_INK);hp_tip(a,b+4,HP_TAWNY);
             hp_bar(a-1,b+18,3,2,HP_INK);
             if(k==3) {
-                hp_bar(a-1,b,4,3,HP_INK);hp_bar(a,b,2,1,HP_PEACH);
-                hp_tip(a,b-1,HP_LILAC);hp_bar(a-1,b+17,4,2,HP_SLATE);
+                HP_STAMP(a,b,1,
+                    HP_R(-1,0,4,3,INK),HP_R(0,0,2,1,PEACH),HP_R(0,-1,1,1,LILAC),
+                    HP_R(-1,17,4,2,SLATE));
             }
         }
         for(int i=0;i<3;i++)hp_rule(x,132+i,x+9*d,153+i,i?HP_INK:HP_LILAC);
@@ -541,13 +540,14 @@ static void hp_steps(const Dx *s)
 static void hp_roadbed(const Dx *s)
 {
     if(!dx_clip(144,96))return;
-    dx_grad(0,169,240,15,0x65505d,0x2a263c);
+    DX_PAINT(0,0,
+        DX_GRAD(0,169,240,15,0x65505d,0x2a263c));
     hp_bar(0,178,240,3,HP_NIGHT);
     hp_bar(0,177,240,1,HP_STEEL);
     for(int i=0;i<12;i++){
         int x=i*21-5;
-        hp_rule(x,170,x-2,177,HP_IRON);
-        hp_bar(x,178,15,1,HP_STEEL);
+        HP_STAMP(x,174,1,
+            HP_L(0,-4,-2,3,IRON),HP_R(0,4,15,1,STEEL));
         hp_streak(x,177,10,HP_CLOUD,118);
     }
     int weight=s->v[1],air=s->v[3];
@@ -565,7 +565,8 @@ static void hp_roadbed(const Dx *s)
             hp_streak(x,175+(n%3),2+n%5,HP_GOLD,41+weight+(n>>27));
         }
     }
-    dx_grad(0,181,240,59,0x27304a,0x161427);
+    DX_PAINT(0,0,
+        DX_GRAD(0,181,240,59,0x27304a,0x161427));
     int lo=s->y0<181?181:s->y0;
     for(int y=lo;y<s->y1;y++){
         int z=y-181;
@@ -703,18 +704,15 @@ static void hp_limbs(void)
         }
     }
     /* Fine amber light reaches the inside of the lower forks. */
-    HP_STAMP(50,98,1,
-        HP_L(6,4,-4,-22,BRASS),HP_L(-4,-23,-11,-49,BARK),
-        HP_L(8,-7,12,-17,COPPER),HP_L(10,42,14,59,COPPER),
-        HP_L(14,59,19,73,BRASS),HP_L(3,64,-2,73,NIGHT),
-        HP_L(5,-58,21,-67,INK),HP_L(21,-67,31,-79,INK),
-        HP_L(-23,-23,-48,-31,INK),HP_L(-47,-31,-50,-39,INK));
-    HP_STAMP(216,104,1,
-        HP_L(-6,17,-7,41,BRASS),HP_L(-7,41,-6,55,COPPER),
-        HP_L(-6,55,-12,69,BARK),HP_L(4,58,15,69,NIGHT),
-        HP_L(-1,-9,1,-30,BARK),HP_L(1,-30,3,-45,TAWNY),
-        HP_L(-20,-51,-44,-61,INK),HP_L(-44,-61,-59,-60,INK),
-        HP_L(-45,-61,-53,-47,INK));
+    HP_STAMP(115,96,1,
+        HP_L(-59,6,-69,-20,BRASS),HP_L(-69,-21,-76,-47,BARK),
+        HP_L(-57,-5,-53,-15,COPPER),HP_L(-55,44,-51,61,COPPER),
+        HP_L(-51,61,-46,75,BRASS),HP_L(-62,66,-67,75,NIGHT),HP_L(-60,-56,-44,-65,INK),
+        HP_L(-44,-65,-34,-77,INK),HP_L(-88,-21,-113,-29,INK),
+        HP_L(-112,-29,-115,-37,INK),HP_L(95,25,94,49,BRASS),HP_L(94,49,95,63,COPPER),
+        HP_L(95,63,89,77,BARK),HP_L(105,66,116,77,NIGHT),HP_L(100,-1,102,-22,BARK),
+        HP_L(102,-22,104,-37,TAWNY),HP_L(81,-43,57,-53,INK),HP_L(57,-53,42,-52,INK),
+        HP_L(56,-53,48,-39,INK));
 }
 /* No leaf sprites. Irregular strokes fan out from each split, with a
  * shaded understorey, warm crest and occasional glint at the outer tip. */
@@ -725,7 +723,7 @@ static void hp_clump(const Dx *s,const hp_spray *v,int count)
         0x506331,0x71812e,0xada72c,0xebc247};
     for(int j=0;j<count;j++){
         int x=v[j].x,y=v[j].y,r=v[j].r,h=r*3/5,light=v[j].light;
-        if(!dx_clip(y-h-6,h*2+13))continue;
+        if(!dx_clip(y-h-6,h*2+13)||!dx_near(x,r*4/3+9))continue;
         unsigned seed=1539u*j+x+107*y;
         int wind=dx_wave(s->t/8+x)/90;
         /* Four tiered sprays grow from a fork, not a circular canopy. */
@@ -780,8 +778,8 @@ static void hp_trees(const Dx *s)
     };
     if(!dx_clip(0,178))return;
     hp_clump(s,far,HP_COUNT(far));
-    dx_shade(62,173,18,3,0x100c1c,170);
-    dx_shade(219,172,20,3,0x100c1c,183);
+    DX_PAINT(0,0,
+        DX_SHADE(62,173,18,3,0x100c1c,170),DX_SHADE(219,172,20,3,0x100c1c,183));
     hp_limbs();
     /* Thin roots and a few damp leaves at the edge of the tree pits. */
     for(int k=0;k<2;k++){

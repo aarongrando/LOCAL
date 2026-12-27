@@ -30,6 +30,27 @@ static void sa_trial_frame(unsigned now)
     if(gap>sa_run.slowest)sa_run.slowest=gap;
     sa_run.late+=gap>400000u;
     sa_run.rooms+=sa_flight.room;
+    if(sa_flight.room && fm1_ms-sa_run.started>=550) {
+        /* Time from the last window of one full scene to the last
+         * window of the next. Score-only flights do not restart it. */
+        if(sa_run.warm==3) {
+            unsigned span=now-sa_rooms.last;
+            ++sa_rooms.count;
+            sa_rooms.late+=span>400000u;
+            if(span>sa_rooms.longest)sa_rooms.longest=span;
+            /* A held pose may be followed by a perfectly timely change.
+             * Also measure pairs with no identical exposure between.
+             * Neither counter credits an identical picture as new. */
+            if(sa_rooms.held==sa_rooms.still) {
+                ++sa_rooms.moving;
+                sa_rooms.tardy+=span>400000u;
+                if(span>sa_rooms.moving_max)sa_rooms.moving_max=span;
+            }
+        }
+        sa_rooms.held=sa_rooms.still;
+        sa_run.warm=3;
+        sa_rooms.last=now;
+    }
     sa_run.count++;
     sa_run.px+=sa_timing.pixels;
     sa_run.draw+=sa_timing.paint;
@@ -106,7 +127,7 @@ static unsigned sa_trial_busy(void)
     if(sg.hand || sg.finger || sg.undo || sg.changed)busy|=16u;
     if(sg.pressing || sg.cued)busy|=32u;
     if(sg.guide || sg_shelves())busy|=64u;
-    if(sg_layers() && !sa_locks_saved())busy|=128u;
+    if(sg.song || (sg_layers() && !sa_locks_saved()))busy|=128u;
     if(sg_store.changed || sg_store.recall || br_save_pending)busy|=256u;
     if(br_playing && sg.performing!=SG_COUNTING)busy|=512u;
     return busy;
@@ -162,12 +183,14 @@ static __attribute__((noinline)) int sa_audition_start(unsigned scene,unsigned p
         br_playing=1;
     }
     if(page<SA_PLACES || page==SA_SCALE || !sg.browse)sg_home();
+    sg.names=0;
     if(page==SA_SCALE)sg.page=SG_EDIT;
     else if(page>=SA_PLACES) { sg.browse=page-SA_PLACES+1; sg.dirty=1; }
     else if(page==SA_SHELF)sg_raise_shelf();
     else if(page==SA_GUIDE)sg.guide=1;
     else sg.page=page;
     memset(&sa_run,0,sizeof sa_run);
+    memset(&sa_rooms,0,sizeof sa_rooms);
     sa_run.started=fm1_ms;
     for(unsigned p=0;p<4;p++)for(unsigned i=0;i<64;i++) {
         unsigned word=br_part[p].step[i];
@@ -202,6 +225,9 @@ static unsigned sg_display_trial(const uint8_t *b,unsigned n,uint8_t *out)
     sa_run.state[2]=sa.notes|(sa_run.rooms<<8);
     sa_run.state[3]=sg_store.changed;
     sa_run.state[4]=sg_store.serial;
+    /* More frames may land between the diagnostic reads. Latch all
+     * spacing counters here, at the same instant as the scene count. */
+    sa_room_report=sa_rooms;
     memcpy(out+4,&sa_run,SA_REPORT);
     return 4+SA_REPORT;
 }

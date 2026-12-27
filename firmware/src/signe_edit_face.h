@@ -25,7 +25,11 @@ static uint16_t sa_backing[240*61];
 static void sa_inlay(unsigned place)
 {
     static const unsigned addr[]={SG_ART_0,SG_ART_1,SG_ART_2,SG_ART_3};
+#ifdef SIGNE_HOST
+    /* Host renders can deliberately omit the bank. Device startup
+     * enters USB rescue before drawing this page on that failure. */
     if(!sg_amb_here()){memset(sa_backing,0,240*61*2);return;}
+#endif
     const uint8_t *models=sg_amb_ptr(SG_ART_MODELS),*p=sg_amb_ptr(addr[place]);
     const uint16_t *palette=(const uint16_t *)(const void *)p;
     unsigned state=sg_rans_start(p+64);

@@ -38,8 +38,6 @@ using namespace stmlib;
 PLAITS_COLD_INIT_ATTR void SpeechEngine::Init(BufferAllocator* allocator) {
   sam_speech_synth_.Init();
 #if PLAITS_SIGNE_VOICES
-  // The compact bank uses only SAM. Retain the same model number,
-  // voice layout, trigger and auxiliary output as the full bank.
   (void)allocator;
 #else
   naive_speech_synth_.Init();
@@ -50,8 +48,7 @@ PLAITS_COLD_INIT_ATTR void SpeechEngine::Init(BufferAllocator* allocator) {
   lpc_speech_synth_controller_.Init(&lpc_speech_synth_word_bank_);
   word_bank_quantizer_.Init(LPC_SPEECH_SYNTH_NUM_WORD_BANKS + 1, 0.1f, false);
   
-  temp_buffer_[0] = allocator->Allocate<float>(kMaxBlockSize);
-  temp_buffer_[1] = allocator->Allocate<float>(kMaxBlockSize);
+  temp_aux_ = allocator->Allocate<float>(kMaxRunSize);
   
   prosody_amount_ = 0.0f;
   speed_ = 0.0f;
@@ -68,9 +65,10 @@ void SpeechEngine::Render(
     const EngineParameters& parameters,
     float* out,
     float* aux,
-    size_t size,
+    size_t remaining,
     bool* already_enveloped) {
 #if PLAITS_SIGNE_VOICES
+  // LOCAL uses only SAM, with both outputs and the normal voice gate.
   *already_enveloped = false;
   sam_speech_synth_.Render(
       parameters.trigger == TRIGGER_RISING_EDGE,
@@ -79,84 +77,95 @@ void SpeechEngine::Render(
       parameters.timbre,
       aux,
       out,
-      size);
+      remaining);
 #else
   const bool trigger_unpatched = false;  // Unreachable here; see plaits_config.h.
   const float f0 = NoteToFrequency(parameters.note);
   
   const float group = parameters.harmonics * 6.0f;
   
-  // Interpolates between the 3 models: naive, SAM, LPC.
-  if (group <= 2.0f) {
-    *already_enveloped = false;
-    
-    float blend = group;
-    if (group <= 1.0f) {
-      naive_speech_synth_.Render(
+  // The voice renders gate transitions and the first control steps
+  // separately. Only a change of LPC frame can split the settled run.
+  const bool split = parameters.in_blocks && group > 1.0f;
+  do {
+    const size_t size = split
+        ? lpc_speech_synth_controller_.LimitRun(remaining)
+        : remaining;
+    // Interpolates between the 3 models: naive, SAM, LPC.
+    if (group <= 2.0f) {
+      *already_enveloped = false;
+
+      float blend = group;
+      if (group <= 1.0f) {
+        naive_speech_synth_.Render(
+            parameters.trigger == TRIGGER_RISING_EDGE,
+            f0,
+            parameters.morph,
+            parameters.timbre,
+            temp_aux_,
+            aux,
+            out,
+            size);
+      } else {
+        lpc_speech_synth_controller_.Render(
+            trigger_unpatched,
+            parameters.trigger & TRIGGER_RISING_EDGE,
+            -1,
+            f0,
+            0.0f,
+            0.0f,
+            parameters.morph,
+            parameters.timbre,
+            1.0f,
+            aux,
+            out,
+            size);
+        blend = 2.0f - blend;
+      }
+
+      sam_speech_synth_.Render(
           parameters.trigger == TRIGGER_RISING_EDGE,
           f0,
           parameters.morph,
           parameters.timbre,
-          temp_buffer_[0],
-          aux,
-          out,
+          temp_aux_,
+          temp_out_,
           size);
+
+      blend *= blend * (3.0f - 2.0f * blend);
+      blend *= blend * (3.0f - 2.0f * blend);
+      for (size_t i = 0; i < size; ++i) {
+        aux[i] += (temp_aux_[i] - aux[i]) * blend;
+        out[i] += (temp_out_[i] - out[i]) * blend;
+      }
     } else {
+      // Change phonemes/words for LPC.
+      const int word_bank = word_bank_quantizer_.Process(
+          (group - 2.0f) * 0.275f) - 1;
+
+      const bool replay_prosody = word_bank >= 0 && !trigger_unpatched;
+
+      *already_enveloped = replay_prosody;
+
       lpc_speech_synth_controller_.Render(
           trigger_unpatched,
           parameters.trigger & TRIGGER_RISING_EDGE,
-          -1,
+          word_bank,
           f0,
-          0.0f,
-          0.0f,
+          prosody_amount_,
+          speed_,
           parameters.morph,
           parameters.timbre,
-          1.0f,
+          replay_prosody ? parameters.accent : 1.0f,
           aux,
           out,
           size);
-      blend = 2.0f - blend;
     }
-  
-    sam_speech_synth_.Render(
-        parameters.trigger == TRIGGER_RISING_EDGE,
-        f0,
-        parameters.morph,
-        parameters.timbre,
-        temp_buffer_[0],
-        temp_buffer_[1],
-        size);
-    
-    blend *= blend * (3.0f - 2.0f * blend);
-    blend *= blend * (3.0f - 2.0f * blend);
-    for (size_t i = 0; i < size; ++i) {
-      aux[i] += (temp_buffer_[0][i] - aux[i]) * blend;
-      out[i] += (temp_buffer_[1][i] - out[i]) * blend;
-    }
-  } else {
-    // Change phonemes/words for LPC.
-    const int word_bank = word_bank_quantizer_.Process(
-        (group - 2.0f) * 0.275f) - 1;
-    
-    const bool replay_prosody = word_bank >= 0 && \
-        !trigger_unpatched;
-    
-    *already_enveloped = replay_prosody;
-    
-    lpc_speech_synth_controller_.Render(
-        trigger_unpatched,
-        parameters.trigger & TRIGGER_RISING_EDGE,
-        word_bank,
-        f0,
-        prosody_amount_,
-        speed_,
-        parameters.morph,
-        parameters.timbre,
-        replay_prosody ? parameters.accent : 1.0f,
-        aux,
-        out,
-        size);
-  }
+    out += size;
+    aux += size;
+    remaining -= size;
+  } while (remaining);
+  steady = true;
 #endif
 }
 

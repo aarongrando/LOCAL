@@ -1,10 +1,10 @@
-LOCAL for the M-VAVE FM-1, build 9134
+LOCAL for the M-VAVE FM-1, build 9279
 GPL-3.0-only. See LICENSE and docs/legal for component notices.
 The firmware is an FM-1 application. It does not replace the bootloader.
 The USB identifiers 1209:000C and 1209:0002 are shared for private use.
 They are not unique. Use assigned identifiers for distribution.
 
-The Plaits package at 162a41b9729dbb2f85bd2fcb2c32e0fad5eed696 is included in firmware/plaits.
+The Plaits package at 02390c6b93a49d0241dbc94ef396395b861c8e4d is included in firmware/plaits.
 Use the pi32v2 LLVM 23.1.6 compiler with the three patches and the intermediate
 upstream commit in docs/BUILD.md. The SDK is AC79NN_SDK_V1.2.1_2023-12-13.
 tools/build.py checks its input files. Supply the compiler and SDK separately.
@@ -16,12 +16,12 @@ export JIELI_DOCKER=0
 export FM1_PINS_STRICT=1
 export FM1_LLVM_VERIFY="$PWD/build-verify"
 mkdir -p "$FM1_LLVM_VERIFY"
-export FM1_LLVM_TU_FLAGS="firmware/src/instrument_audio_unit.c=-mllvm -unroll-threshold=150;firmware/plaits/upstream/plaits/dsp/engine/additive_engine.cc=-mllvm -unroll-threshold=150"
-python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9134
+export FM1_LLVM_TU_FLAGS="firmware/src/instrument_audio_unit.c=-mllvm -unroll-threshold=20 -mllvm -inline-threshold=50;firmware/plaits/upstream/plaits/dsp/engine/additive_engine.cc=-mllvm -unroll-threshold=150;firmware/src/dinghy.c=-mllvm -inline-threshold=0;firmware/plaits/upstream/plaits/dsp/engine/grain_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/phase_distortion_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/six_op_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/resonator.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/string.cc=-mllvm -inline-threshold=48"
+python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9279
 
 build/pattern-device-candidate-distribution/fm1-braids-plaits-1.1.fwsc
-FM-1_9679134   811796 bytes
-SHA-256 44bdd10cde50b347b87ca79f2ef2b065eaff5a190d8e9604d49bd746b03a3a0c
+FM-1_9679279   815380 bytes
+SHA-256 134c68221a76d59bcce4065f7f941a45ea4e4dcc7eb099c41fd237aa4cb4b61c
 
 The bank and generated images are included. To rebuild the combined bank from
 the original ADPCM sounds and Scale artwork, use Node.js 24 at the repository root.

@@ -29,6 +29,7 @@
 #ifndef PLAITS_DSP_FM_ALGORITHMS_H_
 #define PLAITS_DSP_FM_ALGORITHMS_H_
 
+#include "plaits_config.h"
 #include "stmlib/dsp/dsp.h"
 
 #include "plaits/dsp/fm/operator.h"
@@ -80,12 +81,13 @@ class Algorithms {
   
   struct RenderCall {
     RenderFn render_fn;
-    int n;
-    int input_index;
-    int output_index;
+    // Each call covers at most six operators and indexes four buses.
+    uint8_t n;
+    uint8_t input_index;
+    uint8_t output_index;
   };
   
-  inline void Init() {
+  PLAITS_COLD_INIT_ATTR inline void Init() {
     for (int i = 0; i < NUM_ALGORITHMS; ++i) {
       Compile(i);
     }
@@ -101,8 +103,9 @@ class Algorithms {
   
  private:
   struct RendererSpecs {
-    int n;
-    int modulation_source;
+    // The renderers use one to three operators and a signed source code.
+    uint8_t n;
+    int8_t modulation_source;
     bool additive;
     RenderFn render_fn;
   };
@@ -118,7 +121,7 @@ class Algorithms {
     return NULL;
   }
   
-  inline void Compile(int algorithm) {
+  PLAITS_COLD_INIT_ATTR inline void Compile(int algorithm) {
     const uint8_t* opcodes = opcodes_[algorithm];
     for (int i = 0; i < num_operators; ) {
       uint8_t opcode = opcodes[i];

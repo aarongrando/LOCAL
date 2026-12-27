@@ -199,7 +199,7 @@ def llvm_pre(tool, args):
     """Variant hook before a tool runs: the mixed-build weak-symbol check before the link; FM1_LLVM_TU_FLAGS."""
     if tool == "pi32v2/bin/ld" and llvm_dropin():
         mixed_weak_check()
-    if tool.startswith("cc") and os.environ.get("FM1_LLVM_TU_FLAGS"):
+    if tool.startswith("cc") and (os.environ.get("FM1_LLVM_TU_FLAGS") or signe_outline()):
         args = llvm_tu_flags((tool, *args))[1:]
     return args
 
@@ -259,20 +259,22 @@ def tc(tool, *args):
     else:
         cmd = [str(toolchain() / tool), *rel]
     cmd, by_llvm = llvm_rewrite(tool0, args, cmd)  # pi32v2-llvm variant hook (no effect otherwise)
-    r = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True)
-    if r.returncode:
-        sys.stderr.write(r.stdout + r.stderr)
-        raise SystemExit(f"build: {tool} failed")
-    if r.stderr.strip():
-        sys.stderr.write(r.stderr)
-    vdir = os.environ.get("FM1_LLVM_VERIFY")     # llvm-port: recompile each LLVM unit with the machine verifier on
+    vdir = os.environ.get("FM1_LLVM_VERIFY")
     if vdir and by_llvm and tool0.startswith("cc") and "-o" in cmd and "-c" in cmd:
-        i = cmd.index("-o"); name = cmd[i + 1].replace("/", "__")
-        v = cmd[:i] + ["-o", str(Path(vdir, name + ".tmp.o"))] + cmd[i + 2:] + ["-mllvm", "-verify-machineinstrs"]
-        rv = subprocess.run(v, cwd=SRC, capture_output=True, text=True)
-        bad = rv.returncode or "Bad machine code" in rv.stderr
-        Path(vdir, name + (".FAIL" if bad else ".ok")).write_text(f"rc={rv.returncode}\n" + (rv.stderr if bad else ""))
-    return llvm_post(tool0, args, cmd, by_llvm, r.stdout)   # pi32v2-llvm variant hook
+        from verified_compile import compile_verified
+        cache = None if check_runtime_ram.PINS_STRICT else os.environ.get("FM1_VERIFIED_CACHE")
+        name = cmd[cmd.index("-o") + 1]
+        schedule = Path(name).name.startswith("plaits_upstream_plaits_dsp_") and name.endswith(".cc.o")
+        out = compile_verified(cmd, SRC, vdir, cache, schedule=schedule)
+    else:
+        r = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True)
+        if r.returncode:
+            sys.stderr.write(r.stdout + r.stderr)
+            raise SystemExit(f"build: {tool} failed")
+        if r.stderr.strip():
+            sys.stderr.write(r.stderr)
+        out = r.stdout
+    return llvm_post(tool0, args, cmd, by_llvm, out)
 
 
 def tc_all(*cmds):
@@ -397,7 +399,44 @@ def plaits_cold_tu_os():
     return bool(value)
 
 
+# The R3 post-allocation scheduler separates dependent synthesis
+# instructions. Keep the voice adapter and unlisted units unchanged.
+PLAITS_SCHEDULE = {
+    "chords/chord_bank.cc": [],
+    "engine/additive_engine.cc": [],
+    "engine/bass_drum_engine.cc": ["-misched-regpressure=false"],
+    "engine/chord_engine.cc": [],
+    "engine/fm_engine.cc": [],
+    "engine/grain_engine.cc": [],
+    "engine/hi_hat_engine.cc": [],
+    "engine/noise_engine.cc": [],
+    "engine/particle_engine.cc": ["-pre-RA-sched=list-hybrid"],
+    "engine/snare_drum_engine.cc": ["-misched-prera-direction=bottomup"],
+    "engine/string_engine.cc": [],
+    "engine/swarm_engine.cc": ["-pre-RA-sched=list-hybrid"],
+    "engine/virtual_analog_engine.cc": [],
+    "engine/waveshaping_engine.cc": ["-misched-prera-direction=bottomup"],
+    "engine/wavetable_engine.cc": ["-pre-RA-sched=list-hybrid", "-enable-misched=false"],
+    "engine2/phase_distortion_engine.cc": [],
+    "engine2/six_op_engine.cc": ["-misched-regpressure=false"],
+    "engine2/string_machine_engine.cc": [],
+    "engine2/virtual_analog_vcf_engine.cc": ["-misched-prera-direction=bottomup"],
+    "engine2/wave_terrain_engine.cc": ["-pre-RA-sched=list-ilp"],
+    "fm/algorithms.cc": [],
+    "fm/dx_units.cc": [],
+    "physical_modelling/string.cc": [],
+    "physical_modelling/string_voice.cc": [],
+}
+
+
 def plaits_source_dsp_flags(dsp_flags, relative, cold_tu_os_enabled):
+    prefix = "upstream/plaits/dsp/"
+    if relative.startswith(prefix) and llvm_toolchain():
+        options = PLAITS_SCHEDULE.get(relative[len(prefix):])
+        if options is not None:
+            dsp_flags = list(dsp_flags)
+            for option in (*options, "-post-RA-scheduler"):
+                dsp_flags.extend(("-mllvm", option))
     if not cold_tu_os_enabled or relative not in PLAITS_COLD_TU_OS_SOURCES:
         return dsp_flags
     # Replace only the optimization level. Keep the common strict/relaxed
@@ -457,20 +496,32 @@ def app_linker_script():
     target.write_text(text)
     return target
 
-def llvm_tu_flags(cmd):
-    """pi32v2-llvm variant only: FM1_LLVM_TU_FLAGS="firmware/path.c=-flag -flag;..." adds flags to those units
-    (llvm-variant/build-llvm.sh --fit uses it for the RAM-code budget; NOTES.md). Nothing otherwise."""
+def effective_llvm_tu_flags():
+    """Return the per-file options shared by the compiler and its build record."""
     spec = os.environ.get("FM1_LLVM_TU_FLAGS", "").strip()
-    if not spec:
-        return cmd
+    if not spec and not signe_outline():
+        return {}
     if not llvm_toolchain() and not llvm_dropin():
         raise SystemExit("FM1_LLVM_TU_FLAGS is for the pi32v2-llvm variant only")
     table = {}
-    for item in spec.split(";"):
+    for item in spec.split(";") if spec else ():
         path, _, flags = item.partition("=")
         if not (FW.parent / path.strip()).is_file():
             raise SystemExit(f"FM1_LLVM_TU_FLAGS: no such source {path!r}")
         table[path.strip()] = flags.split()
+    if signe_outline():
+        # The locked wrapper passes the JamesOS mixer setting to every product.
+        table["firmware/src/instrument_audio_unit.c"] = SIGNE_MIXER_FLAGS
+        # Keep repeated foreground helpers out of the large page and song
+        # routines. Leave the mixer, fixed-block planner and updater alone.
+        table.setdefault("firmware/src/dinghy.c", ["-mllvm", "-inline-threshold=0"])
+        for relative in SIGNE_INLINE:
+            table["firmware/plaits/" + relative] = ["-mllvm", "-inline-threshold=48"]
+    return table
+
+
+def llvm_tu_flags(cmd):
+    table = effective_llvm_tu_flags()
     source = cmd[cmd.index("-c") + 1]
     extra = table.get(str(Path(source).resolve().relative_to(SRC)), [])
     if extra and not llvm_unit(cmd[1:]):
@@ -481,21 +532,63 @@ def llvm_tu_flags(cmd):
     return (*cmd[:i], *extra, *cmd[i:])
 
 
+# LOCAL's sounds share flash with the rooms and songs. Keep the voice
+# adapter at the DSP level. Limit code growth in the mixer and allow the
+# small inner loops of the size-optimized voices below to inline.
+SIGNE_MIXER_FLAGS = ["-mllvm", "-unroll-threshold=20", "-mllvm", "-inline-threshold=50"]
+SIGNE_SIZE = {
+    "upstream/plaits/dsp/engine/bass_drum_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine/chord_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine/fm_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine/grain_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine/modal_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine/snare_drum_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine/speech_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine/string_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine/virtual_analog_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine/waveshaping_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine/wavetable_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine2/phase_distortion_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine2/six_op_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine2/string_machine_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine2/virtual_analog_vcf_engine.cc": "-Os",
+    "upstream/plaits/dsp/physical_modelling/resonator.cc": "-Oz",
+    "upstream/plaits/dsp/physical_modelling/string.cc": "-Oz",
+    "upstream/plaits/dsp/physical_modelling/string_voice.cc": "-Oz",
+    "upstream/plaits/dsp/speech/naive_speech_synth.cc": "-Oz",
+    "upstream/plaits/dsp/speech/sam_speech_synth.cc": "-Os",
+}
+SIGNE_INLINE = (
+    "upstream/plaits/dsp/engine/grain_engine.cc",
+    "upstream/plaits/dsp/engine2/phase_distortion_engine.cc",
+    "upstream/plaits/dsp/engine2/six_op_engine.cc",
+    "upstream/plaits/dsp/physical_modelling/resonator.cc",
+    "upstream/plaits/dsp/physical_modelling/string.cc",
+)
+
+
+def signe_size(flags, relative):
+    level = SIGNE_SIZE.get(relative) if signe_outline() else None
+    return [flag for flag in flags if flag not in ("-Os", "-Oz", "-O2", "-O3")] + [level] if level else flags
+
+
 def signe_outline():
     # The foreground includes the illustrated rooms and the song models.
-    # Share repeated instruction sequences in flash. pi32v2 excludes
-    # explicit sections and interrupt handlers. Leave audio, the loader,
-    # and the fixed-block planner at their usual flags.
+    # Share repeated instruction sequences and equal tables in flash. pi32v2 excludes
+    # explicit sections and interrupt handlers. Never outline audio,
+    # the loader or the fixed-block planner.
     if (TARGET is TARGETS["fm1"] and "-DFM1_PATTERN_PROJECT_TARGET=1" in CFLAGS
             and llvm_toolchain()):
         return ["-mllvm", "-enable-machine-outliner=always",
-                "-mllvm", "-outliner-benefit-threshold=9"]
+                "-mllvm", "-outliner-benefit-threshold=7", "-fmerge-all-constants"]
     return []
 
 
 def build_app(optimization, dsp_optimization):
     cold_tu_os_enabled = plaits_cold_tu_os()
     plaits_sources = {plaits_relative(src) for src in PLAITS_CPP}
+    if signe_outline() and (set(SIGNE_SIZE) - plaits_sources or set(SIGNE_INLINE) - SIGNE_SIZE.keys()):
+        raise ValueError("LOCAL Plaits size or inlining options refer to an unknown unit")
     missing_cold_sources = (PLAITS_COLD_TU_OS_SOURCES | POLY_SIZE_OS_SOURCES) - plaits_sources
     if missing_cold_sources:
         raise ValueError("cold Plaits TU allowlist is missing build sources: " +
@@ -532,6 +625,7 @@ def build_app(optimization, dsp_optimization):
             dsp_flags, relative, cold_tu_os_enabled)
         if POLY_SIZE_CONSTRAINED and relative in POLY_SIZE_OS_SOURCES:
             file_dsp_flags = [flag for flag in file_dsp_flags if flag not in ("-Os", "-O2", "-O3")] + ["-Os"]
+        file_dsp_flags = signe_size(file_dsp_flags, relative)
         if (src.name == "additive_engine.cc" and
                 check_runtime_ram._macro(
                     SRC, "firmware/plaits/upstream/plaits/dsp/oscillator/harmonic_oscillator.h",
@@ -546,7 +640,11 @@ def build_app(optimization, dsp_optimization):
     extra_link = (["-u", "fm1_project_adapter_save", "-u", "fm1_project_adapter_load",
                    "-u", "br_ps_target_project_begin", "-u", "br_ps_target_project_end", "-u", "br_ps_target_project_store"]
                   if PATTERN_TARGET_EXPERIMENT and not PATTERN_DEVICE_CANDIDATE else [])
-    tc("pi32v2/bin/ld", "--gc-sections", *extra_link, "-e", "_start", "-T", app_linker_script(), OUT / "crt0.o", OUT / "fm1_vec.o",
+    if signe_outline():
+        # Keep the audio path together in flash, in the order a block runs
+        # it. Names that no longer exist are ignored. Keep one copy of functions that came out the same.
+        extra_link += ["--symbol-ordering-file=tools/signe/audio.order", "--no-warn-symbol-ordering", "--icf=all"]
+    tc("pi32v2/bin/ld", "--gc-sections", "-O2", *extra_link, "-e", "_start", "-T", app_linker_script(), OUT / "crt0.o", OUT / "fm1_vec.o",
        OUT / "fm1_isr.o", OUT / "dinghy.o", OUT / "instrument_audio_unit.o",
        *(OUT / (src.stem + ".o") for src in APP_C),
        *(OUT / (src.stem + ".o") for src in DSP_C),
@@ -812,6 +910,67 @@ def center_wow_xip_check(symbols, listing):
     return errors
 
 
+# Only LOCAL on the FM-1 copies these display loops into instruction
+# RAM. The foreground and the second core reach them by address. Each entry
+# is a byte limit and the complete set of possible calls or tail calls.
+SIGNE_DISPLAY_RAM = {
+    "dx_glow_span": (256, ()),
+    "dx_halo": (640, ("dx_glow_span",)),
+    "sa_cells_half": (384, ()),
+    "sa_damage_half": (576, ()),
+    "sa_crop_half": (160, ("sa_unpack_rows", "sa_unpack_bytes", "fm1_copy_forward")),
+    "sa_unpack_bytes": (192, ("fm1_copy_forward",)),
+    "sa_unpack_rows": (384, ("fm1_copy_forward",)),
+    "sa_send": (1280, ()),
+}
+
+
+def signe_device():
+    return (TARGET is TARGETS["fm1"] and configured_macro("firmware/product.h", "FM1_PATTERN_PROJECT_TARGET")
+            and configured_macro("firmware/product.h", "BR_SIGNE"))
+
+
+def signe_display_ram_check(links, listing):
+    errors = []
+    for name, (limit, callees) in SIGNE_DISPLAY_RAM.items():
+        rows = [r for r in links if r[-1] == name]
+        if len(rows) != 1 or not 0 < int(rows[0][-2], 16) <= limit:
+            errors.append(f"LOCAL display RAM loop {name} missing, duplicated or over {limit} bytes")
+            continue
+        body = re.search(r"(?ms)^" + name + r":.*?^\s*\.size\s+" + name + r"\s*,", listing)
+        if not body:
+            errors.append(f"LOCAL display RAM loop {name} missing from compiler listing")
+            continue
+        # pi32v2 emits 'goto' for tail calls as well as local branches.
+        code = re.sub(r";[^\n]*", "", body.group(0))
+        for op, dest in re.findall(r"\b(call[a-z0-9]*|syscall|goto)\s+(\S+)", code):
+            if op == "goto" and dest.startswith(".L"):
+                continue
+            if dest not in callees:
+                errors.append(f"LOCAL display RAM loop {name} has unexpected {op} to {dest}")
+    return errors
+
+
+def expected_fm_renderers():
+    """Exact RenderOperators instantiations from Plaits dsp/fm/algorithms.cc."""
+    common = {
+        '_ZN6plaits2fm15RenderOperatorsILi1ELi0ELb0EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+        '_ZN6plaits2fm15RenderOperatorsILi1ELi0ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+        '_ZN6plaits2fm15RenderOperatorsILi1ELin1ELb0EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+        '_ZN6plaits2fm15RenderOperatorsILi1ELin1ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+        '_ZN6plaits2fm15RenderOperatorsILi1ELin2ELb0EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+        '_ZN6plaits2fm15RenderOperatorsILi1ELin2ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+    }
+    # LOCAL has five fixed patches. None uses the multi-operator feedback
+    # loops in algorithms 4 and 6. Match product.h's device selection here.
+    if signe_device():
+        return common
+    return common | {
+        '_ZN6plaits2fm15RenderOperatorsILi2ELi1ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+        '_ZN6plaits2fm15RenderOperatorsILi3ELi2ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+    }
+
+
 def check(img, syms, dis, rt, ra):
     errors, notes = [], []
     if configured_macro("firmware/product.h", "FM1_MBOOT_RUNTIME_396"):
@@ -847,14 +1006,17 @@ def check(img, syms, dis, rt, ra):
         errors.append(f"RAM code exceeds selected RAMTEXT boundary {ram_code_limit():#x}: end {ra_end:#x}")
     renderer_functions = [ln.split() for ln in syms.splitlines()
                           if len(ln.split()) >= 6 and ln.split()[2] == "F" and "RenderOperators" in ln]
-    if len(renderer_functions) != 8 or any(
-            fields[3] != ".ram_audio" or not (ra_start <= int(fields[0], 16) < ra_end)
-            for fields in renderer_functions):
-        errors.append(f"expected exactly 8 RenderOperators functions in .ram_audio; found {len(renderer_functions)}")
+    fm_renderers = expected_fm_renderers()
+    if (len(renderer_functions) != len(fm_renderers)
+            or {fields[-1] for fields in renderer_functions} != fm_renderers
+            or any(fields[3] != ".ram_audio" or not (ra_start <= int(fields[0], 16) < ra_end)
+                   for fields in renderer_functions)):
+        errors.append(f"expected exactly the {len(fm_renderers)} selected RenderOperators functions in "
+                      f".ram_audio; found {len(renderer_functions)} renderers")
     ram_audio_functions = [ln.split() for ln in syms.splitlines()
                            if len(ln.split()) >= 6 and ln.split()[2] == "F" and ln.split()[3] == ".ram_audio"]
     ram_audio_names = {fields[-1] for fields in ram_audio_functions}
-    expected_ram_audio = {fields[-1] for fields in renderer_functions} | {
+    expected_ram_audio = fm_renderers | {
         "br_fx_process_ram", "br_fx_process_track_job", "br_fx_process_track_job_cpu1", "br_fx_worker_track_batch",
         "br_fx_run_cpu0_batch", "br_fx_build_batches",
         "br_fx_prepare_block", "br_fx_finish_block", "br_fx_mute_block",
@@ -957,7 +1119,7 @@ def check(img, syms, dis, rt, ra):
         SRC, "firmware/src/instrument.h", "BR_AUDIO_FUSION_ONLY_BUILD", 0)
     if fusion_only not in (0, 1):
         errors.append("BR_AUDIO_FUSION_ONLY_BUILD must be exactly zero or one")
-    required_ram_audio = {fields[-1] for fields in renderer_functions} | {
+    required_ram_audio = fm_renderers | {
         "br_fx_process_ram", "br_fx_process_track_job", "br_fx_process_track_job_cpu1",
         "br_fx_worker_track_batch", "fm1_cpu1_worker_start_stub", "fm1_cpu1_worker_main",
         "worker_dispatch_target"}
@@ -1000,14 +1162,7 @@ def check(img, syms, dis, rt, ra):
             '_ZN6plaits18HarmonicOscillatorILi12EE14RenderTemporalILi13EEEbfPKfPfm',
             '_ZN6plaits22VirtualAnalogVCFEngine6RenderERKNS_16EngineParametersEPfS4_mPb',
             '_ZN6plaits23VariableShapeOscillator6RenderILb0ELb0ELb0EEEvfffffPfm',
-            '_ZN6plaits2fm15RenderOperatorsILi1ELi0ELb0EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
-            '_ZN6plaits2fm15RenderOperatorsILi1ELi0ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
-            '_ZN6plaits2fm15RenderOperatorsILi1ELin1ELb0EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
-            '_ZN6plaits2fm15RenderOperatorsILi1ELin1ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
-            '_ZN6plaits2fm15RenderOperatorsILi1ELin2ELb0EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
-            '_ZN6plaits2fm15RenderOperatorsILi1ELin2ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
-            '_ZN6plaits2fm15RenderOperatorsILi2ELi1ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
-            '_ZN6plaits2fm15RenderOperatorsILi3ELi2ELb1EEEvPNS0_8OperatorEPKfS5_PfiS5_S6_m',
+            *fm_renderers,
             'br_fx_any_enabled',
             'br_fx_blend127_wide',
             'br_fx_delay_rate2_step',
@@ -1028,7 +1183,7 @@ def check(img, syms, dis, rt, ra):
             'br_fx_reverb_compress16',
             'br_fx_reverb_decompress16',
             'br_fx_stage_delay_block',
-            'br_gd_mono',  # Steady mono return calls the same RAM rate-2 step twice per four frames.
+            'br_gd_mono',  # Steady mono sends run in a batch through the shared RAM delay engine.
             'br_fx_stage_mod_block',
             'br_fx_stage_mod_rate2_block',
             'br_fx_stage_send_block',
@@ -1261,9 +1416,20 @@ def check(img, syms, dis, rt, ra):
         required_ram_audio.add("br_fx_process_pipeline")
     elif any("br_audio_pipeline_frames" in line for line in syms.splitlines()):
         errors.append("fusion-only build unexpectedly retains experimental pipeline frame buffers")
-    if len(renderer_functions) != 8 or not ram_audio_names.issubset(expected_ram_audio) or not (
-            required_ram_audio.issubset(ram_audio_names)):
-        errors.append(".ram_audio must contain eight FM callbacks and the FX entry/worker, with only approved render functions")
+    if signe_device():
+        expected_ram_audio.update(SIGNE_DISPLAY_RAM)
+        required_ram_audio.update(SIGNE_DISPLAY_RAM)
+        try:
+            display_listing = (OUT / "dinghy.s").read_text()
+        except OSError:
+            display_listing = ""
+        display_errors = signe_display_ram_check(ram_audio_functions, display_listing)
+        errors.extend(display_errors)
+        if not display_errors:
+            notes.append("LOCAL display RAM loops: sizes, calls and tail calls checked")
+    if not ram_audio_names.issubset(expected_ram_audio) or not required_ram_audio.issubset(ram_audio_names):
+        errors.append(f".ram_audio must contain {len(fm_renderers)} FM callbacks and the FX entry/worker, "
+                      "with only approved render functions")
     ra_calls = ram_text_calls(ra)
     worker_roots = {"fm1_cpu1_worker_start_stub", "fm1_cpu1_worker_main", "worker_dispatch_target"}
     if development_diagnostics:
@@ -1371,6 +1537,9 @@ def build_settings(a, capture, runtime_ram_settings, report):
         cold_tu_os_selected_sources = sorted(PLAITS_COLD_TU_OS_SOURCES)
         for relative in cold_tu_os_selected_sources:
             per_source_optimization["plaits/" + relative] = "Os"
+    if signe_outline():             # last, as in build_app(): signe_size() replaces the levels above
+        for relative, level in sorted(SIGNE_SIZE.items()):
+            per_source_optimization["plaits/" + relative] = level[1:]
     harmonic_triple_ram_enabled = check_runtime_ram._macro(
         SRC, "firmware/plaits/upstream/plaits/dsp/oscillator/harmonic_oscillator.h",
         "FM1_HARMONIC_TRIPLE_RAM", 0)
@@ -1449,7 +1618,8 @@ def build_settings(a, capture, runtime_ram_settings, report):
     if llvm_toolchain() or llvm_dropin():   # pi32v2-llvm variant: the compiler, its units and extra flags
         settings["toolchain"] = ((llvm_dropin() or toolchain()) / "PI32V2_LLVM").read_text().strip()
         settings["llvm_units"] = "all" if llvm_toolchain() else os.environ.get("FM1_LLVM_UNITS", "")
-        settings["llvm_tu_flags"] = os.environ.get("FM1_LLVM_TU_FLAGS", "")
+        settings["llvm_tu_flags"] = ";".join(
+            path + "=" + " ".join(flags) for path, flags in effective_llvm_tu_flags().items())
     if POLY_RECORDED:               # FM-1: the settings record polyphony and its -Os units
         settings["polyphony"] = True
     if POLY_SIZE_CONSTRAINED:

@@ -88,7 +88,7 @@ DELAY = {"open": 0.3, "start": 2.0, "reply": 0.01, "loader": 3.0, "reboot": 3.0,
          "wait_loader": 30.0, "wait_reboot": 40.0, "port_gone": 3.0}
 
 EXIT = {"usage": 2, "badpkg": 2, "ambiguous": 2, "notfound": 3, "model": 6, "lost": 4, "stopped": 4, "badreq": 4,
-        "noloader": 5, "noreturn": 5, "mismatch": 6, "foreign": 6, "unverified": 7}
+        "local_unconfirmed": 4, "noloader": 5, "noreturn": 5, "mismatch": 6, "foreign": 6, "unverified": 7}
 
 # what a unit answers when it starts in rescue (firmware/product.h BR_PRODUCT_RESCUE_IDENTITY)
 RESCUE_IDENTITIES = ("FM-1_000", "SMK-37 Pro_000")
@@ -550,12 +550,27 @@ class Updater:
 
     def write(self, ota, image, step):
         """step 2: the loader reads and writes the whole package, then restarts"""
-        step("write", 0)
+        # LOCAL checks the whole package, then requests the sounds and the
+        # application again in a different order. An address is not progress.
+        local = ota.id.text == "ota-FM-1_905"
+        step("local" if local else "write", 0)
         ota.link.send(UPGRADE)
         time.sleep(DELAY["start"])
-        served, finished, lost = self.serve(ota.link, image, FINISH_WRITE, DELAY["idle_write"],
-                                            lambda k, end: step("write", min(99, end * 100 // len(image))))
+
+        def progress(k, end):
+            if local:
+                step("local", k)
+            else:
+                step("write", min(99, end * 100 // len(image)))
+
+        served, finished, lost = self.serve(ota.link, image, FINISH_WRITE, DELAY["idle_write"], progress)
         ota.link.close()
+        if not finished and local:
+            raise InstallError("local_unconfirmed",
+                               "The FM-1 did not confirm a complete LOCAL installation. LOCAL needs the background "
+                               "sounds for all four places, including traffic on Porter St. Do not clear storage. "
+                               "You could erase saved songs. Keep any backup. If the previous firmware starts, "
+                               "keep using it. If the FM-1 stays in update mode, resume only with the same LOCAL file.")
         if not finished:
             raise InstallError("lost" if lost else "stopped",
                                f"the loader {'was disconnected' if lost else 'stopped answering'} after "
@@ -672,6 +687,11 @@ class Updater:
         if len(mine) == 1:
             other = ("" if old else f" If another {model} was connected during the install, this may be that one: "
                                     "check the written unit with --info with only it connected.")
+            if loader == "ota-FM-1_905" and mine[0] == "FM-1_000":
+                raise InstallError("mismatch", f"The FM-1 reports FM-1_000 (USB rescue). LOCAL did not start "
+                                   f"on this instrument. Check the message on its screen and visit "
+                                   f"gjelly.com/LOCAL/install for help. Do not clear storage. You could erase "
+                                   f"saved songs.{other}{hint}")
             raise InstallError("mismatch", f"written, but the {model} that came back reports {mine[0]} (expected "
                                            f"{product}).{other}{hint}")
         raise InstallError("unverified", f"written, but no {model} with the package's build came back, and more "
@@ -811,6 +831,8 @@ class Progress:
     def __call__(self, k, a=None):
         if k == "check":
             self.put(f"checking the package ({a} reads)")
+        elif k == "local":
+            self.put(f"checking and copying LOCAL to the FM-1 ({a} reads)")
         elif k == "write":
             self.put(f"writing {a:3d}%")
         else:

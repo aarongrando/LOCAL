@@ -163,15 +163,7 @@ static int sg_octave(unsigned scene,unsigned part)
 }
 static sg_place_state *sg_current(void) { return &sg_user.place[sg_user.selected]; }
 
-enum { SG_ENTRY=1024, SG_ENTRIES=8, SG_PER_SECTOR=4 };
-/* Format 1 fits in a single page. A performance uses an aligned pair in the same sector.
- * Write the second page last. Recover a pair only if both CRCs and serials agree. */
-/* Low byte is the format version. In version two the next byte
- * identifies the first (settings) or second (strikes) page. */
-enum { SG_SINGLE=1, SG_PAIR=0x0102, SG_PERFORMANCES=0x0202,
-       SG_FOUR=0x0104, SG_HISTORY=0x0204, SG_INDEX=0x0304, SG_EVENTS=0x0404 };
-#define SG_MAGIC 0x314e4753u /* SGN1 */
-#define SG_DONE  0x454e4f44u
+#include "signe_store_format.h"
 typedef union {
     uint8_t bytes[SG_ENTRY];
     struct {
@@ -187,7 +179,7 @@ static sg_entry sg_io;
 enum { SG_LOADED, SG_LOAD, SG_LOAD_BEAT };
 static struct {
     uint32_t serial, checksum, edited, quiet;
-    uint8_t used, latest, valid, blocked, changed, waiting, recall;
+    uint8_t used, latest, valid, blocked, changed, waiting, recall, armed;
 } sg_store;
 
 #include "signe_archive.h"
@@ -297,17 +289,38 @@ static void sg_sync(void)
 
 #ifdef SIGNE_HOST
 static uint8_t sg_flash[SG_ENTRIES*SG_ENTRY];
-static int sg_cut=-1;
+static int sg_cut=-1, sg_erase_cut=-1, sg_mark_cut=-1;
+static unsigned sg_erase_start;
 static unsigned sg_erases;
 static int sg_read(unsigned i)
 {
     memcpy(sg_io.bytes,sg_flash+i*SG_ENTRY,SG_ENTRY);
     return 1;
 }
-static int sg_program(unsigned i,int erase)
+static int sg_erase(unsigned i)
+{
+    ++sg_erases;
+    if(sg_erase_cut>=0) {
+        if(sg_erase_start+(unsigned)sg_erase_cut>4096) return 0;
+        memset(sg_flash+i*SG_ENTRY+sg_erase_start,0xff,sg_erase_cut);
+        return 0;
+    }
+    memset(sg_flash+i*SG_ENTRY,0xff,4096);
+    return 1;
+}
+static int sg_write_mark(unsigned i,uint32_t word)
+{
+    uint8_t *dst=sg_flash+(i+1)*SG_ENTRY-4;
+    for(unsigned j=0;j<4;j++) {
+        if(!sg_mark_cut) return 0;
+        if(sg_mark_cut>0) --sg_mark_cut;
+        dst[j]&=(uint8_t)(word>>(j*8));
+    }
+    return 1;
+}
+static int sg_program(unsigned i)
 {
     uint8_t *dst=sg_flash+i*SG_ENTRY;
-    if(erase) { memset(dst,0xff,4096); ++sg_erases; }
     for(unsigned j=0;j<SG_ENTRY;j++) {
         if(sg_cut==0) return 0;
         if(sg_cut>0) --sg_cut;
@@ -333,14 +346,28 @@ static int sg_read(unsigned i)
 {
     return flash_ok && !st_read(SG_MEMORY_AT+i*SG_ENTRY,sg_io.bytes,SG_ENTRY);
 }
-static int sg_program(unsigned i,int erase)
+static int sg_erase(unsigned i)
 {
     uint32_t off=SG_MEMORY_AT+i*SG_ENTRY,took;
+    if(!flash_ok || !SG_RANGE_OK(off,4096) || flash_worker_park()) return 0;
+    int rc=fl_erase4k(off,&took);
+    return !flash_worker_resume() && !rc;
+}
+static int sg_write_mark(unsigned i,uint32_t word)
+{
+    uint32_t off=SG_MEMORY_AT+(i+1)*SG_ENTRY-4;
+    if(!flash_ok || !SG_RANGE_OK(off,4) || flash_worker_park()) return 0;
+    int rc=fl_write(off,(const uint8_t *)&word,4);
+    return !flash_worker_resume() && !rc;
+}
+static int sg_program(unsigned i)
+{
+    uint32_t off=SG_MEMORY_AT+i*SG_ENTRY;
     if(!flash_ok || !SG_RANGE_OK(off,SG_ENTRY) || flash_worker_park()) return 0;
-    int rc=erase?fl_erase4k(off,&took):0;
+    int rc=fl_write(off,sg_io.bytes,8);
     /* Publish only after the complete body. Keep the preceding entry
      * in the other sector throughout a rollover. */
-    if(!rc) rc=fl_write(off,sg_io.bytes,SG_ENTRY-4);
+    if(!rc) rc=fl_write(off+8,sg_io.bytes+8,SG_ENTRY-12);
     if(!rc) rc=fl_write(off+SG_ENTRY-4,sg_io.bytes+SG_ENTRY-4,4);
     return !flash_worker_resume() && !rc;
 }
@@ -353,7 +380,7 @@ static int sg_recipe_ok(const sg_recipe *r,unsigned i)
 }
 static int sg_valid(void)
 {
-    if(sg_io.done!=SG_DONE) return 0;
+    if(!sg_published(sg_io.done,sg_io.format)) return 0;
     uint32_t crc=sg_io.crc;
     sg_io.crc=0;
     int ok=crc==sg_crc(sg_io.bytes,SG_ENTRY-4);
@@ -424,9 +451,7 @@ static int sg_blank(void)
 }
 static int sg_owned(void)
 {
-    return sg_io.magic==SG_MAGIC && (sg_io.format==SG_SINGLE ||
-        sg_io.format==SG_PAIR || sg_io.format==SG_PERFORMANCES ||
-        ((sg_io.format&255)==4 && sg_io.format>=SG_FOUR && sg_io.format<=SG_EVENTS));
+    return sg_known_format(sg_io.magic,sg_io.format);
 }
 static uint32_t sg_checksum(void)
 {
@@ -448,7 +473,33 @@ static unsigned sg_draw_place(void)
 static int sg_drawn=-1; /* A host starts where it stopped unless told a place. */
 static unsigned sg_draw_place(void) { return sg_drawn<0?sg_user.selected:(unsigned)sg_drawn; }
 #endif
-static void sg_memory_boot(void)
+/* An unreadable or damaged completed save cannot turn into a fresh
+ * instrument. In particular, a later edit must not erase the only copy.
+ * The same test applies just before recycling an older sector. */
+static int sg_scan_songs(sg_scan *scan)
+{
+    for(unsigned i=0;i<SG_ENTRIES;i++) {
+        if(!sg_read(i)) return 0;
+        if(sg_blank()) continue;
+        scan->used|=1u<<i;
+        if(sg_owned()) {
+            if(sg_draft(sg_io.done)) continue;
+            if(sg_valid()) {
+                sg_consider(scan,i,sg_io.format,sg_io.serial,sg_io.done);
+                continue;
+            }
+        } else if(sg_torn_header(sg_io.bytes,sg_io.magic,sg_io.format)) continue;
+        scan->bad|=1u<<(i/SG_PER_SECTOR);
+    }
+    return sg_admissible(scan);
+}
+static int sg_mark(unsigned i,uint32_t word,uint32_t serial)
+{
+    return sg_read(i) && sg_io.serial==serial && sg_owned() && sg_valid() &&
+           (word!=SG_SPENT || sg_io.done==SG_ARMED) && sg_write_mark(i,word) &&
+           sg_read(i) && sg_io.done==word && sg_io.serial==serial && sg_owned() && sg_valid();
+}
+static int sg_read_songs(void)
 {
     sg_drop_tracks();
     memset(&sg_archive,0,sizeof sg_archive);
@@ -457,33 +508,34 @@ static void sg_memory_boot(void)
     sg_user.selected=0;
     sg_saved.ambience=sg_saved.attenuation=0;
     for(unsigned i=0;i<SG_SCENES;i++) sg_defaults(i);
-    for(unsigned i=0;i<SG_ENTRIES;i++) {
-        if(!sg_read(i)) { sg_store.blocked=1; continue; }
-        if(sg_blank()) continue;
-        sg_store.used|=1u<<i;
-        if(!sg_owned()) { sg_store.blocked=1; continue; }
-        unsigned format=sg_io.format,len=format&255;
-        if(format>SG_FOUR || i%len || !sg_valid() ||
-           (sg_store.valid && (int32_t)(sg_io.serial-sg_store.serial)<=0)) continue;
-        unsigned serial=sg_io.serial,j;
-        for(j=1;j<len;j++) {
-            if(!sg_read(i+j)) { sg_store.blocked=1; break; }
-            if(sg_io.magic!=SG_MAGIC || sg_io.format!=format+j*256 ||
-               sg_io.serial!=serial || !sg_valid()) break;
-        }
-        if(j!=len) continue;
-        sg_store.valid=1;
-        sg_store.latest=i; sg_store.serial=serial;
-    }
+    sg_scan scan={0};
+    sg_store.blocked=!sg_scan_songs(&scan);
+    sg_store.latest=scan.latest; sg_store.used=scan.used;
+    sg_store.serial=scan.serial; sg_store.valid=scan.valid; sg_store.armed=scan.armed;
     if(sg_store.valid) {
         unsigned len=1;
         for(unsigned j=0;j<len;j++) {
-            if(!sg_read(sg_store.latest+j) || !sg_valid()) { sg_store.blocked=1; break; }
+            if(!sg_read(sg_store.latest+j) || !sg_owned() || !sg_valid() || sg_io.serial!=sg_store.serial ||
+               (j ? sg_io.format!=len+256u*(j+1) : sg_io.format>SG_FOUR)) {
+                sg_store.blocked=1; break;
+            }
             if(!j) { sg_user=sg_io.data; len=sg_io.format&255; }
             else if(j==1) sg_saved=sg_io.history;
             else memcpy(sg_archive.raw+(j-2)*SG_PAYLOAD,sg_io.bytes+16,SG_PAYLOAD);
         }
     }
+    /* If power failed after publishing the replacement but before
+     * retiring the earlier permission, retire it now. Never expose
+     * a newer song while its sector still has an erase permission. */
+    if(!sg_store.blocked && scan.pending && !scan.armed &&
+       !sg_mark(scan.pending-1,SG_SPENT,scan.serial-1)) sg_store.blocked=1;
+    return !sg_store.blocked;
+}
+static void sg_memory_boot(void)
+{
+#ifdef SIGNE_HOST
+    (void)sg_read_songs();
+#endif
     if(!sg_user.routed) {
         sg_user.midi[SG_NOTES_OUT]=SG_TX_KEYS|SG_TX_BAND;
         sg_user.midi[SG_KIT_OUT]=1;
@@ -495,7 +547,6 @@ static void sg_memory_boot(void)
     /* Never start connected equipment by switching the FM-1 on. */
     sg_store.recall=sg_external() || sg_user.midi[SG_TRANSPORT]==SG_OUT?SG_LOAD:SG_LOAD_BEAT;
     sg_recall();
-    if(sg_store.blocked) sg_hint("RAM ONLY",-1);
 }
 static int sg_commit(void)
 {
@@ -517,12 +568,21 @@ static int sg_commit(void)
     /* Skip incomplete appends. Never erase the newest valid sector.
      * Check ownership again before recycling an entire sector. */
     while((sg_store.used&(pages<<i)) && i%SG_PER_SECTOR) i=(i+len)%SG_ENTRIES;
-    int erase=!!(sg_store.used&(pages<<i));
+    /* No completed first save yet. Prefer a clean sector on retry. */
+    if(!sg_store.valid)
+        for(unsigned k=0;k<SG_ENTRIES;k+=len)
+            if(!(sg_store.used&(pages<<k))) { i=k; break; }
+    if(sg_store.armed) i=(sg_store.latest^SG_PER_SECTOR)&SG_PER_SECTOR;
+    int erase=sg_store.armed || (sg_store.used&(pages<<i));
     if(erase) {
         if(sg_store.valid && i/SG_PER_SECTOR==sg_store.latest/SG_PER_SECTOR) return 0;
-        for(unsigned j=i;j<i+SG_PER_SECTOR;j++)
-            if(!sg_read(j) || (!sg_blank() && !sg_owned())) return 0;
-    } else for(unsigned j=i;j<i+len;j++) if(!sg_read(j) || !sg_blank()) return 0;
+        sg_scan check={0};
+        if(!sg_scan_songs(&check) || check.valid!=sg_store.valid || check.latest!=sg_store.latest ||
+           check.serial!=sg_store.serial || check.armed!=sg_store.armed) return 0;
+        if(sg_store.valid && !sg_store.armed && !sg_mark(sg_store.latest,SG_ARMED,sg_store.serial)) return 0;
+        if(!sg_erase(i)) return 0;
+    }
+    for(unsigned j=i;j<i+(erase?SG_PER_SECTOR:len);j++) if(!sg_read(j) || !sg_blank()) return 0;
     for(unsigned j=0;j<len;j++) {
         memset(&sg_io,0,sizeof sg_io);
         sg_io.magic=SG_MAGIC; sg_io.serial=sg_store.serial+1;
@@ -534,15 +594,19 @@ static int sg_commit(void)
         memcpy(sg_io.bytes+16,src,size);
         sg_io.crc=sg_crc(sg_io.bytes,SG_ENTRY-4);
         sg_io.done=SG_DONE;
-        if(!sg_valid() || !sg_program(i+j,erase && !j) || !sg_read(i+j) ||
+        if(!sg_valid() || !sg_program(i+j) || !sg_read(i+j) || sg_io.done!=SG_DONE ||
            !sg_owned() || sg_io.format!=format || !sg_valid() ||
            sg_io.serial!=sg_store.serial+1 ||
            sg_diff(sg_io.bytes+16,src,size)) return 0;
     }
-    if(erase) sg_store.used&=~(15u<<i);
+    if(erase) {
+        if(sg_store.valid && !sg_mark(sg_store.latest,SG_SPENT,sg_store.serial)) return 0;
+        sg_store.armed=0;
+        sg_store.used&=~(15u<<i);
+    }
     sg_store.used|=pages<<i;
     sg_store.latest=i; sg_store.valid=1;
-    sg_store.serial=sg_io.serial; sg_store.checksum=checksum;
+    ++sg_store.serial; sg_store.checksum=checksum;
     return 1;
 }
 static int sg_quiet(void)
@@ -555,7 +619,11 @@ static int sg_quiet(void)
 }
 static void sg_memory_tick(void)
 {
-    if(!sg_store.changed || sg_store.blocked || sg_store.recall) return;
+    if(sg_store.blocked) {
+        if(!br_playing && !sg.cue) sg_hint("NOT SAVED",-1);
+        return;
+    }
+    if(!sg_store.changed || sg_store.recall) return;
     if(!sg_quiet()) { sg_store.waiting=0; return; }
     /* Many clocks keep pulsing at STOP. An F8 in the event queue delays
      * the write until audio has consumed it, without cancelling all the
@@ -565,7 +633,13 @@ static void sg_memory_tick(void)
     if(fm1_ms-sg_store.edited<650 || fm1_ms-sg_store.quiet<250 ||
        !br_quiescent_transaction_begin()) return;
     if(sg_quiet() && br_engine_quiet()) {
-        if(!sg_commit()) { sg_store.blocked=1; sg_hint("RAM ONLY",-1); }
+        if(!sg_commit()) {
+            sg_store.blocked=1;
+#ifdef FM1_DEVICE
+            fm1_start_note.storage=FM1_START_STORAGE_NONE;
+#endif
+            sg_hint("NOT SAVED",-1);
+        }
         else sg_store.changed=0;
         sg_store.waiting=0;
     }

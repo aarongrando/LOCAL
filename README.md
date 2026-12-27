@@ -21,13 +21,17 @@ On **Porter St**, count the white keys from the left. Play **5, 8, 6** on “one
 
 ## Install on your FM-1
 
-Save your work and make a backup. Connect the FM-1 by USB and open the [LOCAL installer](https://gjelly.com/LOCAL/install) in desktop Chrome or Edge. If it asks for JamesOS first, follow the link to install JamesOS 1.0.1, then come back to LOCAL. **Installing JamesOS from M-VAVE V16 clears all twelve project slots.**
+Connect your FM-1 by USB. Open the [LOCAL installer](https://gjelly.com/LOCAL/install) in Chrome or Edge on a computer and follow the steps there.
 
-LOCAL leaves saved JamesOS projects in place but can’t open them. To use them again, [return to JamesOS](https://gjelly.com/JamesOS/install).
+## If you see Not Saved or CAN’T VERIFY
+
+**Not Saved** means LOCAL couldn’t confirm that it saved your latest changes. Keep the FM-1 on. If you want to keep what’s playing, record the audio before you switch off.
+
+**CAN’T VERIFY** means LOCAL couldn’t check its sounds, your saved songs or the FM-1’s storage, so it didn’t start. Don’t clear the storage or install other firmware yet. Take a picture of the whole screen and [get help](https://github.com/aarongrando/LOCAL/issues).
 
 ## Build the firmware
 
-The [1.0 release](https://github.com/aarongrando/LOCAL/releases/tag/v1.0) contains the FM-1 application for build **9134**. The application leaves the bootloader in place.
+The [1.0 release](https://github.com/aarongrando/LOCAL/releases/tag/v1.0-build-9279) contains the FM-1 application for build **9279**. The application leaves the bootloader in place.
 
 The source includes the Plaits engines, model weights, pixel art and sound bank. Follow the [compiler setup](docs/BUILD.md) and [build recipe](BUILD-REPRODUCIBILITY.txt) to build it with pi32v2 LLVM and the AC79 SDK. The application and updater use shared USB IDs for private use. See the [firmware notes](tools/signe/README.md) for details.
 

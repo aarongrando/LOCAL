@@ -969,15 +969,37 @@ typedef struct {
     uint32_t frames, valid;
 } br_pipeline_frame_t;
 
-/* Audio-only selected-lane taps, one bounded block per track. Tonal
- * sidechains use their track bus; only the selected kit lane enters its key. */
-#ifdef BR_SPLIT_AUDIO
-extern int32_t br_comp_key[BR_PARTS][BR_BLOCK];
-#elif defined(__ELF__) && !defined(DINGHY_HOST) && !defined(DINGHY_WEB)
-static int32_t br_comp_key[BR_PARTS][BR_BLOCK] __attribute__((section(".pool")));
-#else
-static int32_t br_comp_key[BR_PARTS][BR_BLOCK];
+/* In a single in-flight block the frozen detector selects at most one kit
+ * lane. Synth detectors read their bus. Keep separate source and post-gain
+ * rows so that only the kit finalizer can publish the finished detector.
+ * The experimental overlapping pipeline retains its per-part keys. */
+#ifndef BR_AUDIO_COMPACT_SCRATCH
+#define BR_AUDIO_COMPACT_SCRATCH BR_AUDIO_FUSION_ONLY_BUILD
 #endif
+#if BR_AUDIO_COMPACT_SCRATCH && !BR_AUDIO_FUSION_ONLY_BUILD
+#error "compact audio scratch requires a single in-flight block"
+#endif
+#if BR_AUDIO_COMPACT_SCRATCH
+#define BR_COMP_KEY_ROWS 1u
+#define BR_KIT_KEY_ROWS 1u
+#define BR_FX_SCRATCH_ROWS 2u
+#else
+#define BR_COMP_KEY_ROWS BR_PARTS
+#define BR_KIT_KEY_ROWS BR_AUDIO_KIT_JOB_LANES
+#define BR_FX_SCRATCH_ROWS BR_PARTS
+#endif
+#ifdef BR_SPLIT_AUDIO
+extern int32_t br_comp_key[BR_COMP_KEY_ROWS][BR_BLOCK];
+#elif defined(__ELF__) && !defined(DINGHY_HOST) && !defined(DINGHY_WEB)
+static int32_t br_comp_key[BR_COMP_KEY_ROWS][BR_BLOCK] __attribute__((section(".pool")));
+#else
+static int32_t br_comp_key[BR_COMP_KEY_ROWS][BR_BLOCK];
+#endif
+
+static inline int32_t *br_comp_key_row(uint32_t part)
+{
+    return br_comp_key[BR_AUDIO_COMPACT_SCRATCH ? 0u : part];
+}
 
 /* Audio owner: original BRAIDS adapter and compact drum state live in its pool.
  * Main-loop note methods enqueue events; render is the sole DSP-state writer. */

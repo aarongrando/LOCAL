@@ -42,13 +42,37 @@ using namespace std;
 using namespace stmlib;
 
 PLAITS_COLD_INIT_ATTR void PhaseDistortionEngine::Init(BufferAllocator* allocator) {
+  steady = true;
   modulator_.Init();
   shaper_.Init();
-  temp_buffer_ = allocator->Allocate<float>(kMaxBlockSize * 4);
+  temp_buffer_ = allocator->Allocate<float>(kMaxRunSize * 2);
 }
 
 PLAITS_COLD_INIT_ATTR void PhaseDistortionEngine::Reset() {
   
+}
+
+// One output: a sine read a quarter cycle ahead at twice the sample rate.
+// A BLEP correction can leave a negative phase, which wraps in the word.
+template<bool enable_sync>
+static __attribute__((always_inline)) inline void RenderOutput(
+    VariableShapeOscillator* oscillator, float f0, float modulator_f,
+    float pw, float amount, float* phase, float* out, size_t size) {
+  if (oscillator->TryPhaseDistortionHeld<enable_sync>(
+          f0, modulator_f, pw, amount, out, size)) {
+    return;
+  }
+  oscillator->RenderPhaseDistortion<enable_sync, true>(
+      f0, modulator_f, pw, amount, phase, 2 * size);
+  const auto read = [](float x) __attribute__((always_inline)) {
+    return SinePhaseWord<true>(
+        (static_cast<uint32_t>(static_cast<int32_t>(x * 134217728.0f)) << 5) +
+            0x40000000u);
+  };
+  for (size_t i = 0; i < size; ++i) {
+    out[i] = 0.5f * (read(phase[0]) + read(phase[1]));
+    phase += 2;
+  }
 }
 
 void PhaseDistortionEngine::Render(
@@ -66,9 +90,6 @@ void PhaseDistortionEngine::Render(
   const float amount = 8.0f * parameters.timbre * parameters.timbre * \
       (1.0f - modulator_f * 3.8f);
   
-  // Upsample by 2x
-  float* synced = &temp_buffer_[0];
-  float* free_running = &temp_buffer_[2 * size];
   // OUT is the synced oscillator alone and AUX the free-running one alone.
   // An output the caller does not read is not rendered; its oscillator keeps
   // its phase relation to the other one.
@@ -84,41 +105,13 @@ void PhaseDistortionEngine::Render(
   } else if (parameters.suspend & ENGINE_SKIP_OUT) {
     shaper_.HoldPhase(modulator_.master_phase());
   }
-  if (parameters.skip) {
-    const bool main = !(parameters.skip & ENGINE_SKIP_OUT);
-    float* phase = main ? synced : free_running;
-    float* destination = main ? out : aux;
-    if (main) {
-      shaper_.RenderPhaseDistortion<true>(
-          f0, modulator_f, pw, amount, phase, 2 * size);
-    } else {
-      modulator_.RenderPhaseDistortion<false>(
-          f0, modulator_f, pw, amount, phase, 2 * size);
-    }
-    for (size_t i = 0; i < size; ++i) {
-      const float s0 = Sine(*phase++ + 0.25f);
-      const float s1 = Sine(*phase++ + 0.25f);
-      destination[i] = 0.5f * (s0 + s1);
-    }
-    return;
+  if (!(parameters.skip & ENGINE_SKIP_OUT)) {
+    RenderOutput<true>(
+        &shaper_, f0, modulator_f, pw, amount, temp_buffer_, out, size);
   }
-  shaper_.RenderPhaseDistortion<true>(
-      f0, modulator_f, pw, amount, synced, 2 * size);
-  modulator_.RenderPhaseDistortion<false>(
-      f0, modulator_f, pw, amount, free_running, 2 * size);
-  
-  for (size_t i = 0; i < size; ++i) {
-    // Naive 0.5x downsampling. The partial sums stay in locals: out/aux may
-    // alias the scratch buffer as far as the compiler knows.
-    // 0.5f * a + 0.5f * b == 0.5f * (a + b) exactly: the scaling is a power
-    // of two and the table values are far from the subnormal range.
-    const float b0 = Sine(*synced++ + 0.25f);
-    const float b1 = Sine(*synced++ + 0.25f);
-    out[i] = 0.5f * (b0 + b1);
-    
-    const float a0 = Sine(*free_running++ + 0.25f);
-    const float a1 = Sine(*free_running++ + 0.25f);
-    aux[i] = 0.5f * (a0 + a1);
+  if (!(parameters.skip & ENGINE_SKIP_AUX)) {
+    RenderOutput<false>(
+        &modulator_, f0, modulator_f, pw, amount, temp_buffer_, aux, size);
   }
 }
 

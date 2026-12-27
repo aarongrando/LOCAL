@@ -59,6 +59,10 @@ Copyright 2018 The Chakra Petch Project Authors. Released under the
 SIL Open Font License 1.1; the source details and the full licence text are in
 [HD-FONT-NOTICE.md](HD-FONT-NOTICE.md), which must accompany any release built with the HD interface.
 
+## m-bootloader 3.1 (MIT)
+
+The browser installer offers [m-bootloader 3.1](m-bootloader-3.1-LICENSE.txt) separately for first installation. The LOCAL application file leaves the installed bootloader in place.
+
 ## Trademarks
 M-VAVE, FM-1, SMK-37 Pro, Roland, TR-808, TR-909, Mutable Instruments, Plaits and any other names are the
 property of their owners and are used only to identify what this software works with or where code came from.

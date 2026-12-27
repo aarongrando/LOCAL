@@ -10,7 +10,7 @@
 #define RV2_CORE_H
 #include "instrument_reverb2.h"
 
-#define RV2_TZ15(p) (((p) + (((p) >> 31) & 32767)) >> 15)
+#define RV2_TZ15(p) ((p) / 32768)
 #define RV2_SAT16(x) ((x) > 32767 ? 32767 : (x) < -32767 ? -32767 : (x))
 #define RV2_KNEE 24575
 #define RV2_OUT_MAX 65535
@@ -117,32 +117,68 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
 #if RV2_FUSE_SHELF
             int32_t error = RV2_LN(s, i, e) + 8192;
 #endif
-            for (unsigned t = 0; t < count; ++t, ++w) {
-                int32_t *r = tile[t].r;
+            int32_t inc = RV2_LN(s, i, inc);
+            int32_t phase = dq - 32768;
+#if !RV2_INT_READS
+            /* The delay ramp is linear. If the integer tap stays put through
+             * the next eight steps and neither tap wraps, the older sample is
+             * the newer sample from the previous iteration. The full tile
+             * check is conservative for a partial group. */
+            int32_t whole = phase >> 16;
+            int32_t start = w - whole;
+            if (start < 0) start += blen;
+            int32_t last = phase + RV2_TILE * inc;
+            if (__builtin_expect((last >> 16) == whole &&
+                                 (uint32_t)(start - 1) < (uint32_t)blen - RV2_TILE, 1)) {
+                int32_t fraction = 32768 - (phase & 65535);
+                int32_t old = 4 * buf[start - 1];
+                for (unsigned t = 0; t < count; ++t) {
+                    int32_t *r = tile[t].r;
 #if RV2_FUSE_SHELF
-                int32_t *o = tile[t].o;
+                    int32_t *o = tile[t].o;
+#endif
+                    int32_t next = 4 * buf[start + t];
+                    int32_t eta = fraction >> 2;
+                    int32_t y = ((eta * (next - RV2_LN(s, i, yap)) + 16384) >> 15) + old;
+                    RV2_LN(s, i, yap) = r[i] = y;
+                    old = next;
+                    fraction -= inc;
+#if RV2_FUSE_SHELF
+                    RV2_SHELF(i, error)
+#endif
+                }
+                dq += inc * (int32_t)count;
+            } else
+#endif
+            {
+                for (unsigned t = 0; t < count; ++t, ++w) {
+                    int32_t *r = tile[t].r;
+#if RV2_FUSE_SHELF
+                    int32_t *o = tile[t].o;
 #endif
 #if RV2_INT_READS
-                if (i & 1) {
-                    int32_t i0 = w - ((dq + 32768) >> 16);
-                    if (i0 < 0) i0 += blen;
-                    r[i] = 4 * buf[i0];
-                } else
+                    if (i & 1) {
+                        int32_t i0 = w - (phase >> 16) - 1;
+                        if (i0 < 0) i0 += blen;
+                        r[i] = 4 * buf[i0];
+                    } else
 #endif
-                {
-                    int32_t dd = dq - 32768, N = dd >> 16, eta = (32768 - (dd & 0xFFFF)) >> 2;
-                    int32_t i0 = w - N, i1, y;
-                    if (i0 < 0) i0 += blen;
-                    i1 = i0 - 1; if (i1 < 0) i1 += blen;
-                    /* eta < 2^13, (4 buf - y) < 2^18 */
-                    y = ((eta * (4 * buf[i0] - RV2_LN(s, i, yap)) + 16384) >> 15) + 4 * buf[i1];
-                    RV2_LN(s, i, yap) = y;
-                    r[i] = y;
-                }
-                dq += RV2_LN(s, i, inc);
+                    {
+                        int32_t eta = (32768 - (phase & 65535)) >> 2;
+                        int32_t i0 = w - (phase >> 16), i1, y;
+                        if (i0 < 0) i0 += blen;
+                        i1 = i0 - 1; if (i1 < 0) i1 += blen;
+                        /* eta < 2^13, (4 buf - y) < 2^18 */
+                        y = ((eta * (4 * buf[i0] - RV2_LN(s, i, yap)) + 16384) >> 15) + 4 * buf[i1];
+                        RV2_LN(s, i, yap) = y;
+                        r[i] = y;
+                    }
+                    phase += inc;
 #if RV2_FUSE_SHELF
-                RV2_SHELF(i, error)
+                    RV2_SHELF(i, error)
 #endif
+                }
+                dq = phase + 32768;
             }
 #if RV2_FUSE_SHELF
             if (!end) RV2_LN(s, i, e) = error - 8192;
@@ -169,13 +205,14 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
             x = (x * s->gin_q12 + 2048) >> 12;
             x = RV2_SAT16(x);
             /* ---- short input diffusers, int32 pool, products toward zero */
+            int32_t g0 = s->ap_g[0], g1 = s->ap_g[1];
             for (i = 0; i < 4; ++i) {
                 int32_t *ab = s->p32 + rv2_ap_off[i];
-                int32_t p = s->ap_pos[i], d = ab[p], g = s->ap_g[i >> 1];
+                int32_t p = s->ap_pos[i], d = ab[p], g = i < 2 ? g0 : g1;
                 int32_t vv = x - RV2_TZ15(d * g);
                 ab[p] = vv;
                 x = d + RV2_TZ15(vv * g);
-                if (++p == rv2_ap_len[i]) p = 0;
+                if (__builtin_expect(++p == rv2_ap_len[i], 0)) p = 0;
                 s->ap_pos[i] = (uint16_t)p;
             }
             x = RV2_SAT16(x);
@@ -188,7 +225,7 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
                     int32_t delayed = x;
                     if (d) delayed = s->sync_pre[w >= d ? w - d : w + RV2_SYNC_PRE_LEN - d];
                     s->sync_pre[w] = (int16_t)x;
-                    if (++w == RV2_SYNC_PRE_LEN) w = 0u;
+                    if (__builtin_expect(++w == RV2_SYNC_PRE_LEN, 0)) w = 0u;
                     s->sync_pos = (uint16_t)w;
                     x = delayed;
                 } else {
@@ -236,7 +273,7 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
                     s->er_l = ((t0 + t1 - t2 + t3) * s->er_g) >> 10;   /* Q12 gain -> Q2 */
                     s->er_r = ((t0 - t1 + t2 + t3) * s->er_g) >> 10;
                 }
-                if (++w == RV2_PRE_LEN) w = 0;
+                if (__builtin_expect(++w == RV2_PRE_LEN, 0)) w = 0;
                 s->pre_pos = (uint16_t)w;
             }
             /* ---- long swell allpasses, int16 pool (HALL/SPACE) */
@@ -249,7 +286,7 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
                     vv = RV2_SAT16(vv);
                     ab[p] = (int16_t)vv;
                     x = d + RV2_TZ15(vv * s->sw_g);
-                    if (++p == (k ? RV2_SW1_LEN : RV2_SW0_LEN)) p = 0;
+                    if (__builtin_expect(++p == (k ? RV2_SW1_LEN : RV2_SW0_LEN), 0)) p = 0;
                     s->sw_pos[k] = (uint16_t)p;
                 }
             }
@@ -287,14 +324,20 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
                 }
             }
 #endif
+            /* Inject directly into the transform outputs. In bloom mode
+             * only lines 0..3 receive input. Line 0 takes it after HP. */
+            x *= 4;
+            int32_t late = s->bloom ? 0 : x;
             /* ---- 8-point fast Walsh-Hadamard transform (unnormalised) */
             {
                 int32_t a0 = o[0] + o[1], a1 = o[0] - o[1], a2 = o[2] + o[3], a3 = o[2] - o[3];
                 int32_t a4 = o[4] + o[5], a5 = o[4] - o[5], a6 = o[6] + o[7], a7 = o[6] - o[7];
                 int32_t b0 = a0 + a2, b2 = a0 - a2, b1 = a1 + a3, b3 = a1 - a3;
                 int32_t b4 = a4 + a6, b6 = a4 - a6, b5 = a5 + a7, b7 = a5 - a7;
-                v[0] = b0 + b4; v[4] = b0 - b4; v[1] = b1 + b5; v[5] = b1 - b5;
-                v[2] = b2 + b6; v[6] = b2 - b6; v[3] = b3 + b7; v[7] = b3 - b7;
+                v[0] = b0 + b4; v[4] = b0 - b4 - late;
+                v[1] = b1 + b5 - x; v[5] = b1 - b5 + late;
+                v[2] = b2 + b6 + x; v[6] = b2 - b6 - late;
+                v[3] = b3 + b7 + x; v[7] = b3 - b7 - late;
             }
             /* ---- shared high-pass on line 0: y = (1-c/2)(x-lz), lz += c(x-lz).
              * |v0| < 2^19, hp_c < 2^13. Bypassed and cleared in end mode. */
@@ -304,10 +347,7 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
                 s->hp_lz += q;
                 v[0] = dlt - (q >> 1);
             } else s->hp_lz = s->hp_e = 0;
-            /* ---- inject input (sign pattern is not a Hadamard row) */
-            x *= 4;
-            v[0] += x; v[1] -= x; v[2] += x; v[3] += x;
-            if (!s->bloom) { v[4] -= x; v[5] += x; v[6] -= x; v[7] -= x; }
+            v[0] += x;
             { int32_t a0 = v[0] < 0 ? -v[0] : v[0]; if (a0 > s->blk_peak) s->blk_peak = a0; s->blk_abs += (uint32_t)a0; }
             /* ---- output gain, then width (|l| < 2^18, gout_q10 < 2^12, |width| <= 2^15) */
             {
@@ -364,7 +404,7 @@ static RV2_RAM void rv2_core_run(rv2_state_t *s, const int32_t *in, int32_t *out
                 { int32_t aw = (v[i] < 0 ? -v[i] : v[i]) >> 2; if (aw > s->peak_line) s->peak_line = aw; }
 #endif
                 RV2_PUT(s, mem, i, p, (int16_t)w);
-                if (++p == length) p = 0;
+                if (__builtin_expect(++p == length, 0)) p = 0;
             }
             if (!end) RV2_LN(s, i, es) = error - 2;
             RV2_LN(s, i, wpos) = (uint16_t)p;

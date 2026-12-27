@@ -4,7 +4,9 @@
  * PB1 = battery divider (ch3). Polled, 10 bit, from the main loop.
  *
  *   fm1_adc_init()        both pins analog inputs, no pulls
- *   fm1_adc_read(ch)      0..1023, -1 on timeout
+ *   fm1_adc_read(ch)      0..1023, -1 on timeout; waits about 0.2 ms
+ *   fm1_adc_start(ch)     begin a conversion and return
+ *   fm1_adc_take()        its result, -1 while it is running
  */
 #pragma once
 #include <stdint.h>
@@ -26,20 +28,32 @@ static void fm1_adc_init(void)
     FM1_PR(FM1_PB, FM1_DIR) |= m;
 }
 
-static int32_t fm1_adc_read(uint32_t ch)
+static void fm1_adc_start(uint32_t ch)
 {
-    uint32_t t, v;
     FM1_ADC_CON = 0;
     if (FM1_WLA_CON0 & (1u << 14))
         FM1_WLA_CON0 &= ~(1u << 14);
     FM1_ADC_CON = 0xF04Eu | ((ch & 0xFu) << 8);
     FM1_ADC_CON |= 0x10u;
     FM1_ADC_CON |= 0x40u;
-    for (t = 0; t < 20000u; t++)
-        if (FM1_ADC_CON & 0x80u)
-            break;
+}
+/* -1 until the conversion started last has finished, then its result once. */
+static int32_t fm1_adc_take(void)
+{
+    uint32_t v;
+    if (!(FM1_ADC_CON & 0x80u))
+        return -1;
     v = FM1_ADC_RES & 0x3FFu;
     FM1_ADC_CON = 0x40u;
     FM1_ADC_CON = 0;
-    return t == 20000u ? -1 : (int32_t)v;
+    return (int32_t)v;
+}
+static int32_t fm1_adc_read(uint32_t ch)
+{
+    uint32_t t;
+    int32_t v = -1;
+    fm1_adc_start(ch);
+    for (t = 0; t < 20000u && v < 0; t++)
+        v = fm1_adc_take();
+    return v;
 }

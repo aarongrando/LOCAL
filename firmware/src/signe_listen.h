@@ -2,15 +2,6 @@
 /* Foreground only. One scratch phrase goes to the local Small Music
  * Model and to the timed playback queue. The live voice never waits for
  * a decision and the original strikes never learn from their own echoes. */
-/* The upper four bits hold the source key, bit 3 marks a linked note,
- * and the low three bits keep the pre-correction position in pixels.
- * Preserve each start across bar lines and the 32-key rolling window. */
-static uint8_t sg_source[SG_STRIKES],sg_traces[SG_BARS][SG_STRIKES]
-#if defined(__ELF__) && defined(FM1_DEVICE)
-__attribute__((section(".pool"),aligned(4),used))
-#endif
-;
-static uint32_t sg_heads,sg_starts[SG_BARS];
 static uint8_t sg_first_turn;
 
 #include "signe_touch_weights.h"
@@ -111,16 +102,10 @@ static void sg_phrase_view(unsigned drift,unsigned round)
         if(together) phase=sg_heard.hit[n-1].phase;
         else if(drift && !(tight && (!i || i==last))) phase=sg_placed(i);
         source[n]=i;
-        sg_source[n]=(h->note<<4)|((h->phase*7+128)>>8);
         sg_heard.hit[n++].phase=phase;
     }
     sg_heard.count=n;
     if(sg_ear.pending) sg_recognise(&sg_heard,source);
-    sg_heads=0;
-    if(sg_ear.links) for(unsigned i=0;i<n;i++) {
-        if(sg_ear.links&(1u<<source[i])) sg_source[i]|=8;
-        if(sg_ear.starts&(1u<<source[i])) sg_heads|=1u<<i;
-    }
 }
 
 /* The low four bits of the step and the full eight bits of the onset
@@ -129,7 +114,6 @@ static void sg_stage(unsigned block,const sg_recipe *recipe,unsigned cursor)
 {
     if(!sg.take.count) return;
     volatile sg_hit *out=sg_hits[block][sg_kept()];
-    sg_starts[block]=0;
     unsigned lane=sg_kept(),n=0;
     int tonic=sg_tonic(recipe,lane);
     for(unsigned i=0;i<sg_heard.count;i++) {
@@ -139,8 +123,6 @@ static void sg_stage(unsigned block,const sg_recipe *recipe,unsigned cursor)
         h.note=tonic+sg_pitch(h.note);
         out[n]=h;
         if(lane==1) sg_key_extra[block][n]=sg_heard_extra[i];
-        if(sg_heads&(1u<<i)) sg_starts[block]|=1u<<n;
-        sg_traces[block][n]=sg_source[i];
         if(!n || out[n-1].step!=h.step)
             sg_step_phase[lane][16*block+h.step]=SG_EVENT|n;
         ++n;
@@ -343,11 +325,80 @@ static void sg_make_room(void)
     }
 }
 
+/* Read what made it into the performance, including a punch over a
+ * forecast. A gap longer than a beat starts a new call. Even a single
+ * new key takes precedence over a phrase in the preceding bar. */
+static int sg_call_direction(const sg_bar *now,unsigned lane,unsigned t)
+{
+    sg_phrase p;
+    p.first=0; /* Absolute cells within one bar, as in sg_listen_track. */
+    for(unsigned back=0;back<=1 && back<=sg.size;back++) {
+        const sg_bar *b=back?&sg.memory[(sg.slot+3)&3]:now;
+        unsigned stop=t+16*back,n=0,last=0;
+        int base=sg_tonic(&b->recipe,lane);
+        for(unsigned j=b->answered;j<16 && j<=stop;j++) {
+            unsigned v=b->pitch[j]-sg_performance(lane,0);
+            if(v-1>=63) continue;
+            unsigned end=16*j+b->phase[j]+sg_duration(b->gate[j],b->detail.extra);
+            if(j+1>=stop || end>=16*stop) return 0;
+            /* A punch and a returning loop start separate phrases.
+             * Never infer a leap between the two hands. */
+            if(j-last>4 || (((b->fresh>>j)^(b->fresh>>last))&1)) n=0;
+            int k=((int)v+24-base)*7+3;
+            p.hit[n++]=(sg_hit){j,17*b->phase[j],br_clip(k/12,0,15),b->gate[j]};
+            last=j;
+        }
+        if(!n && !b->answered) continue;
+        if(n<2) return 0;
+        p.count=n;
+        sg_gesture g=sg_listen(&p,0,b->scene);
+        return g.count && (back || (g.room&(1u<<t)))?g.rise:0;
+    }
+    return 0;
+}
+
+/* Decide one step before the written ending. Both forecasts can
+ * predate the player's last phrase. Keep the rhythm, the taught
+ * figure and the backing. Move only to a nearby chord tone. */
+static __attribute__((noinline)) void sg_cadence(void)
+{
+    sg_bar *b=&sg.now;
+    unsigned i=b->ending,t=(sg.pos&15)+1;
+    uint8_t *note=&b->detail.tail.note[i-3];
+    if((*note>>4)!=t || !sg.tape.on || sg.cued ||
+       sg.holding || sg.dial.drift<12 || b->scene!=sg.dial.scene ||
+       sg_tracks[2].count || sg_tracks[2].cleared || sg_kept()==2) return;
+    int rise=sg_call_direction(b,sg_kept(),t);
+    if(!rise) return;
+    int prev=10+(sg_syllable(b,i-1)&15),last=10+(*note&15);
+    if((last-prev)*rise>0) { b->answered=t-1; return; }
+    /* The next root, third or fifth is at most three steps away. */
+    int root=sg_chord_at(b,t),k=prev,c;
+    do {
+        k+=rise>0?1:-1;
+        if(k<11 || k>25) return;
+        c=(k+7-root)%7;
+    } while(c && c!=2 && c!=4);
+    unsigned at=sg.pos+1;
+    int vel=BR_STEP_VEL(br_part[2].step[at]);
+    int pitch=sg_tonic(&b->recipe,0)+sg_pitch(k);
+    if(b->scene==SG_WOODS && (b->detail.tail.accent&SG_PERSONAL))
+        vel+=sg_woods_shade(*note)-sg_woods_shade(k-10);
+    BR_FOREGROUND_MUTATE(
+        if(br_step_pos[0]==sg.pos && (br_part[2].step[at]&BR_STEP_ON)) {
+            b->answered=t-1;
+            *note=(t<<4)|(k-10);
+            br_part[2].step[at]=BR_NOTE_STEP(pitch,vel);
+        }
+    );
+}
+
 /* The first real gap need not wait a whole bar. Commit a short answer
  * only if its first attack is still ahead of the audio clock. The tag
  * lets REC reproduce the earlier written notes and the new tail. */
 static void sg_breath(void)
 {
+    if(sg.now.ending) { sg_cadence(); return; }
     unsigned step=sg.pos&15;
     int rethink=sg_ear.links && sg_return_due(0) && sg.now.twist[0]>=SG_EXCHANGE &&
         sg.now.twist[0]<SG_TURN && sg_lane()==sg_kept() &&

@@ -28,6 +28,10 @@
 
 #include "plaits/dsp/engine/string_engine.h"
 
+#include "stmlib/utils/random.h"
+
+#include "plaits/dsp/noise/random_blocks.h"
+
 #include <algorithm>
 
 namespace plaits {
@@ -46,12 +50,13 @@ static const size_t kF0DelaySamples =
 #endif
 
 PLAITS_COLD_INIT_ATTR void StringEngine::Init(BufferAllocator* allocator) {
-  temp_buffer_ = allocator->Allocate<float>(kMaxBlockSize);
+  temp_buffer_ = allocator->Allocate<float>(kStringRunSize);
   for (int i = 0; i < kNumStrings; ++i) {
     voice_[i].Init(allocator);
     f0_[i] = 0.01f;
   }
   active_string_ = kNumStrings - 1;
+  cached_ = false;
   f0_delay_.Init(allocator->Allocate<float>(16));
 }
 
@@ -68,34 +73,132 @@ void StringEngine::Render(
     float* aux,
     size_t size,
     bool* already_enveloped) {
-  const bool trigger_unpatched = false;  // Unreachable here; see plaits_config.h.
+  // Direct requests already end at run boundaries. Standalone engine
+  // callers can supply a longer run, with a trigger on its first block.
+  if (__builtin_expect(size <= kStringRunSize, 1)) {
+    RenderRun(parameters, out, aux, size);
+    return;
+  }
+  EngineParameters held = parameters;
+  while (size > kStringRunSize) {
+    RenderRun(held, out, aux, kStringRunSize);
+    held.trigger &= ~TRIGGER_RISING_EDGE;
+    out += kStringRunSize;
+    aux += kStringRunSize;
+    size -= kStringRunSize;
+  }
+  RenderRun(held, out, aux, size);
+}
+
+void StringEngine::RenderRun(
+    const EngineParameters& parameters, float* out, float* aux, size_t size) {
+  int triggered = -1;
   if (parameters.trigger & TRIGGER_RISING_EDGE) {
     // 8 in original firmware version.
     // 05.01.18: mic.w: problem with microbrute.
-    f0_[active_string_] = f0_delay_.Read(kF0DelaySamples);
-    active_string_ = (active_string_ + 1) % kNumStrings;
+    f0_[active_string_] = f0_delay_.ReadInteger(kF0DelaySamples);
+    if (++active_string_ == kNumStrings) active_string_ = 0;
+    triggered = active_string_;
   }
   
-  const float f0 = NoteToFrequency(parameters.note);
-  f0_[active_string_] = f0;
-  f0_delay_.Write(f0);
+  // A trigger rotates the active string even when the note is unchanged.
+  // The pitch history still advances once for each original block.
+  if (__builtin_expect(!cached_ || triggered >= 0 ||
+                       last_note_ != parameters.note, 0)) {
+    last_note_ = parameters.note;
+    f0_[active_string_] = NoteToFrequency(parameters.note);
+  }
+  const float f0 = f0_[active_string_];
+  for (size_t i = 0; i < size; i += kBlockSize) f0_delay_.Write(f0);
+
+  // After its noise burst, each excitation filter can settle to a
+  // constant. Sum the leading settled voices once. Stop at the first
+  // changing voice so later additions keep their original rounding
+  // order, including the silent filter's skipped addition.
+  // Overlapping outputs require the original interleaved additions.
+  const uintptr_t main_addr = reinterpret_cast<uintptr_t>(out);
+  const uintptr_t aux_addr = reinterpret_cast<uintptr_t>(aux);
+  const uintptr_t gap = main_addr < aux_addr ?
+      aux_addr - main_addr : main_addr - aux_addr;
+  float excitation = 0.0f;
+  int held_count = 0;
+  if (triggered < 0 && gap >= size * sizeof(float)) {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+#pragma clang fp reassociate(off)
+#endif
+    while (held_count < kNumStrings && voice_[held_count].excitation_held()) {
+      const float value = voice_[held_count].excitation_sample();
+      if (value != 0.0f) excitation += value;
+      ++held_count;
+    }
+  }
   
-  fill(&out[0], &out[size], 0.0f);
-  fill(&aux[0], &aux[size], 0.0f);
-  
+  if (size == kBlockSize) {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+#pragma clang loop unroll(full)
+#endif
+    for (size_t i = 0; i < kBlockSize; ++i) {
+      out[i] = 0.0f;
+      aux[i] = excitation;
+    }
+  } else {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+#pragma clang loop unroll_count(4)
+#endif
+    for (size_t i = 0; i < size; ++i) {
+      out[i] = 0.0f;
+      aux[i] = excitation;
+    }
+  }
+
+  // Reuse only the coefficients. Delay interpolation and excitation
+  // still run on every call with their original block boundaries.
+  if (__builtin_expect(!cached_ || last_accent_ != parameters.accent ||
+      last_harmonics_ != parameters.harmonics ||
+      last_timbre_ != parameters.timbre || last_morph_ != parameters.morph, 0)) {
+    cached_ = true;
+    last_accent_ = parameters.accent;
+    last_harmonics_ = parameters.harmonics;
+    last_timbre_ = parameters.timbre;
+    last_morph_ = parameters.morph;
+    const StringVoice::Controls controls(
+        parameters.accent, parameters.harmonics,
+        parameters.timbre * parameters.timbre, parameters.morph);
+    shared_.Update(controls.non_linearity, controls.brightness, controls.damping);
+  }
+  // Strings that hear their noise take turns drawing it in blocks of 12.
+  const bool dispersion = shared_.non_linearity > 0.0f;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+#pragma clang loop unroll(disable)
+#endif
   for (int i = 0; i < kNumStrings; ++i) {
-    voice_[i].Render(
-        trigger_unpatched && i == active_string_,
-        parameters.trigger & TRIGGER_RISING_EDGE && i == active_string_,
-        parameters.accent,
+    if (i < held_count) {
+      voice_[i].RenderHeld(f0_[i], shared_, out, size);
+      continue;
+    }
+    voice_[i].RenderPrepared(
+        i == triggered,
         f0_[i],
-        parameters.harmonics,
-        parameters.timbre * parameters.timbre,
-        parameters.morph,
+        shared_,
         temp_buffer_,
         out,
         aux,
         size);
+  }
+  // All strings must be at full rate and past their excitation bursts.
+  static_assert(kNumStrings == 3, "test every rotating string");
+  const float lowest = FiniteMin(FiniteMin(f0_[0], f0_[1]), f0_[2]);
+  const size_t noise_left = voice_[0].noise_samples_left() |
+      voice_[1].noise_samples_left() | voice_[2].noise_samples_left();
+  steady = !noise_left && String::FullRate(lowest) &&
+      (!dispersion || shared_.noise_amount == 0.0f);
+  if (dispersion && size > kBlockSize) {
+    static_assert(kNumStrings == 3, "each string draws every third block");
+    uint32_t rng = Random::state();
+    for (size_t i = kBlockSize; i < size; i += kBlockSize) {
+      rng = SkipThreeRandomBlocks(rng);
+    }
+    Random::Seed(rng);
   }
 }
 

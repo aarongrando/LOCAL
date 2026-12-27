@@ -304,7 +304,6 @@ static SP_PAINT void sp_label(int x,int y,int half,int height,int on)
         sa_tile(a+1,mid,1,1,on?SI_GOLD:SI_LIGHT);
     }
 }
-static const uint8_t sp_stock[]={SI_RUST,SI_TEAL,SI_RUST,SI_BLUE};
 /* A column takes long enough on the unit for the slide to need a step
  * of its own between the cabinet, the instrument and its fittings. */
 #ifdef SA_RETAINED
@@ -322,7 +321,7 @@ static void sa_shelf(unsigned part,unsigned from,unsigned to)
         16,25,30,28,27,24,21,23,26, 25,28,22,26,24,21,18,26,26
     };
     int y=part*80;
-    sp_joinery(y,part,sp_stock[sa.scene]);
+    sp_joinery(y,part,SI_WOOD);
     for(unsigned i=from;i<to;i++) {
         unsigned id=(sa.scene*3+part)*SG_TONES+i;
         int x=42+i*78,on=sa_update.choice==i;

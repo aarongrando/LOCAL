@@ -151,10 +151,10 @@ static void mp_cap(int x,int y,int focus,int fraction)
 static void mp_trim(int x,int y,int i)
 {
     if(!dx_clip(y-7,24))return;
-    dx_shade(x+1,y+7,9,6,MP_NIGHT,157);
-    MP_DRAW(x,y,
-        MP_D(OVAL,0,6,8,6,MP_NIGHT),MP_D(OVAL,0,5,8,6,0x925135),
-        MP_D(OVAL,0,5,7,6,MP_NIGHT),MP_D(BOX,-6,0,13,7,MP_NIGHT));
+    DX_PAINT(x-6,y,
+        DX_SHADE(7,7,9,6,MP_NIGHT,157),DX_OVAL(6,6,8,6,MP_NIGHT),
+        DX_OVAL(6,5,8,6,0x925135),DX_OVAL(6,5,7,6,MP_NIGHT),
+        DX_BOX(0,0,13,7,MP_NIGHT));
     for(int k=-6;k<=6;k+=2) {
         int h=6-k*k/7;
         dx_box(x+k,y+h,1,4,k< -1?0x9d5534:0x5a3130);
@@ -168,7 +168,7 @@ static void mp_trim(int x,int y,int i)
         MP_D(BOX,-2,-5,3,1,MP_BONE));
     dx_line(x,y,x+(i%3-1)*3,y-4,MP_NIGHT);
 }
-static void mp_button(int x,int y,int on,int power)
+static void mp_button(int x,int y,int on,int power,uint32_t hue)
 {
     if(!dx_clip(y-10,21))return;
     MP_DRAW(x,y,
@@ -176,11 +176,11 @@ static void mp_button(int x,int y,int on,int power)
         MP_D(BOX,-4,-4,8,7,0x832f18),MP_D(BOX,-5,-4,1,8,MP_COPPER),
         MP_D(BOX,-5,5,10,1,MP_BRASS),MP_D(BOX,-3,-4,4,1,0xc16d3b));
     if(!on)return;
-    dx_box(x-4,y-3,8,6,dx_mix(0xe55909,0xffb200,power));
-    dx_glow(x,y,10,9,MP_FLAME,47+power/2);
-    dx_glow(x,y,6,5,0xffda22,143+power/2);
-    dx_box(x-3,y+2,6,1,MP_GOLD);
-    dx_box(x-4,y-3,1,4,0xffba33);
+    uint32_t pale=dx_mix(hue,MP_WHITE,100);
+    dx_box(x-4,y-3,8,6,hue);
+    dx_glow(x,y,10,9,hue,47+power/2);
+    dx_glow(x,y,6,5,pale,40+power/2);
+    dx_box(x-4,y-3,1,4,pale);
     dx_box(x-1,y-1,2,2,power>80?MP_WHITE:MP_HONEY);
 }
 static void mp_strip(const Dx *s,int i,int live)
@@ -221,22 +221,25 @@ static void mp_strip(const Dx *s,int i,int live)
     }
     for(int j=0;j<2;j++){
         int h=144+13*j;
-        mp_button(mp_track(i,h)+18,h,!muted,j?91:signal);
+        mp_button(mp_track(i,h)+18,h,!muted,j?91:signal,dx_lane[i]);
     }
-    mp_cap(mp_track(i,y),y,focus,(level%127)*2);
+    int x=mp_track(i,y);
+    mp_cap(x,y,focus,(level%127)*2);
+    /* The track's color is painted across the cap. */
+    dx_box(x-6,y+2,13,2,dx_lane[i]);
+    dx_box(x-6,y+4,13,1,dx_mix(dx_lane[i],MP_WINE,110));
 }
 static void mp_housing(const Dx *s)
 {
     if(!dx_clip(44,159))return;
-    dx_grad(0,59,240,144,0x824136,0x461822);
-    dx_box(0,58,240,133,MP_NIGHT);
-    dx_grad(7,59,226,12,0x766165,0x3d2b34);
-    dx_box(8,59,224,1,0xb47a53);
-    dx_box(8,60,224,1,0x8f6d60);
-    dx_box(7,67,226,1,0xce7648);
+    DX_PAINT(0,0,
+        DX_GRAD(0,59,240,144,0x824136,0x461822),DX_BOX(0,58,240,133,MP_NIGHT),
+        DX_GRAD(7,59,226,12,0x766165,0x3d2b34),DX_BOX(8,59,224,1,0xb47a53),
+        DX_BOX(8,60,224,1,0x8f6d60),DX_BOX(7,67,226,1,0xce7648));
     for(int i=0;i<2;i++){
         int x=i?231:0;
-        dx_grad(x,59,9,128,0x9a3f21,0x52212c);
+        DX_PAINT(x,0,
+            DX_GRAD(0,59,9,128,0x9a3f21,0x52212c));
         for(int k=0;k<9;k++) {
             unsigned n=dx_rand(k+69*i);
             dx_wash(x+k,60,1,120,n&128?MP_INK:MP_GOLD,16+(n>>26));
@@ -244,23 +247,24 @@ static void mp_housing(const Dx *s)
         dx_box(x+(i?1:6),59,1,120,0xcf6233);
         dx_box(x+(i?0:7),59,1,120,0x602433);
     }
-    dx_box(7,113,226,2,0x985336);
-    dx_box(8,114,224,1,MP_NIGHT);
+    DX_PAINT(0,0,
+        DX_BOX(7,113,226,2,0x985336),DX_BOX(8,114,224,1,MP_NIGHT));
     if(dx_clip(115,69)) {
-        dx_grad(2,115,236,67,0x3d272b,0x695055);
+        DX_PAINT(0,0,
+            DX_GRAD(2,115,236,67,0x3d272b,0x695055));
         for(int i=0;i<5;i++) {
             int x=8+i*56,u=2+i*59;
             dx_line(x,115,u,180,MP_NIGHT);
             dx_line(x+1,115,u+1,180,0x9d5a44);
         }
-        dx_glow(43,141,42,26,0xc7804c,59);
-        dx_glow(161,165,50,16,0xffb279,86);
-        dx_glow(225,135,36,20,0x311522,118);
+        DX_PAINT(0,0,
+            DX_GLOW(43,141,42,26,0xc7804c,59),DX_GLOW(161,165,50,16,0xffb279,86),
+            DX_GLOW(225,135,36,20,0x311522,118));
         mp_dust(3,116,234,64,738,0xffb876,17);
     }
-    dx_grad(0,181,240,8,0x7a5652,0x50313b);
-    dx_box(0,180,240,1,MP_INK);dx_box(0,181,240,1,MP_BRASS);
-    dx_box(0,188,240,1,0xc9814b);
+    DX_PAINT(0,0,
+        DX_GRAD(0,181,240,8,0x7a5652,0x50313b),DX_BOX(0,180,240,1,MP_INK),
+        DX_BOX(0,181,240,1,MP_BRASS),DX_BOX(0,188,240,1,0xc9814b));
     for(int i=0;i<10;i++) {
         unsigned n=dx_rand(i+458);
         int x=n%240;
@@ -275,19 +279,18 @@ static void mp_housing(const Dx *s)
     mp_dust(3,182,232,6,107,MP_HONEY,20);
     for(int k=0;k<7;k++){
         if(dx_clip(60+k,1)){
-            dx_wash(75-k/3,60+k,21,1,0xd7eeff,61);
-            dx_wash(86-k/3,60+k,3,1,0xffd2a0,153);
-            dx_wash(118-k/2,60+k,7,1,0xdcdafa,91);
-            dx_wash(122-k/2,60+k,2,1,0xe6faff,129);
-            dx_wash(159-k/3,60+k,5,1,0xf28a28,105);
-            dx_wash(170-k/3,60+k,4,1,0xffa745,157);
+            DX_PAINT(-k/3,k,
+                DX_WASH(75,60,21,1,0xd7eeff,61),DX_WASH(86,60,3,1,0xffd2a0,153));
+            DX_PAINT(-k/2,k,
+                DX_WASH(118,60,7,1,0xdcdafa,91),DX_WASH(122,60,2,1,0xe6faff,129));
+            DX_PAINT(-k/3,k,
+                DX_WASH(159,60,5,1,0xf28a28,105),DX_WASH(170,60,4,1,0xffa745,157));
         }
     }
-    dx_glow(169,60,28,16,MP_FLAME,133);
-    dx_glow(85,62,12,11,MP_HONEY,115);
-    dx_grad(0,189,240,14,0x65201c,0x331322);
-    dx_box(0,189,240,1,0xe66325);
-    dx_box(0,190,240,1,0x8e381f);
+    DX_PAINT(0,0,
+        DX_GLOW(169,60,28,16,MP_FLAME,133),DX_GLOW(85,62,12,11,MP_HONEY,115),
+        DX_GRAD(0,189,240,14,0x65201c,0x331322),DX_BOX(0,189,240,1,0xe66325),
+        DX_BOX(0,190,240,1,0x8e381f));
     mp_dust(0,189,240,13,178,0xff9a44,23);
 }
 static void mp_bridge(const Dx *s,int live)
@@ -300,7 +303,8 @@ static void mp_bridge(const Dx *s,int live)
 /* From the chair. Rowhouse cornice and summer tree across the alley. */
 static void mp_window(const Dx *s)
 {
-    dx_grad(21,0,112,54,0x699bd9,0xffdc9f);
+    DX_PAINT(0,0,
+        DX_GRAD(21,0,112,54,0x699bd9,0xffdc9f));
     for(int i=0;i<47;i++) {
         unsigned n=dx_rand(i+673);
         int x=40+n%83,y=11+(n>>11)%11;
@@ -321,11 +325,11 @@ static void mp_window(const Dx *s)
             MP_D(BOX,1,6,4,1,0xffd8b0),MP_D(BOX,2,-9,2,2,MP_BARK),
             MP_D(BOX,-2,-8,2,3,0x674045));
     }
-    MP_DRAW(72,30,
-        MP_D(BOX,0,-6,3,10,0x924040),MP_D(BOX,-1,-6,5,1,MP_BONE),
-        MP_D(BOX,2,-6,1,7,0xf4a367),MP_D(BOX,-10,-3,2,4,0x8e4c43));
-    dx_box(101,25,2,27,MP_IRON);
-    dx_line(102,38,91,23,MP_IRON);dx_line(102,33,108,16,MP_IRON);
+    DX_PAINT(0,0,
+        DX_BOX(72,24,3,10,0x924040),DX_BOX(71,24,5,1,MP_BONE),
+        DX_BOX(74,24,1,7,0xf4a367),DX_BOX(62,27,2,4,0x8e4c43),
+        DX_BOX(101,25,2,27,MP_IRON),DX_LINE(102,38,91,23,MP_IRON),
+        DX_LINE(102,33,108,16,MP_IRON));
     for(int i=0;i<113;i++){
         unsigned n=dx_rand(i+401);
         int x=90+n%22,y=12+(n>>10)%36;
@@ -353,7 +357,8 @@ static void mp_window(const Dx *s)
             static const uint32_t louver[]={0x9e5339,0x6b3831,0x49232c,0xffb777};
             dx_line(28,y+k,125,y+k+14,louver[k]);
         }
-        dx_box(64,y+5,1,5,MP_WINE);dx_box(106,y+11,1,5,MP_WINE);
+        DX_PAINT(0,y,
+            DX_BOX(64,5,1,5,MP_WINE),DX_BOX(106,11,1,5,MP_WINE));
     }
     dx_glow(69,24,44,30,0xffd58c,27+dx_wave(s->t/16)/12);
 }
@@ -379,7 +384,8 @@ static void mp_lamp(void)
 }
 static void mp_backwall(const Dx *s)
 {
-    dx_grad(0,0,240,62,0x3b1c28,0x9b3d28);
+    DX_PAINT(0,0,
+        DX_GRAD(0,0,240,62,0x3b1c28,0x9b3d28));
     for(int k=-1;k<8;k++){
         int y=8*k;
         for(int i=0;i<5;i++){
@@ -414,17 +420,16 @@ static void mp_backwall(const Dx *s)
         DX_GLOW(167,46,35,20,0xff6f0d,98),DX_OVAL(167,41,14,4,0x62202a),
         DX_OVAL(167,41,14,3,0xe57b21),DX_OVAL(167,40,12,2,0xffb128),
         DX_OVAL(167,40,4,3,MP_HONEY),DX_OVAL(167,40,2,2,MP_WHITE),
-        DX_GLOW(167,40,14,8,0xffdd46,108),DX_BOX(167,39,2,2,MP_WHITE));
-    /* Latches of the tape case and a couple of tape boxes on the sill. */
-    MP_DRAW(102,48,
-        MP_D(BOX,0,0,37,12,MP_NIGHT),MP_D(BOX,-3,3,4,10,MP_IRON),
-        MP_D(BOX,1,0,34,1,0x765053),MP_D(BOX,2,1,3,10,0x79554c),
-        MP_D(BOX,2,1,1,9,0xc79360),MP_D(BOX,6,2,30,10,MP_INK),
-        MP_D(BOX,13,-2,12,2,MP_NIGHT),MP_D(BOX,14,-2,8,1,0xac7252),
-        MP_D(BOX,10,5,4,1,MP_BRASS),MP_D(BOX,11,6,2,3,MP_COPPER),
-        MP_D(BOX,28,5,4,1,MP_BRASS),MP_D(BOX,29,6,2,3,MP_COPPER),
-        MP_D(BOX,37,-3,6,15,0x702230),MP_D(BOX,43,-2,5,14,0xf7a646),
-        MP_D(BOX,48,3,6,10,0x64351e),MP_D(BOX,44,0,2,1,MP_WINE));
+        DX_GLOW(167,40,14,8,0xffdd46,108),DX_BOX(167,39,2,2,MP_WHITE),
+        /* Latches of the tape case and a couple of tape boxes on the sill. */
+        DX_BOX(102,48,37,12,MP_NIGHT),DX_BOX(99,51,4,10,MP_IRON),
+        DX_BOX(103,48,34,1,0x765053),DX_BOX(104,49,3,10,0x79554c),
+        DX_BOX(104,49,1,9,0xc79360),DX_BOX(108,50,30,10,MP_INK),
+        DX_BOX(115,46,12,2,MP_NIGHT),DX_BOX(116,46,8,1,0xac7252),
+        DX_BOX(112,53,4,1,MP_BRASS),DX_BOX(113,54,2,3,MP_COPPER),
+        DX_BOX(130,53,4,1,MP_BRASS),DX_BOX(131,54,2,3,MP_COPPER),
+        DX_BOX(139,45,6,15,0x702230),DX_BOX(145,46,5,14,0xf7a646),
+        DX_BOX(150,51,6,10,0x64351e),DX_BOX(146,48,2,1,MP_WINE));
 }
 static void mp_speaker(void)
 {
@@ -468,6 +473,7 @@ static void mp_leaf(int x,int y,int r,int h,int drift,int warm)
         dx_px(a-w,b,sun?0xffdb70:0xba8626);
     }
 }
+static int mp_sway(int t) { return dx_wave(t/8)/81; }
 static void mp_pothos(const Dx *s)
 {
     static const int8_t leaves[][6]={
@@ -479,7 +485,7 @@ static void mp_pothos(const Dx *s)
         {8,90,4,9,6,1},{3,114,4,8,-5,1},{9,126,5,12,4,0}
     };
     if(!dx_clip(0,141))return;
-    int sway=dx_wave(s->t/8)/81;
+    int sway=mp_sway(s->t);
     if(dx_still(s) && dx_clip(0,64)) {
         DX_PAINT(0,0,
             DX_BOX(0,0,37,59,MP_INK),DX_QUAD(2,32,33,32,28,57,6,57,0x702426),
@@ -559,13 +565,14 @@ static void mp_cable(const int16_t *xy,int sections)
 }
 static void mp_notes(void)
 {
-    dx_quad(118,223,176,204,249,210,246,253,0x884839);
-    dx_quad(125,221,187,203,246,226,145,249,0xeea76d);
-    dx_quad(131,221,182,205,239,226,155,246,0xffc087);
+    DX_PAINT(0,0,
+        DX_QUAD(118,223,176,204,249,210,246,253,0x884839),
+        DX_QUAD(125,221,187,203,246,226,145,249,0xeea76d),
+        DX_QUAD(131,221,182,205,239,226,155,246,0xffc087));
     for(int j=0;j<6;j++){
         int x=128+4*j,y=223+4*j;
-        dx_oval(x,y,2,1,MP_WINE);
-        dx_line(x+7,y-1,x+57,y-16,0xc7886a);
+        DX_PAINT(x,y-16,
+            DX_OVAL(0,16,2,1,MP_WINE),DX_LINE(7,15,57,0,0xc7886a));
         for(int i=0;i<2;i++){
             int a=x+13+i*19,b=y-3-i*6;
             for(int k=0;k<14;k++){
@@ -586,7 +593,8 @@ static void mp_notes(void)
 static void mp_desk(void)
 {
     if(!dx_clip(176,64))return;
-    dx_grad(0,203,240,37,0x451724,0x904029);
+    DX_PAINT(0,0,
+        DX_GRAD(0,203,240,37,0x451724,0x904029));
     mp_dust(0,203,240,37,501,0xff985c,36);
     for(int j=0;j<114;j++){
         unsigned n=dx_rand(j+9);
@@ -606,20 +614,20 @@ static void mp_desk(void)
         MP_D(LINE,15,-4,22,-5,0xa75a37));
     mp_cassette();mp_notes();
     /* The coffee cup just enters frame at right, below the fourth cap. */
-    dx_oval(238,222,22,10,MP_WINE);
-    dx_grad(219,184,21,39,0xe59055,0x8d4935);
-    dx_oval(239,221,20,7,0xbc6837);
-    MP_DRAW(236,183,
-        MP_D(BOX,-16,1,3,38,MP_GOLD),MP_D(BOX,-12,1,1,41,0xfbb575),
-        MP_D(OVAL,2,0,19,6,0xff9f57),MP_D(OVAL,2,-1,18,6,MP_BONE),
-        MP_D(OVAL,3,-1,17,5,0x763123),MP_D(OVAL,4,0,16,4,0x28101c),
-        MP_D(BOX,-11,0,6,1,0x974024),MP_D(BOX,-12,-5,6,1,MP_WHITE));
+    DX_PAINT(0,0,
+        DX_OVAL(238,222,22,10,MP_WINE),DX_GRAD(219,184,21,39,0xe59055,0x8d4935),
+        DX_OVAL(239,221,20,7,0xbc6837),DX_BOX(220,184,3,38,MP_GOLD),
+        DX_BOX(224,184,1,41,0xfbb575),DX_OVAL(238,183,19,6,0xff9f57),
+        DX_OVAL(238,182,18,6,MP_BONE),DX_OVAL(239,182,17,5,0x763123),
+        DX_OVAL(240,183,16,4,0x28101c),DX_BOX(225,183,6,1,0x974024),
+        DX_BOX(224,178,6,1,MP_WHITE));
     mp_dust(219,190,21,32,62,MP_HONEY,52);
 }
 static void dx_mixporter(const Dx *s)
 {
     if(dx_still(s)){
-        dx_grad(0,0,240,240,0x532531,0x371720);
+        DX_PAINT(0,0,
+            DX_GRAD(0,0,240,240,0x532531,0x371720));
         if(dx_clip(0,70)){mp_backwall(s);mp_speaker();}
         mp_housing(s);
         mp_bridge(s,0);

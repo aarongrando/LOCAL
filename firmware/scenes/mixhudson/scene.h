@@ -80,8 +80,7 @@ static void mh_ceiling(void)
         MH_PLANE(1),164,56,240,34,240,44,164,67,
         MH_LINE(5),166,65,239,43,MH_LINE(5),81,47,162,60
     );
-    dx_oval(194,42,6,13,0x572429);
-    dx_oval(194,42,4,11,0x793b2a);
+    DX_PAINT(194,42,DX_OVAL(0,0,6,13,0x572429),DX_OVAL(0,0,4,11,0x793b2a));
     mh_beam(13,-1,195,43,13);
     mh_beam(93,-20,241,43,15);
     MH_PAINT(
@@ -192,8 +191,7 @@ static void mh_room(void)
     dx_grad(0,36,82,143,0x80414a,0xb37252);
     dx_grad(14,36,68,130,0x7a474a,0xdd945b);
     dx_grad(224,38,16,132,0x784453,0xdb8b60);
-    dx_glow(16,82,30,59,0xffb45c,121);
-    dx_glow(75,84,29,45,0xffca6e,72);
+    DX_PAINT(0,0,DX_GLOW(16,82,30,59,0xffb45c,121),DX_GLOW(75,84,29,45,0xffca6e,72));
     for (int i=0;i<33;i++) {
         int x=46+i,y=84-i*2/3;
         dx_wash(x,y,1,2,0xffb859,64+i*2);
@@ -542,6 +540,7 @@ static void mh_bead(int x,int y,int r,int type,int mute)
 }
 static void mh_brass(int x,int y)
 {
+    if (!dx_clip(y-2,5)) return;
     DX_PAINT(x-3,y-2,
         DX_BOX(1,0,5,5,0x28111e),DX_BOX(0,1,7,3,0x46201f),DX_BOX(1,1,5,2,0x995125),
         DX_BOX(1,1,2,1,0xffda7d),DX_PX(5,2,0xfc9828));
@@ -559,19 +558,32 @@ static void mh_lens(const Dx *s,int x,int y,int index,int power,int tilt,int mut
     int w=radii[index][0],h=radii[index][1];
     if (!dx_clip(y-h-5,2*h+11)) return;
     const uint32_t *c=mh_glass[index];
-    uint32_t color[17];
+    /* Seventeen inks, each also weighted once for the glass. */
+    int opacity=215+power/5,clear=mute?0:326;
+    DxPixel ink[17];
+#ifdef DX_RGB565
+    uint32_t veil[17],weight=(opacity+4)>>3;
+#define MH_TINT(old,v) dx_pack(dx_spread(old)*(32-weight)+veil[v])
+#else
+#define MH_TINT(old,v) dx_blend(old,ink[v],opacity)
+#endif
     for (int i=0;i<=16;i++) {
         int k=i<16 ? i/4 : 3;
         uint32_t value=dx_mix(c[k],c[k+1],(i-k*4)*64);
-        color[i]=mute ? dx_mix(0x160e20,dx_mix(value,0x767085,158),39+i*7):value;
+        ink[i]=dx_ink(mute ? dx_mix(0x160e20,dx_mix(value,0x767085,158),39+i*7):value);
+#ifdef DX_RGB565
+        veil[i]=dx_spread(ink[i])*weight+DX_ROUND_565;
+#endif
     }
     int gleam=s->focus==index;
     /* Across a bead every row shares the same refraction, swirl and
      * waterline at a given x. Keep integer rounding at the old points. */
-    struct {int8_t x,arc,light;} col[39];
+    struct {int16_t square;int8_t x,tone,arc,light;} col[39];
     for(int i=-w;i<=w;i++){
         int rx=i*22/w,u=rx+tilt+2*index;
         col[i+w].x=rx;
+        col[i+w].square=rx*rx;
+        col[i+w].tone=5+rx/11;
         col[i+w].arc=u/2+dx_wave(u+index*13)/44;
         col[i+w].light=18-(power*36)/127-u/3+dx_wave(u+7)/50;
     }
@@ -581,41 +593,60 @@ static void mh_lens(const Dx *s,int x,int y,int index,int power,int tilt,int mut
         int r=dx_root(((w*w+13)*h*h-j*j*w*w)/(h*h));
         int a=x+(tilt*j)/y+dx_wave(j+index*7)/116;
         int row=y+j;
+        /* The outline is opaque, and so is all of the first and last row. */
+        if (k==22) {
+            dx_stamp(a-r,row,2*r+1,1,ink[0]);
+            continue;
+        }
         DxPixel *dest=dx_row(row)+a;
-        for (int i=-r;i<=r;i++) {
-            int rx=col[i+w].x;
-            int depth=rx*rx+ry*ry;
-            int swirl=ry+col[i+w].arc;
-            int light=col[i+w].light;
-            int v=5+ry/7+rx/11;
-            if (swirl>0 && swirl<7) v+=2;
-            if (swirl>12 || (swirl> -13 && swirl< -9)) ++v;
-            if (ry>=light && depth<405) v+=3;
-            if ((ry==light || ry==light+1) && depth<380) v+=2;
-            if (depth>325) v+=ry>0?1:-1;
-            if (depth>391) v-=3;
-            if (i==0 && k>13) v--;
-            unsigned n=dx_rand((j+27)*67+i+index*531);
-            if ((n&15)==0) v-=2;
-            if ((n&31)==1) v+=2+(n>>6&3);
-            if ((n&127)==17) v=14;
-            if (depth>279 && ry< -9 && rx< -3 && rx> -13) v+=3;
-            if (depth>274 && depth<320 && ry>0 && rx<7) ++v;
-            if (depth>352 && rx>11 && ry< -6) v+=4;
-            if (i==-r || i==r || j==-h || j==h) v=0;
-            v=dx_clamp(v,0,16);
-            DxPixel ink=dx_ink(color[v]);
-            if((unsigned)(a+i)<240u)
-                dest[i]=depth<326 && !mute?dx_blend(dest[i],ink,215+power/5):ink;
+        dest[-r]=dest[r]=ink[0];
+        int lit=ry/7;
+        /* The centre column darkens near both poles. */
+        col[w].tone=5-(k>13);
+        /* dx_rand of consecutive numbers below 65536. Its first product
+         * goes up by the same step for each pixel. */
+        unsigned seed=((j+27)*67-r+index*531)*0x7feb352du;
+        DxPixel *to=dest+1-r;
+        for (int i=w+1-r;i<w+r;i++,to++) {
+            int depth=col[i].square+ry*ry;
+            int v=lit+col[i].tone,swirl=ry+col[i].arc;
+            if ((unsigned)(swirl-1)<6) v+=2;
+            if (swirl>12 || (unsigned)(swirl+12)<3) ++v;
+            int water=ry-col[i].light,late=0;
+            if (water>=0) v+=water<2?5:3;
+            /* Fresnel light belongs to the outer curve only. */
+            if (depth>274) {
+                int rx=col[i].x;
+                if (water>=0) {
+                    if (depth>=405) v-=3;
+                    if (water<2 && depth>=380) v-=2;
+                }
+                if (depth>325) v+=ry>0?1:-1;
+                if (depth>391) v-=3;
+                if (depth>279 && ry< -9 && rx< -3 && rx> -13) late=3;
+                if (depth<320 && ry>0 && rx<7) ++late;
+                if (depth>352 && rx>11 && ry< -6) late+=4;
+            }
+            seed+=0x7feb352du;
+            unsigned n=(seed^(seed>>15))*0x846ca68bu;
+            n^=n>>16;
+            if ((n&15)<2) {
+                if ((n&15)==0) v-=2;
+                else if ((n&31)==1) v+=2+(n>>6&3);
+                else if ((n&127)==17) v=14;
+            }
+            v+=late;
+            if (v<0) v=0;
+            if (v>16) v=16;
+            *to=depth<clear?MH_TINT(*to,v):ink[v];
         }
+#undef MH_TINT
         int l=a-r+1, b=a+r-1;
-        if (k<22) {
-            dx_px(l,row,color[ry>0?13:7]);
-            dx_px(b,row,color[ry>0?5:10]);
-        }
-        if (k>15 && k<22) {
-            dx_px(l+1,row,color[ry>0?16:10]);
-            dx_px(b-1,row,color[ry<0?15:9]);
+        dx_px_ink(l,row,ink[ry>0?13:7]);
+        dx_px_ink(b,row,ink[ry>0?5:10]);
+        if (k>15) {
+            dx_px_ink(l+1,row,ink[ry>0?16:10]);
+            dx_px_ink(b-1,row,ink[ry<0?15:9]);
         }
     }
     if (mute) {
@@ -631,8 +662,7 @@ static void mh_lens(const Dx *s,int x,int y,int index,int power,int tilt,int mut
     dx_glow(a,b,6,6,0xffc34b,104+power);
     dx_line(p-2,q-3,p+2,q+1,c[4]);
     dx_line(p-2,q-2,p+2,q+2,0xfffce0);
-    dx_line(a-2,b-2,a+2,b+1,0xffedb3);
-    dx_box(a-1,b-1,2,2,0xfffdf2);
+    DX_PAINT(a-2,b-2,DX_LINE(0,0,4,3,0xffedb3),DX_BOX(1,1,2,2,0xfffdf2));
     dx_px(p+3,q-1,c[4]);
     dx_px(p+2,q-2,0xffffff);
     dx_px(a-5,b-1,c[4]);
@@ -648,8 +678,7 @@ static void mh_lens(const Dx *s,int x,int y,int index,int power,int tilt,int mut
     dx_line(x-10,y-h+6,x-7,y-h+4,c[3]);
     dx_px(x-8,y-h+5,c[4]);
     if (power>94 || gleam) {
-        dx_line(p,q-3,p,q+3,0xffface);
-        dx_box(p-2,q,5,1,0xffffff);
+        DX_PAINT(p-2,q-3,DX_LINE(2,0,2,6,0xffface),DX_BOX(0,3,5,1,0xffffff));
     }
 }
 
@@ -665,12 +694,32 @@ static void mh_pool(int i,int swing,int height,int power)
     dx_glow(x,y,w+6,17,c[3],42+power/2);
     for (int j=-w;j<w;j++) {
         int b=y-(2*j)/3+dx_wave(j+9)/41;
+        /* The slant leaves most columns out of any one strip. */
+        if (!dx_clip(b-4,13) || !dx_near(x+j,0)) continue;
         int a=(w*w-j*j)*(power+48)/(w*w);
         int gap=(w*w-j*j)*4/(w*w);
         dx_wash(x+j,b-gap,1,2*gap+1,c[3],a/3);
         dx_wash(x+j,b-gap,1,2,c[3],a);
         dx_wash(x+j,b+gap,1,1,c[4],a*2/3);
         dx_wash(x+j,b+gap+3,1,2,c[2],a/2);
+    }
+}
+
+/* Three threads hang side by side. They lean by the same amount at any
+ * height, on the same ties as dx_line, and never share a pixel. */
+static void mh_cord(int x,int lean,int h,int mute)
+{
+    int side=lean<0?-1:1,wide=lean*side,bottom=h<dx_y1-1?h:dx_y1-1;
+    int error=h/2+dx_y0*wide;
+    DxPixel *p=dx_row(dx_y0)+x+side*(error/h);
+    DxPixel gold=mute?dx_ink(0x7d5a43):dx_ink(0xd69142);
+    error%=h;
+    for (int y=dx_y0;y<=bottom;y++,p+=240) {
+        p[-1]=dx_ink(0x271320);
+        p[0]=gold;
+        p[1]=dx_ink(0x382126);
+        error+=wide;
+        if (error>=h) {error-=h;p+=side;}
     }
 }
 
@@ -690,9 +739,7 @@ static void mh_strand(const Dx *s,int i,int foreground)
     }
     if (!dx_clip(0,y+h+31)) return;
     int knot=anchor+swing*(y-h)/y;
-    dx_line(anchor-1,0,knot-1,y-h,0x271320);
-    dx_line(anchor+1,0,knot+1,y-h,0x382126);
-    dx_line(anchor,0,knot,y-h,mute ? 0x7d5a43:0xd69142);
+    if (dx_y0<=y-h) mh_cord(anchor,knot-anchor,y-h,mute);
     dx_line(x+swing*h/y,y+h,x+swing*(h+27)/y,y+h+27,0xf6b648);
     static const uint8_t shades[][5]={
         {5,4,0,0,0},{5,2,3,5,1},{1,4,2,4,2},{4,1,0,1,3}

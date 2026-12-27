@@ -32,6 +32,7 @@
 #include "stmlib/stmlib.h"
 #include "stmlib/utils/random.h"
 
+#include "plaits/dsp/dsp.h"
 #include "plaits/dsp/fm/dx_units.h"
 #include "plaits/dsp/fm/patch.h"
 #include "plaits/dsp/oscillator/sine_oscillator.h"
@@ -95,20 +96,34 @@ class Lfo {
     delay_phase_ = 0.0f;
   }
   
-  inline void Step(float scale) {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  __attribute__((always_inline))
+#endif
+  inline void Advance(float scale) {
     phase_ += scale * frequency_;
     if (phase_ >= 1.0f) {
       phase_ -= 1.0f;
       random_value_ = stmlib::Random::GetFloat();
     }
-    value_ = value();
-    
     delay_phase_ += scale * delay_increment_[(delay_phase_ < 0.5f) ? 0 : 1];
-    if (delay_phase_ >= 1.0f) {
-      delay_phase_ = 1.0f;
-    }
+    delay_phase_ = FiniteMin(delay_phase_, 1.0f);
+  }
+
+  inline void Evaluate() {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // value_ is consumed only by pitch_mod and amp_mod. The shared
+    // delay ramp mutes both through the first half of the delay.
+    value_ = delay_phase_ > 0.5f ? value() : 0.5f;
+#else
+    value_ = value();
+#endif
   }
   
+  inline void Step(float scale) {
+    Advance(scale);
+    Evaluate();
+  }
+
   inline void Scrub(float sample) {
     float phase = sample * frequency_;
     MAKE_INTEGRAL_FRACTIONAL(phase)
@@ -132,7 +147,7 @@ class Lfo {
   inline float value() const {
     switch (waveform_) {
       case WAVEFORM_TRIANGLE:
-        return 2.0f * (phase_ < 0.5f ? 0.5f - phase_ : phase_ - 0.5f);
+        return 2.0f * __builtin_fabsf(phase_ - 0.5f);
 
       case WAVEFORM_RAMP_DOWN:
         return 1.0f - phase_;
@@ -144,6 +159,8 @@ class Lfo {
         return phase_ < 0.5f ? 0.0f : 1.0f;
 
       case WAVEFORM_SINE:
+        // An unsynced LFO may retain a long-running phase. Wrap it
+        // before converting the sine table index to an integer.
         return 0.5f + 0.5f * Sine(phase_ + 0.5f);
 
       case WAVEFORM_S_AND_H:
@@ -153,9 +170,13 @@ class Lfo {
   }
   
   inline float delay_ramp() const {
-    return delay_phase_ < 0.5f ? 0.0f : (delay_phase_ - 0.5f) * 2.0f;
+    return FiniteMax(0.0f, (delay_phase_ - 0.5f) * 2.0f);
   }
   
+  inline bool modulated() const {
+    return delay_phase_ > 0.5f && (pitch_mod_depth_ != 0.0f || amp_mod_depth_ != 0.0f);
+  }
+
   inline float pitch_mod() const {
     return (value_ - 0.5f) * delay_ramp() * pitch_mod_depth_;
   }

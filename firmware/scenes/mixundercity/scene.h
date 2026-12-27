@@ -27,9 +27,9 @@ static void um_chart(void)
         {95,135,11,16},{41,184,18,5},{159,75,8,6},{22,113,5,8}
     };
     if(!dx_clip(0,193))return;
-    dx_grad(0,0,190,193,0x975338,0xefab65);
-    dx_glow(85,111,154,127,0xffebaf,202);
-    dx_glow(153,71,73,107,0x718c7d,115);
+    DX_PAINT(0,0,
+        DX_GRAD(0,0,190,193,0x975338,0xefab65),DX_GLOW(85,111,154,127,0xffebaf,202),
+        DX_GLOW(153,71,73,107,0x718c7d,115));
     for(unsigned i=0;i<sizeof parks/sizeof parks[0];i++) {
         const uint8_t *p=parks[i];
         dx_wash(p[0],p[1],p[2],p[3],0x686e37,103);
@@ -74,7 +74,8 @@ static void um_chart(void)
 
 static uint32_t um_ink(int i)
 {
-    static const uint32_t paint[]={0xce4114,0x183983,0x0a613e,0x84243d};
+    /* Blue, amber, red and forest green: the glass in Hudson in subway colors. */
+    static const uint32_t paint[]={0x183983,0xc8690a,0xc0181e,0x137022};
     return paint[i];
 }
 
@@ -87,7 +88,7 @@ static void um_route(const Dx *s,int i,int live)
     uint32_t color=um_ink(i);
     uint32_t ink=mute?dx_mix(0x594942,color,56):color;
     uint32_t edge=dx_mix(ink,0x0d0f28,112);
-    static const uint32_t light[]={0xff751d,0x288ee6,0x20bf83,0xe94564};
+    static const uint32_t light[]={0x288ee6,0xffab1a,0xff4a28,0x3cc83c};
     uint32_t fire=light[i];
     int start=dx_clamp(s->y0,top,base),end=dx_clamp(s->y1,top,base);
     for(int y=start;y<end;y++) {
@@ -179,25 +180,24 @@ static void um_case(void)
         if(dx_clip(0,42)){
             dx_box(x,0,1,a,tile);
             dx_box(x,a-22,1,11,jade);
-            dx_px(x,a-32,0x412331);
-            dx_px(x,a-23,0x4e2e2d);
+            DX_PAINT(x,a-32,
+                DX_PX(0,0,0x412331),DX_PX(0,9,0x4e2e2d));
             if(r&4)dx_px(x,a-18,0x22514b);
             um_edge(x,a-12,c,r);
-            dx_box(x,a+1,1,1,0x764532);
-            dx_wash(x,a+2,1,3,0x351326,77);
+            DX_PAINT(x,a,
+                DX_BOX(0,1,1,1,0x764532),DX_WASH(0,2,1,3,0x351326,77));
         }
         if(dx_clip(176,64)) {
             dx_box(x,b,1,62,tile);
             dx_box(x,b+9,1,13,jade);
-            dx_box(x,b+13,1,4,0x0d252b);
-            dx_px(x,b+22,0x47262b);
-            dx_px(x,b+34,0x43272c);
+            DX_PAINT(x,b,
+                DX_BOX(0,13,1,4,0x0d252b),DX_PX(0,22,0x47262b),DX_PX(0,34,0x43272c));
             if(r&8)dx_px(x,b+23,0xe2ae71);
             if((r&63)<11)dx_box(x,b+24+(r>>16&3),1,1+(r>>11&3),0x955232);
             if(x%11==2)dx_box(x,b+24,1,9,0xe2a95c);
             um_edge(x,b,c,r>>6);
-            dx_box(x,b-1,1,1,0xffbe6f);
-            dx_wash(x,b-4,1,3,0xf57627,68);
+            DX_PAINT(x,b-4,
+                DX_BOX(0,3,1,1,0xffbe6f),DX_WASH(0,0,1,3,0xf57627,68));
         }
     }
     for(int i=0;i<2;i++) {
@@ -254,8 +254,8 @@ static void um_glass(void)
     }
     for(int j=0;j<3;j++) {
         int x=j==0?19:j==1?159:12,y=j==0?33:j==1?99:172;
-        dx_line(x,y,x+22,y-17,0xfed484);
-        dx_line(x+3,y+4,x+15,y-7,0xffe4aa);
+        DX_PAINT(x,y-17,
+            DX_LINE(0,17,22,0,0xfed484),DX_LINE(3,21,15,10,0xffe4aa));
     }
 }
 
@@ -268,9 +268,9 @@ static void um_station(const Dx *s)
     if(dx_clip(0,123)){
         for(int j=0;j<5;j++){
             int y=41+j*18;
-            dx_line(192,y,239,y-10,0x462237);
-            dx_line(192,y+1,239,y-9,0x392136);
-            dx_line(192,y+8,239,y-2,0x22162e);
+            DX_PAINT(0,y-10,
+                DX_LINE(192,10,239,0,0x462237),DX_LINE(192,11,239,1,0x392136),
+                DX_LINE(192,18,239,8,0x22162e));
         }
         UM_PAINT(
             UM_LINE(210,93,239,86,0x517a77),
@@ -308,8 +308,8 @@ static void um_station(const Dx *s)
             int f=dx_clamp(221-d*d*2,0,221);
             uint32_t side=dx_mix(0x705861,0xffaf5b,f);
             dx_box(x,y,1,47,side);
-            dx_box(x,y+2,1,1,0x301629);
-            dx_box(x,y+5,1,1,0x31182c);
+            DX_PAINT(x,y,
+                DX_BOX(0,2,1,1,0x301629),DX_BOX(0,5,1,1,0x31182c));
             dx_px(x,y+4,dx_mix(0x99604b,0xffed98,f));
             dx_px(x,y+7,dx_mix(0xc39571,0xfde99d,f));
             for(int j=0;j<5;j++){
@@ -347,7 +347,8 @@ static void um_station(const Dx *s)
             DX_GLOW(227,147,15,10,0xf2aa66,65));
     }
     if(!dx_clip(164,76))return;
-    dx_grad(194,166,46,74,0x572934,0x23172b);
+    DX_PAINT(0,0,
+        DX_GRAD(194,166,46,74,0x572934,0x23172b));
     for(int y=166;y<240;y++){
         unsigned r=dx_rand(y+77);
         int a=222+(int)(r%5)-2,b=dx_wave(s->t/4+y*11)/96;
@@ -359,8 +360,8 @@ static void um_station(const Dx *s)
     for(int y=180;y<240;y+=15)dx_line(194,y,239,y+5,0x231023);
     for(int x=194;x<240;x++){
         int y=166+(x-194)/8;
-        dx_box(x,y,1,6,0xea8121);
-        dx_px(x,y,0xffc348);
+        DX_PAINT(x,y,
+            DX_BOX(0,0,1,6,0xea8121),DX_PX(0,0,0xffc348));
         dx_px(x,y+2+(x&1),0x954324);
         dx_px(x,y+5,0xac5024);
     }
@@ -375,22 +376,22 @@ static void um_column(void)
     );
     for(int i=0;i<12;i++){
         int y=31+i*18;
-        dx_disc(192,y,2,0x131021);
-        dx_box(191,y-1,2,2,0x744539);
-        dx_px(191,y-1,0xf6a861);
+        DX_PAINT(0,y-1,
+            DX_DISC(192,1,2,0x131021),DX_BOX(191,0,2,2,0x744539),
+            DX_PX(191,0,0xf6a861));
     }
     if(!dx_clip(0,34))return;
     for(int y=0;y<33;y++){
         int w=8+(32-y)*(32-y)/59;
         dx_box(183,y,w,1,0x412137);
         dx_box(185,y,w-4,1,0x9f6241);
-        dx_box(183+w-4,y,1,1,0xf5bb6f);
-        dx_box(182+w-5,y,1,1,0x593531);
-        dx_px(184+w/2,y,0x593531);
-        dx_px(183+w/2,y,0xe1a25d);
+        DX_PAINT(w,y,
+            DX_BOX(179,0,1,1,0xf5bb6f),DX_BOX(177,0,1,1,0x593531));
+        DX_PAINT(w/2,y,
+            DX_PX(184,0,0x593531),DX_PX(183,0,0xe1a25d));
     }
-    dx_box(181,24,15,4,0x3e2030);
-    dx_box(181,25,15,1,0xf2a85c);
+    DX_PAINT(0,0,
+        DX_BOX(181,24,15,4,0x3e2030),DX_BOX(181,25,15,1,0xf2a85c));
 }
 
 

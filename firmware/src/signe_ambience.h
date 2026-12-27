@@ -3,7 +3,6 @@
  * closer together. INSTRUMENT LEVEL trims the band before this mix.
  * Added on CPU0 to the finished mix, so USB records it and the MASTER knob
  * moves it, while the FX filter sweeps the band alone. */
-#include "signe_ambience_map.h"
 enum { SG_AMB_LOOPS=2, SG_AMB_VOICES=3, SG_AMB_LEVEL=64 };
 typedef struct { uint32_t at, n; uint16_t step; int16_t p; uint8_t i, loop; uint16_t bytes; } sg_amb_item;
 /* Publish one phase so the mixer sees a complete transition even
@@ -11,52 +10,7 @@ typedef struct { uint32_t at, n; uint16_t step; int16_t p; uint8_t i, loop; uint
 enum { SG_AMB_BAND, SG_AMB_COUNT, SG_AMB_PICKUP };
 static volatile struct { uint8_t place, air, weight, level, on, phase, filter, car, train, attenuation; } sg_amb;
 
-#ifdef SIGNE_HOST
-static const uint8_t *sg_amb_flash;             /* the sample file, when a test or a render supplies it */
-static const uint8_t *sg_amb_ptr(uint32_t off)
-{
-    return sg_amb_flash+(off<0x97000u?off-0x93000u:off-0xb1000u+0x4000u);
-}
-#else
-static const uint8_t *sg_amb_ptr(uint32_t off) { return fm1_xip_ptr(off); }
-#endif
-/* The journal reads through SPI. The audio engine needs direct, cached
- * reads instead. Only enable these after the chip and bank are identified. */
-enum { SA_UNREAD, SA_BLANK, SA_OTHER, SA_PENDING, SA_OLD, SA_BAD_WINDOW, SA_BAD_A, SA_BAD_B, SA_VALID };
-static unsigned sg_amb_tag(const uint32_t *tail)
-{
-    if(tail[0]==0x57414753u) return SA_PENDING;
-    if((tail[0]&tail[1]&tail[2]&tail[3])==0xffffffffu) return SA_BLANK;
-    if(tail[0]!=0x4d414753u) return SA_OTHER;
-    return tail[1]==SG_AMB_ID && tail[2]==SA_ITEMS && tail[3]==SG_AMB_DIR?SA_VALID:SA_OLD;
-}
-#ifdef SIGNE_HOST
-static unsigned sg_amb_status(void)
-{
-    return sg_amb_flash?sg_amb_tag((const uint32_t *)sg_amb_ptr(SG_AMB_TAIL)):SA_UNREAD;
-}
-#else
-static uint8_t sg_amb_bank;
-static unsigned sg_amb_status(void) { return sg_amb_bank; }
-/* Once at boot with the worker parked and before audio starts. The
- * signature is read through SPI, independently of the memory mapping.
- * Validate both regions, including the sample directory, before decoding. */
-static void sg_amb_boot(void)
-{
-    uint32_t tail[4];
-    if(FL_FAR(fl_read_ram)(SG_AMB_TAIL,(uint8_t *)tail,sizeof tail)) return;
-    sg_amb_bank=sg_amb_tag(tail);
-    if(sg_amb_bank!=SA_VALID) return;
-    fl_plain_window_init();
-    if(sg_amb_tag((const uint32_t *)sg_amb_ptr(SG_AMB_TAIL))!=SA_VALID)
-        sg_amb_bank=SA_BAD_WINDOW;
-    else if(FL_FAR(crc32)(sg_amb_ptr(0x93000u),0x4000u)!=SG_AMB_CRC_A)
-        sg_amb_bank=SA_BAD_A;
-    else if(FL_FAR(crc32)(sg_amb_ptr(0xb1000u),SG_AMB_TAIL-0xb1000u)!=SG_AMB_CRC_B)
-        sg_amb_bank=SA_BAD_B;
-}
-#endif
-static int sg_amb_here(void) { return sg_amb_status()==SA_VALID; }
+#include "signe_media_probe.h"
 /* Two recordings of different lengths run under one passing sound. Keep
  * the broad wash near the middle and the quieter texture off to one side.
  * Gains are per recording, before pan. The gap is in tenths of a second.

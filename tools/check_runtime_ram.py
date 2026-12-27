@@ -23,6 +23,8 @@ SCANNER_RAM_SYMBOL_ALLOWLIST = (
     "fm1_timer5_irq", "fm1_input_tick", "fm1__led_lines", "fm1__sr_bit",
     "fm1__sr_latch", "fm1__sr_word", "fm1__rows", "fm1__key",
     "fm1__keys", "fm1__frame",
+    # LOCAL's LCD queue, one step for both of its interrupts.
+    "fm1_lcd_irq",
 )
 SCANNER_REQUIRED_ROOTS = ("fm1_timer5_irq", "fm1_input_tick", "fm1__sr_word")
 SMK_SCANNER_ROOTS = ("fm1_timer5_irq", "fm1_input_tick")
@@ -36,9 +38,16 @@ SCANNER_INLINE_LEAVES = (
     "fm1_timer5_usb_phase_next",
 )
 VCF_RAM_SYMBOL_ALLOWLIST = (
-    "_ZN6plaits23VariableShapeOscillator6RenderILb0ELb0ELb0EEEvfffffPfm",
     "_ZN6plaits22VirtualAnalogVCFEngine6RenderERKNS_16EngineParametersEPfS4_mPb",
 )
+# The held filter runs in RAM. Prepare dispatches both oscillator paths
+# directly in flash, without the old Render<false, false, false> RAM stub.
+VCF_PREPARE = "_ZN6plaits22VirtualAnalogVCFEngine7PrepareEPS0_RKNS_16EngineParametersEPfS5_mPNS0_12CoefficientsE"
+VCF_OSCILLATOR = "_ZN6plaitsL16RenderOscillatorEPNS_23VariableShapeOscillatorEfffNS_7RunModeEfPfS3_m"
+VCF_HELD = "_ZN6plaits23VariableShapeOscillator10RenderHeldILb0EEEvPS0_NS_7RunModeEfPfm"
+VCF_MOVING = "_ZN6plaits23VariableShapeOscillator15RenderMovingXipEPS0_fffffPfm"
+VCF_XIP_EDGES = ((VCF_PREPARE, VCF_OSCILLATOR), (VCF_OSCILLATOR, VCF_HELD),
+                 (VCF_OSCILLATOR, VCF_MOVING))
 
 POLICY_PATH = "firmware/src/instrument_pipeline_policy.h"
 INPUT_PATH = "firmware/hal/fm1_input.h"
@@ -422,9 +431,9 @@ def _pin_mismatch(errors: list[str], name: str, digest: str) -> None:
 
 
 # pi32v2-llvm scanner listings for the FM-1.
-LLVM_SHIFT_BIT_BODY = "406ee1f77abbc5c446c2111be1d7cb1c81c078ee66df669c339eb564522212de"
-LLVM_SHIFT_LATCH_BODY = "ef85bb4f8e71b12e9e63a3953e7f9f779995a9c21f9a2d4e4e4d9d1091297322"
-LLVM_INCREMENTAL_SHIFT_TICK_BODY = "e246e3e5f8d3a5916c8afa552a0b51c4601a952245f66d49827ea58b8c01c64b"
+LLVM_SHIFT_BIT_BODY = "ba9bbf99cfe8aaaa977f4052a0d117031ed2fdf4606be6e5aa7e8fffda9eec3a"
+LLVM_SHIFT_LATCH_BODY = "59b855e4d2604b3f4a33bf99c643cee5b75342242eed150e2095da9eb2d971a7"
+LLVM_INCREMENTAL_SHIFT_TICK_BODY = "f63577cddadfb59164eeecec27aa56dc7be6d82bcaed9593416b094834de0a09"
 
 
 def _shadow_gpio_codegen_llvm(body, errors: list[str], *, compact: bool, expired_pwm: bool,
@@ -628,7 +637,7 @@ def audit_scanner(candidate: Path, require_original_gpio: bool = True,
 
 
 def audit_vcf(candidate: Path, overrides: dict[str, int] | None = None) -> dict[str, Any]:
-    """Check exact VCF render symbols and decoded direct edges in RAM audio."""
+    """Check the RAM filter and the direct oscillator calls in flash."""
     candidate = Path(candidate).resolve()
     errors: list[str] = []
     symbols, disassembly, hashes = _read_linked(candidate, errors)
@@ -649,23 +658,41 @@ def audit_vcf(candidate: Path, overrides: dict[str, int] | None = None) -> dict[
     edges: list[dict[str, Any]] = []
     unresolved: list[str] = []
     bodies = _disassembly_bodies(disassembly)
+    xip_functions = {}
+    for name in (VCF_PREPARE, VCF_OSCILLATOR, VCF_HELD, VCF_MOVING):
+        symbol = symbols.get(name)
+        if not symbol or not symbol[2] or not bodies.get(name):
+            errors.append("missing required VCF XIP function or body: " + name)
+            continue
+        address, section, _ = symbol
+        if section != ".text" or lo <= address < hi:
+            errors.append("VCF oscillator code must run in XIP: " + name)
+        xip_functions[name] = address
+    missing = set(VCF_XIP_EDGES)
     current = ""
     for line in disassembly.splitlines():
         label = re.fullmatch(r"([A-Za-z_.$][\w.$]*):", line.strip())
         if label:
             current = label[1]
-        if current not in VCF_RAM_SYMBOL_ALLOWLIST:
+        if current not in VCF_RAM_SYMBOL_ALLOWLIST and current not in (VCF_PREPARE, VCF_OSCILLATOR):
             continue
-        if re.search(r"\b(?:call[a-z0-9_]*|goto)\s+r\d+\b", line):
-            unresolved.append(line.strip())
         target = re.search(
             r"\b(?:call[a-z0-9_]*|goto)\b[^<]*<([^:>]+):\s*([0-9a-fA-F]+)\s*>",
             line)
+        if current in (VCF_PREPARE, VCF_OSCILLATOR):
+            if target and xip_functions.get(target[1].strip()) == int(target[2], 16):
+                missing.discard((current, target[1].strip()))
+            continue
+        if re.search(r"\b(?:call[a-z0-9_]*|goto)\s+r\d+\b", line):
+            unresolved.append(line.strip())
         if target:
             address = int(target[2], 16)
             edges.append({"from": current, "to": target[1].strip(), "address": address})
             if not bounds or not lo <= address < hi:
                 errors.append("VCF direct edge escapes RAM group: " + line.strip())
+
+    for caller, callee in sorted(missing):
+        errors.append(f"missing direct VCF XIP edge: {caller} -> {callee}")
 
     for name in VCF_RAM_SYMBOL_ALLOWLIST:
         if name not in bodies:
@@ -687,6 +714,7 @@ def audit_vcf(candidate: Path, overrides: dict[str, int] | None = None) -> dict[
         "ram_audio_start": lo if bounds else None,
         "ram_audio_end": hi if bounds else None,
         "functions": functions,
+        "xip_functions": xip_functions,
         "direct_edges": edges,
         "unresolved_decoded_register_edges": unresolved,
         "selector_values": selector_values,

@@ -19,17 +19,16 @@ static void mg_record(void)
     ps_face(p,1,1,61,36,0x221424);
     ps_face(p,2,2,22,1,MP_COPPER);
     for(int j=0;j<3;j++)ps_face(p,42,4+2*j,16-3*j,1,j?MG_WORN:MG_CHROME);
-    dx_oval(166,35,6,7,0x512a29);
-    dx_oval(164,34,6,7,PS_INK);
-    dx_quad(154,45,164,39,177,51,145,55,MG_PLUM);
-    MP_DRAW(162,34,
-        MP_D(LINE,-3,-4,4,-6,MG_CHROME),MP_D(LINE,-2,-4,5,-4,MG_WORN),
-        MP_D(LINE,4,-3,9,1,MG_WORN),MP_D(BOX,6,1,2,2,MG_CHROME),
-        MP_D(LINE,4,4,8,3,MG_WORN),MP_D(LINE,8,4,19,4,MG_IVORY),
-        MP_D(LINE,18,4,22,7,MG_BRASS),MP_D(LINE,22,7,19,15,MG_IVORY),
-        MP_D(LINE,12,10,21,15,MG_BRASS),MP_D(LINE,3,8,13,12,MG_WORN),
-        MP_D(BOX,20,7,1,1,MP_WHITE),MP_D(LINE,23,12,29,10,MG_CHROME),
-        MP_D(LINE,23,12,22,16,MG_BRASS),MP_D(LINE,29,10,26,16,MG_WORN));
+    DX_PAINT(0,0,
+        DX_OVAL(166,35,6,7,0x512a29),DX_OVAL(164,34,6,7,PS_INK),
+        DX_QUAD(154,45,164,39,177,51,145,55,MG_PLUM),DX_LINE(159,30,166,28,MG_CHROME),
+        DX_LINE(160,30,167,30,MG_WORN),DX_LINE(166,31,171,35,MG_WORN),
+        DX_BOX(168,35,2,2,MG_CHROME),DX_LINE(166,38,170,37,MG_WORN),
+        DX_LINE(170,38,181,38,MG_IVORY),DX_LINE(180,38,184,41,MG_BRASS),
+        DX_LINE(184,41,181,49,MG_IVORY),DX_LINE(174,44,183,49,MG_BRASS),
+        DX_LINE(165,42,175,46,MG_WORN),DX_BOX(182,41,1,1,MP_WHITE),
+        DX_LINE(185,46,191,44,MG_CHROME),DX_LINE(185,46,184,50,MG_BRASS),
+        DX_LINE(191,44,188,50,MG_WORN));
 }
 /* The shadow of a slatted shade falls across varnish, paper and enamel. */
 static void mg_sun(int left,int row,int n,int width,int heat)
@@ -50,7 +49,8 @@ static void mg_desk(void)
 {
     static const ps_plane board={35,6,-20,6};
     const ps_plane *p=&board;
-    dx_grad(0,0,240,70,0x281523,0x9d4524);
+    DX_PAINT(0,0,
+        DX_GRAD(0,0,240,70,0x281523,0x9d4524));
     mp_dust(0,0,240,69,1750,0xff9d45,57);
     for(int i=0;i<50;i++) {
         unsigned k=dx_rand(i+98);
@@ -74,33 +74,31 @@ static void mg_desk(void)
     dx_box(141,0,69,23,MP_WINE);
     for(int j=-1;j<3;j++) {
         int y=j*9-6;
-        dx_quad(142,y,211,y+5,211,y+10,142,y+5,MP_FLAME);
-        dx_line(142,y+1,211,y+6,MP_HONEY);
-        dx_line(142,y+3,211,y+8,MP_GOLD);
+        DX_PAINT(0,y,
+            DX_QUAD(142,0,211,5,211,10,142,5,MP_FLAME),DX_LINE(142,1,211,6,MP_HONEY),
+            DX_LINE(142,3,211,8,MP_GOLD));
     }
-    dx_box(173,0,3,23,MP_WINE);
-    dx_box(141,0,3,24,MP_NIGHT);
-    dx_glow(157,17,65,45,0xff891a,155);
+    DX_PAINT(0,0,
+        DX_BOX(173,0,3,23,MP_WINE),DX_BOX(141,0,3,24,MP_NIGHT),
+        DX_GLOW(157,17,65,45,0xff891a,155));
     mp_speaker();
     mg_record();
     mg_sun(144,22,6,46,194);
     mp_dust(140,25,65,34,157,MP_GOLD,57);
-    dx_glow(115,31,48,19,MP_FLAME,90);
-    dx_glow(225,50,23,24,MP_FLAME,72);
+    DX_PAINT(0,0,
+        DX_GLOW(115,31,48,19,MP_FLAME,90),DX_GLOW(225,50,23,24,MP_FLAME,72));
 }
 /* Walnut cheeks flank the worn enamel. */
 static void mg_enamel(void)
 {
-    dx_box(0,61,240,179,MP_NIGHT);
-    dx_grad(0,63,240,175,0x234748,0x08242a);
-    dx_box(0,63,240,1,0x9a8658);
-    dx_box(0,64,240,2,0x426158);
-    dx_box(0,237,240,1,0x4b4a39);
+    DX_PAINT(0,0,
+        DX_BOX(0,61,240,179,MP_NIGHT),DX_GRAD(0,63,240,175,0x234748,0x08242a),
+        DX_BOX(0,63,240,1,0x9a8658),DX_BOX(0,64,240,2,0x426158),
+        DX_BOX(0,237,240,1,0x4b4a39));
     for(int j=0;j<2;j++) {
         int x=j?230:0;
-        dx_box(x,58,10,182,MP_NIGHT);
-        dx_grad(x+1,59,8,180,0xa4341e,0x461526);
         DX_PAINT(x,0,
+            DX_BOX(0,58,10,182,MP_NIGHT),DX_GRAD(1,59,8,180,0xa4341e,0x461526),
             DX_BOX(1,60,1,178,0xf5943e),DX_BOX(2,59,6,1,MP_HONEY),
             DX_BOX(4,60,1,178,0xac421e),DX_BOX(7,60,1,178,0x70261c));
         mp_dust(x+1,60,7,178,252,MP_GOLD,50);
@@ -114,16 +112,16 @@ static void mg_enamel(void)
     mp_dust(10,63,218,4,165,MG_BRASS,113);
     mp_dust(10,234,218,4,142,MG_WORN,122);
     for(int i=0;i<2;i++)mp_dust(i?225:10,63,4,170,96,MG_BRASS,96);
-    dx_box(16,87,208,1,0xd9ad6a);
-    dx_box(104,86,32,3,MG_PAINT);
+    DX_PAINT(0,0,
+        DX_BOX(16,87,208,1,0xd9ad6a),DX_BOX(104,86,32,3,MG_PAINT));
     for(int i=0;i<3;i++) {
-        dx_box(61+54*i,137,1,10,MG_WORN);
-        dx_box(61+54*i,137,1,2,MG_IVORY);
+        DX_PAINT(54*i,0,
+            DX_BOX(61,137,1,10,MG_WORN),DX_BOX(61,137,1,2,MG_IVORY));
     }
     mg_sun(81,65,11,46,148);
     mg_sun(248,164,7,33,122);
-    dx_glow(47,84,56,33,MP_FLAME,52);
-    dx_glow(226,188,15,24,MP_FLAME,90);
+    DX_PAINT(0,0,
+        DX_GLOW(47,84,56,33,MP_FLAME,52),DX_GLOW(226,188,15,24,MP_FLAME,90));
 }
 /* Vines stay in front of the rear rail, clear of both plug grips. */
 static void mg_trail(void)
@@ -159,22 +157,21 @@ static void mg_lead(int k)
 static void mg_din(int x,int y,int on,int in)
 {
     if(!dx_clip(y-29,47))return;
-    dx_shade(x+2,y+4,15,12,MP_NIGHT,142);
-    MP_DRAW(x,y,
-        MP_D(OVAL,0,1,14,12,MP_NIGHT),MP_D(OVAL,0,0,13,12,0x6c463a),
-        MP_D(OVAL,0,-1,13,11,MG_CHROME),MP_D(OVAL,0,0,12,11,0x9e6352),
-        MP_D(OVAL,0,0,11,10,MP_NIGHT),MP_D(OVAL,0,1,10,9,0x372735),
-        MP_D(BOX,-12,-4,1,5,MP_WHITE),MP_D(BOX,-8,-10,4,1,MP_HONEY),
-        MP_D(BOX,11,1,2,5,MG_IVORY),MP_D(BOX,-4,11,7,1,MG_IVORY));
+    DX_PAINT(x-12,y-10,
+        DX_SHADE(14,14,15,12,MP_NIGHT,142),DX_OVAL(12,11,14,12,MP_NIGHT),
+        DX_OVAL(12,10,13,12,0x6c463a),DX_OVAL(12,9,13,11,MG_CHROME),
+        DX_OVAL(12,10,12,11,0x9e6352),DX_OVAL(12,10,11,10,MP_NIGHT),
+        DX_OVAL(12,11,10,9,0x372735),DX_BOX(0,6,1,5,MP_WHITE),
+        DX_BOX(4,0,4,1,MP_HONEY),DX_BOX(23,11,2,5,MG_IVORY),
+        DX_BOX(8,21,7,1,MG_IVORY));
     mp_screw(x-17,y);mp_screw(x+17,y);
     if(!on) {
-        dx_box(x-2,y-10,5,4,MP_NIGHT);
-        dx_box(x-2,y-6,5,1,0x614139);
+        DX_PAINT(x-2,y-10,
+            DX_BOX(0,0,5,4,MP_NIGHT),DX_BOX(0,4,5,1,0x614139));
         for(int j=-2;j<=2;j++){
             int u=x+j*5-j*j*j/3,v=y+5-2*j*j;
-            dx_disc(u,v+1,1,MG_BRASS);
-            dx_box(u-1,v-1,3,3,0x050213);
-            dx_px(u+1,v+1,MG_WORN);
+            DX_PAINT(u-1,v-1,
+                DX_DISC(1,2,1,MG_BRASS),DX_BOX(0,0,3,3,0x050213),DX_PX(2,2,MG_WORN));
         }
         return;
     }
@@ -195,9 +192,8 @@ static void mg_din(int x,int y,int on,int in)
         dx_box(x+i,y-6-r,1,1,MP_NIGHT);
         dx_box(x+i,y-5-r,1,1,dx_mix(c,MP_WHITE,92));
     }
-    dx_box(x-4,y-29,9,13,MP_NIGHT);
-    dx_box(x-3,y-28,2,8,MP_IRON);
-    dx_oval(x,y-15,8,4,MP_NIGHT);
+    DX_PAINT(x-4,y-29,
+        DX_BOX(0,0,9,13,MP_NIGHT),DX_BOX(1,1,2,8,MP_IRON),DX_OVAL(4,14,8,4,MP_NIGHT));
     for(int j=0;j<4;j++){
         int a=y-26+4*j;
         dx_oval(x,a,6+(j>>1),3,MP_NIGHT);
@@ -219,8 +215,8 @@ static void mg_glass(int x,int y,int w,int h)
     dx_box(x+w-17,y+h,11,1,MG_BRASS);
     for(int j=0;j<h-5;j++) {
         int u=x+11-j/2;
-        dx_wash(u,y+2+j,4,1,0xe7784b,47);
-        dx_wash(u+6,y+2+j,1,1,MG_BRASS,37);
+        DX_PAINT(u,y+j,
+            DX_WASH(0,2,4,1,0xe7784b,47),DX_WASH(6,2,1,1,MG_BRASS,37));
         dx_wash(u+w-16,y+2+j,2,1,0xb88380,30);
     }
     dx_glow(x+w/2,y+h/2,w/2,11,0xcd2c0d,42);
@@ -239,9 +235,9 @@ static void mg_selector(int x,int value,int n)
         Dx dial={.focus=-1};
         dial.v[PS_FILTER]=12+92*value/n;
         ps_dial(&dial,PS_FILTER,x,y,16,0);
-        dx_glow(x-10,y-8,11,10,0xff8031,65);
-        dx_line(x+13,y-8,x+16,y-2,MG_WORN);
-        dx_line(x+14,y-6,x+15,y-4,MG_IVORY);
+        DX_PAINT(x-10,y-8,
+            DX_GLOW(0,0,11,10,0xff8031,65),DX_LINE(23,0,26,6,MG_WORN),
+            DX_LINE(24,2,25,4,MG_IVORY));
     }
     mg_glass(x-26,199,53,23);
 }

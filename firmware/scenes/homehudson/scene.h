@@ -9,7 +9,8 @@ static int hh_abs(int x) { return x<0?-x:x; }
 static void hh_woods(const Dx *s)
 {
     if (!dx_clip(0,142)) return;
-    dx_grad(0,0,240,129,0x3d6381,0x9cb7be);
+    DX_PAINT(0,0,
+        DX_GRAD(0,0,240,129,0x3d6381,0x9cb7be));
     int air=s->v[3],draft=dx_wave(s->t>>5)/16;
     for (int layer=0;layer<2;layer++) {
         int step=layer?17:11;
@@ -21,7 +22,7 @@ static void hh_woods(const Dx *s)
             int d=(int)((h>>15)%11)-5;
             uint32_t ink=dx_mix(layer?0x2d4d63:0x597b97,
                                 layer?0x50748c:0x7598af,h>>24);
-            if(!dx_clip(y-10,bottom-y+21))continue;
+            if(!dx_clip(y-10,bottom-y+21)||!dx_near(x,24+layer*6))continue;
             int w=1+layer*2;
             for(int k=0;k<w;k++)dx_line(x+k,y,x+d+k,bottom,ink);
             for (int k=y+3;k<bottom;k+=layer?9:6) {
@@ -91,9 +92,8 @@ static void hh_eave(int x,int y,int w)
     dx_box(x+2,y+1,w-4,1,0x344359);
     dx_box(x+3,y+5,w-6,2,0x0a0d19);
     for(int i=2;i<w-3;i+=12){
-        dx_box(x+i,y+1,1,2,0x111522);
-        dx_px(x+i+1,y+1,0x51677e);
-        dx_box(x+i+4,y+5,5,1,0x1d1a23);
+        DX_PAINT(x+i,y,
+            DX_BOX(0,1,1,2,0x111522),DX_PX(1,1,0x51677e),DX_BOX(4,5,5,1,0x1d1a23));
     }
 }
 static void hh_pendant(int x,int y,int cord,int pulse)
@@ -116,8 +116,8 @@ static void hh_sprig(int x,int y,int height,uint32_t ink)
         dx_box(a-1,b,3,2,ink);
         dx_px(a-1,b-1,0xf8b037);
     }
-    dx_box(x-2,y-1,5,3,0x682527);
-    dx_box(x-3,y-1,7,1,0x451925);
+    DX_PAINT(x-3,y-1,
+        DX_BOX(1,0,5,3,0x682527),DX_BOX(0,0,7,1,0x451925));
 }
 /* Separate pools of incandescent light behind the three bays. */
 static void hh_room(int x,int y,int w,int h)
@@ -160,8 +160,8 @@ static void hh_rooms(const Dx *s)
         dx_box(69,y,9,1,0x5e2322);
     }
     hh_sprig(88,98,10,0x401d1f);
-    dx_box(80,100,15,2,0x65212c);
-    dx_box(87,102,2,8,0x802527);
+    DX_PAINT(0,0,
+        DX_BOX(80,100,15,2,0x65212c),DX_BOX(87,102,2,8,0x802527));
     /* The shadow under each tread stops short of the stile. */
     hh_room(112,71,29,59);
     DX_PAINT(0,0,
@@ -169,8 +169,8 @@ static void hh_rooms(const Dx *s)
         DX_RING(118,83,3,3,0x94371d),DX_BOX(114,90,10,3,0x8b291d),
         DX_LINE(113,90,123,88,0xf4b445));
     for(int j=0;j<6;j++) {
-        dx_box(113,93+j*3,10,2,0x712022);
-        dx_box(113,93+j*3,9,1,0x9c3d20);
+        DX_PAINT(0,j*3,
+            DX_BOX(113,93,10,2,0x712022),DX_BOX(113,93,9,1,0x9c3d20));
         dx_line(123+j*3,91+j*3,123+j*3,98+j*2,0x933528);
         dx_px(124+j*3,91+j*3,0xffdb7d);
     }
@@ -257,8 +257,8 @@ static void hh_step(int x,int y,int w)
     dx_box(x+2,y+1,w-3,1,0xb48c78);
     dx_wash(x+2,y+2,w-3,1,0x435067,134);
     for(int i=6;i<w;i+=13)dx_box(x+i,y,1,2,0x2a2635);
-    dx_wash(116,y,17,1,0xe08127,158);
-    dx_wash(118,y+1,13,1,0xffcf58,158);
+    DX_PAINT(0,y,
+        DX_WASH(116,0,17,1,0xe08127,158),DX_WASH(118,1,13,1,0xffcf58,158));
 }
 static void hh_smoke(const Dx *s)
 {
@@ -302,9 +302,7 @@ static void hh_house(const Dx *s)
         DX_BOX(67,99,30,2,0x231422),DX_BOX(67,101,30,1,0x0c111b),
         DX_BOX(110,109,32,22,0x090c16),DX_BOX(113,111,26,19,0x753429),
         DX_BOX(113,112,26,17,0xba5a29),DX_BOX(118,110,15,22,0x211222),
-        DX_BOX(119,111,13,20,0x913427));
-    dx_grad(120,112,10,18,0xffdf98,0xdf936c);
-    DX_PAINT(0,0,
+        DX_BOX(119,111,13,20,0x913427),DX_GRAD(120,112,10,18,0xffdf98,0xdf936c),
         DX_BOX(128,112,2,18,0xaf5842),DX_BOX(120,113,2,16,0x9a4635),
         DX_BOX(120,119,2,6,0x281423),DX_BOX(120,119,1,5,0xffc956),
         DX_BOX(124,113,1,16,0xffdec8),DX_BOX(114,114,2,13,0xdf8b37),
@@ -319,18 +317,18 @@ static void hh_house(const Dx *s)
     dx_box(133,110,6,3,0x492327);
     int glow=air/2+s->meter[3]/3;
     dx_glow(136,114,22,21,0xff890b,117+glow);
-    dx_disc(136,114,3,0xdf7824);
-    dx_disc(136,114,2,0xffefc3);
+    DX_PAINT(0,0,
+        DX_DISC(136,114,3,0xdf7824),DX_DISC(136,114,2,0xffefc3));
     dx_glow(136,114,9,9,0xffc235,170+glow/2);
-    dx_box(135,113,3,3,0xfffee5);
-    dx_box(135,110,3,1,0x7e401c);
+    DX_PAINT(0,0,
+        DX_BOX(135,113,3,3,0xfffee5),DX_BOX(135,110,3,1,0x7e401c));
     for(int i=0;i<3;i++){
         int x=(int[]){83,124,182}[i],y=i?92:80;
         dx_glow(x,y,23+air/9,34+air/10,0xff8e00,15+air/3+s->meter[i]/6);
     }
-    dx_box(93,132,110,3,0x0a0e17);
-    dx_box(96,132,107,1,0x625347);
-    dx_box(102,133,97,1,0x292331);
+    DX_PAINT(0,0,
+        DX_BOX(93,132,110,3,0x0a0e17),DX_BOX(96,132,107,1,0x625347),
+        DX_BOX(102,133,97,1,0x292331));
     hh_step(105,134,60);
     hh_step(103,137,63);
     hh_step(101,140,67);
@@ -341,7 +339,8 @@ static void hh_path(const Dx *s)
 {
     if (!dx_clip(114,126)) return;
     int air=s->v[3];
-    dx_grad(0,127,240,113,0x101c26,0x070c13);
+    DX_PAINT(0,0,
+        DX_GRAD(0,127,240,113,0x101c26,0x070c13));
     int bottom=dx_clamp(dx_y1,127,240);
     for(int y=dx_clamp(dx_y0,127,240);y<bottom;y++){
         int d=y-127;
@@ -400,14 +399,14 @@ static const uint32_t hh_honey[6]={
  * the interior breaks into deep pockets of shadow between stems. */
 static void hh_clump(int x,int y,int w,int h,int seed,const uint32_t *p)
 {
-    if(!dx_clip(y-h-4,2*h+8))return;
+    if(!dx_clip(y-h-4,2*h+8)||!dx_near(x,w+3))return;
     dx_oval(x,y,w,h,p[0]);
     int n=w*h/5+8;
     for(int i=0;i<n;i++){
         unsigned a=dx_rand(i+seed*19);
         int u=(int)(a%(2*w+1))-w;
         int v=(int)((a>>11)%(2*h+1))-h;
-        if(u*u*h*h+v*v*w*w>h*h*w*w)continue;
+        if(!dx_clip(y+v-2,4)||u*u*h*h+v*v*w*w>h*h*w*w)continue;
         int t=dx_clamp(2-v*2/h-(int)((a>>18)&1),1,4);
         int d=a&256?1:-1;
         dx_box(x+u-1,y+v,3,2,p[t-1]);
@@ -422,7 +421,7 @@ static void hh_clump(int x,int y,int w,int h,int seed,const uint32_t *p)
  * light. Paler ribs are one pixel wide, even on the smallest plant. */
 static void hh_vine(int x,int y,int d,int len,const uint32_t *p,int seed)
 {
-    if(!dx_clip(y-4,len+13))return;
+    if(!dx_clip(y-4,len+13)||!dx_near(x,9))return;
     for(int k=0;k<len;k+=3) {
         unsigned z=dx_rand(seed+k);
         int a=x+d*dx_wave(seed+3*k)/61;
@@ -447,7 +446,7 @@ static void hh_vine(int x,int y,int d,int len,const uint32_t *p,int seed)
  * stems and sprays leave breathing room between adjacent boughs. */
 static void hh_needles(int x,int y,int d,int rise,int length,unsigned seed,int level)
 {
-    if(!dx_clip(y-9,length+20))return;
+    if(!dx_clip(y-9,length+20)||!dx_near(x+d*length/2,length/2+6))return;
     static const uint32_t bough[]={
         0x060c19,0x091821,0x10292e,0x1a3f3c,0x315448,0x537648,0x849742};
     int end=x+d*length;
@@ -457,6 +456,7 @@ static void hh_needles(int x,int y,int d,int rise,int length,unsigned seed,int l
         int n=(length-j)/3;
         unsigned h=dx_rand(seed+j);
         int down=1+n+((h>>11)&3),up=1+((h>>14)&1);
+        if(!dx_clip(b-3,down+5))continue;
         int c=level+(int)((h>>6)&1);
         if(j%3) {
             dx_line(a,b,a+d*down/2,b+down,bough[c]);
@@ -471,8 +471,8 @@ static void hh_needles(int x,int y,int d,int rise,int length,unsigned seed,int l
 static void hh_limb(int x,int y,int a,int b,int bow,int seed,int sway)
 {
     int lo=y<b?y:b,hi=y>b?y:b;
-    if(!dx_clip(lo-15,hi-lo+bow+40)) return;
     int len=hh_abs(a-x), d=a<x?-1:1;
+    if(!dx_clip(lo-15,hi-lo+bow+40)||!dx_near((x+a)/2,len/2+20)) return;
     int u=x,v=y;
     for(int j=1;j<=len;j++){
         int px=x+d*j;
@@ -493,7 +493,7 @@ static void hh_limb(int x,int y,int a,int b,int bow,int seed,int sway)
 /* One split trunk on the left, a younger hemlock on the right. */
 static void hh_bark(int x,int y,int u,int v,int top,int base,int d)
 {
-    if(!dx_clip(y,v-y+1))return;
+    if(!dx_clip(y,v-y+1)||!dx_near((x+u)/2,(hh_abs(u-x)+base)/2+4))return;
     for(int i=dx_clamp(dx_y0,y,v); i<dx_clamp(dx_y1,y,v); ++i){
         int w=top+(base-top)*(i-y)/(v-y);
         unsigned h=dx_rand(x+57*(i/4));
@@ -623,7 +623,7 @@ static void hh_flame(const Dx *s)
  * planted crevices and a dark, undercut foot. */
 static void hh_stone(int x,int y,int w,int h,int seed)
 {
-    if (!dx_clip(y-7,h+13))return;
+    if (!dx_clip(y-7,h+13)||!dx_near(x+w/2,w/2+6))return;
     dx_oval(x+w/2,y+h,w/2+4,4,0x080d17);
     for(int j=0;j<h;j++){
         if (!dx_clip(y+j,1)) continue;
@@ -697,7 +697,8 @@ static void hh_banks(void)
  * curve and bends with the same slow draft as the high branches. */
 static void hh_frond(int x,int y,int reach,int height,int droop,const uint32_t *color,int light)
 {
-    if(!dx_clip(y-height-11,height+droop+18))return;
+    if(!dx_clip(y-height-11,height+droop+18)||
+       !dx_near(x,hh_abs(reach)+(height+hh_abs(reach))/7+4))return;
     int u=x,v=y;
     int dir=reach<0?-1:1;
     int n=dx_clamp(height/3+hh_abs(reach)/6,6,16);
@@ -808,8 +809,8 @@ static void hh_gate(int side,int turn,int air)
         dx_box(a-2,y-1,5,z-y+4,0x080e16);
         dx_box(a-1,y,3,z-y+1,0x31181d);
         dx_box(a+side,y,1,z-y,0x854a32);
-        dx_box(a-2,y-2,5,2,0x131220);
-        dx_box(a-2,y-2,5,1,0xd88449);
+        DX_PAINT(a-2,y-2,
+            DX_BOX(0,0,5,2,0x131220),DX_BOX(0,0,5,1,0xd88449));
         for(int i=0;i<2;++i){
             int v=i?z-6:y+5;
             if(!j) {
@@ -829,10 +830,10 @@ static void hh_gate(int side,int turn,int air)
  * the sill and the edge of each block catch the lamp inside the gate. */
 static void hh_lantern(int x,int d,const Dx *s)
 {
-    if(!dx_clip(102,116))return;
+    if(!dx_clip(102,116)||!dx_near(x,44))return;
     int air=s->v[3];
-    dx_oval(x,200,18,5,0x090e18);
-    dx_box(x-10,150,21,48,0x090c15);
+    DX_PAINT(x-10,0,
+        DX_OVAL(10,200,18,5,0x090e18),DX_BOX(0,150,21,48,0x090c15));
     for(int j=0;j<4;j++){
         int y=151+12*j;
         int left=x-10+(j%2);
@@ -871,13 +872,13 @@ static void hh_lantern(int x,int d,const Dx *s)
     dx_box(x+d*2,133,1,8,0x984419);
     dx_box(x-4,135,9,1,0xd56318);
     dx_glow(x,137,11+air/19,12+air/18,0xff9814,36+air/3+s->meter[(d+1)/2]/7);
-    dx_glow(x,137,6,7,0xffd33d,165);
-    dx_box(x-2,134,4,6,0xfffbc4);
+    DX_PAINT(x-2,0,
+        DX_GLOW(2,137,6,7,0xffd33d,165),DX_BOX(0,134,4,6,0xfffbc4));
     dx_box(x+d*2,133,1,8,0xaa4d1d);
     dx_box(x-d*3,133,1,8,0xffbf45);
-    dx_box(x-3,134,7,1,0xffdf6d);
-    dx_box(x-1,135,2,5,0xffffef);
-    dx_box(x-3,142,7,1,0xef7922);
+    DX_PAINT(x-3,0,
+        DX_BOX(0,134,7,1,0xffdf6d),DX_BOX(2,135,2,5,0xffffef),
+        DX_BOX(0,142,7,1,0xef7922));
 }
 static void hh_entrance(const Dx *s)
 {

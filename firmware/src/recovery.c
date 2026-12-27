@@ -72,10 +72,20 @@ static void recovery_main(void)
     lcd_init();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     draw_text_box(0, 64, 240, 2u, APP_NAME " USB RESCUE", C_WHITE, 1);
-    draw_text_box(0, 96, 240, 2u, "CONNECT USB", C_WHITE, 1);
-    draw_text_box(0, 124, 240, 2u,
-                  flash_ok ? "OPEN THE INSTALLER" : "UNKNOWN FLASH", C_WHITE, 1);
-    draw_text_box(0, 164, 240, 2u, "AUDIO OFF", C_WHITE, 1);
+#ifdef BR_SIGNE
+    if (fm1_start_note.rescue == FM1_START_RESCUE_LOCAL || fm1_start_note.rescue == FM1_START_RESCUE_SONGS) {
+        draw_text_box(0, 96, 240, 2u, "CAN'T VERIFY", C_WHITE, 1);
+        draw_text_box(0, 124, 240, 2u, !flash_ok ? "FM-1 STORAGE" :
+            fm1_start_note.rescue == FM1_START_RESCUE_SONGS ? "SAVED SONGS" : "LOCATION SOUNDS", C_WHITE, 1);
+        draw_text_box(0, 164, 240, 1u, "GJELLY.COM/LOCAL/INSTALL", C_WHITE, 1);
+    } else
+#endif
+    {
+        draw_text_box(0, 96, 240, 2u, "CONNECT USB", C_WHITE, 1);
+        draw_text_box(0, 124, 240, 2u,
+                      flash_ok ? "OPEN THE INSTALLER" : "UNKNOWN FLASH", C_WHITE, 1);
+        draw_text_box(0, 164, 240, 2u, "AUDIO OFF", C_WHITE, 1);
+    }
     {   /* why: one line of reason, one of codes, one of supply registers (start_note.h) */
         char why[40], codes[40], regs[40];
         fm1_start_note_lines(&fm1_start_note, why, codes, regs);

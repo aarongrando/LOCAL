@@ -46,9 +46,12 @@ static void sg_section(sg_bar *b,const sg_bar *prev,unsigned strikes,unsigned he
 /* Work on written attacks only. The hand and the actual answer are
  * printed afterwards. Leave the patch, mixer, tempo and swing alone.
  * Even four consecutive lift bars are different orchestrations. */
-static void sg_arrange(const sg_bar *b,unsigned start,unsigned parts)
+static SG_SCORE_CALL void sg_arrange(const sg_bar *b,unsigned start,unsigned parts)
 {
     unsigned section=b->detail.form>>2, phase=b->detail.form&3;
+    /* The same section comes back in a different orchestration. The
+     * choice travels in the recipe, so REC gives back the same one. */
+    unsigned other=b->twist[1]^(b->twist[1]>>2);
     if(!section && b->scene!=SG_SURF && b->scene!=SG_WOODS) return;
     for(unsigned i=0;i<16;i++) {
         unsigned at=start+i,keep=7;
@@ -65,7 +68,8 @@ static void sg_arrange(const sg_bar *b,unsigned start,unsigned parts)
                 if(!i && (parts&1) && br_part[0].step[at])
                     br_seq_synth_length[0][at]=phase?72:106;
                 if(parts&8) {
-                    drums=b->weight && (foot[b->scene]>>i&1);
+                    /* Borrow another drummer's pocket. */
+                    drums=b->weight && (foot[(b->scene+other)&3]>>i&1);
                     if(i==8 && b->scene!=SG_WOODS && b->weight>25) drums|=2;
                     if(b->weight>44 && (hat[b->scene]>>i&1)) drums|=4;
                     br_seq_kit_velocity[at][0]=i?86:100;
@@ -77,10 +81,11 @@ static void sg_arrange(const sg_bar *b,unsigned start,unsigned parts)
             else if(i>=14) keep=drums=0;
         } else if(section==SG_VOICES) {
             /* Leave the chord and the answer hanging in the room.
-             * The bass holds its root. Only a few hats mark time. */
-            if(i) keep=6;
+             * The bass holds its root or drops out for two bars. A few
+             * hats mark time, or the whole kit waits for the return. */
+            if(i || ((other&2) && phase<2)) keep=6;
             else if((parts&1) && br_part[0].step[at]) br_seq_synth_length[0][at]=106;
-            drums&=i?(phase>1 && !(i&3)?4:0):phase&1?0:1;
+            drums&=(other&1) && phase?0:i?(phase>1 && !(i&3)?4:0):phase&1?0:1;
         } else if(section==SG_LIFT) {
             /* Start with the downbeats. Restore the passing bass,
              * then the top of the kit. Breathe before the return. */

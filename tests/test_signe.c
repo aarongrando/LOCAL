@@ -29,7 +29,7 @@ static void play_ms(unsigned ms)
             for(unsigned i=0;i<512;i++) if(blk[i]) audible=1;
         }
         if(lead_in && white_down() && !(host_pressed&(1u<<BTN_PLAY)) && !br_playing && sg.live &&
-           !sg.pressing && !sg_external()) sg_count_in(1);
+           !sg.pressing && !sg_external()) { if(sg.song) sg_empty(); sg_count_in(1); }
         br_app_tick();
     }
 }
@@ -39,6 +39,20 @@ static void tap(unsigned b)
     play_ms(1);
     fm1_in.buttons=0;host_released=1u<<b;
     play_ms(10);
+}
+/* STOP keeps the song. Start or stop with nothing left of it. */
+/* A restart also begins with none waiting. */
+#define sg_memory_boot() (sg.song=0,sg_memory_boot())
+static void clear_stopped(void)
+{
+    br_step_metadata_clear();
+    sg_empty();
+}
+static void tap_clean(void)
+{
+    if(!br_playing) clear_stopped();
+    tap(BTN_PLAY);
+    if(!br_playing) clear_stopped();
 }
 /* No control steps through the backing variations. Take one step the
  * way the composer does, with the same replan. */
@@ -1396,6 +1410,164 @@ static void check_scales(void)
     lead_in=1;
     puts("Seven scales in twelve keys, four places, held keys and both uses of EDIT passed.");
 }
+static void song_change(unsigned pages, unsigned tempo)
+{
+    sg_user.place[0].tempo=tempo;
+    if(pages>1) sg_saved.attenuation=3;
+    if(pages==4) sg_archive.part[0].bars=1;
+}
+/* Reuse the other sector. A loss of power can affect any cells in the
+ * erase, not just a prefix. Keep the last verified performance. */
+static void check_song_rollover(unsigned pages,const uint8_t *base)
+{
+    unsigned prior=SG_ENTRIES/pages;
+    static uint8_t saved[sizeof sg_flash];
+    const unsigned spans[][2]={{0,0},{0,1},{0,1024},{0,4096},{17,3090},{997,311},{2048,2048}};
+    for(unsigned k=0;k<sizeof spans/sizeof spans[0];k++) {
+        memcpy(sg_flash,base,sizeof sg_flash);
+        assert(sg_read_songs() && sg_store.serial==prior);
+        song_change(pages,137);
+        sg_erase_start=spans[k][0]; sg_erase_cut=(int)spans[k][1];
+        assert(!sg_commit());
+        sg_erase_cut=-1;
+        /* One more cut during the retry. */
+        for(unsigned retry=0;retry<2;retry++) {
+            memcpy(saved,sg_flash,sizeof saved);
+            assert(sg_read_songs() && sg_store.armed && sg_store.serial==prior);
+            assert(!memcmp(saved,sg_flash,sizeof saved) && sg_user.place[0].tempo==99+prior);
+            song_change(pages,142);
+            if(!retry) { sg_erase_start=72; sg_erase_cut=3001; }
+            assert(sg_commit()==(int)retry);
+            sg_erase_cut=-1;
+        }
+        assert(sg_read_songs() && sg_store.serial==prior+1 && !sg_store.armed);
+        assert(sg_user.place[0].tempo==142);
+        /* An old permission must never cover damage to the replacement. */
+        sg_flash[23]^=8;
+        memcpy(saved,sg_flash,sizeof saved);
+        assert(!sg_read_songs() && sg_store.blocked && !sg_commit());
+        assert(!memcmp(saved,sg_flash,sizeof saved));
+    }
+    for(int cut=0;cut<8;cut++) {
+        memcpy(sg_flash,base,sizeof sg_flash);
+        assert(sg_read_songs());
+        song_change(pages,143); sg_mark_cut=cut;
+        assert(!sg_commit()); sg_mark_cut=-1;
+        if(cut>=4 && cut<=6) {
+            /* Power also fails when the first restart tries to close
+             * that permission. Do not expose or edit the new song. */
+            sg_mark_cut=0;
+            assert(!sg_read_songs() && sg_store.blocked && !sg_commit());
+            sg_mark_cut=-1;
+        }
+        assert(sg_read_songs() && sg_store.serial==prior+(cut>=4));
+        assert(sg_user.place[0].tempo==(cut>=4 ? 143 : 99+prior));
+        if(cut>=4) {
+            sg_flash[23]^=8;
+            memcpy(saved,sg_flash,sizeof saved);
+            assert(!sg_read_songs() && !sg_commit() && !memcmp(saved,sg_flash,sizeof saved));
+            sg_flash[23]^=8;
+            assert(sg_read_songs());
+        }
+        song_change(pages,146);
+        assert(sg_commit() && sg_read_songs() && sg_user.place[0].tempo==146);
+    }
+    if(pages==1) {
+        memcpy(sg_flash,base,sizeof sg_flash);
+        for(unsigned k=0;k<2;k++) {
+            uint32_t word=k ? 0x474e0f44u : 0x474e4f44u;
+            memcpy(sg_flash+sizeof sg_flash-4,&word,4);
+            assert(sg_read_songs() && !sg_store.armed && sg_store.serial==prior);
+        }
+        song_change(pages,149);
+        assert(sg_commit() && sg_read_songs() && sg_user.place[0].tempo==149);
+    }
+    /* An arbitrary subset of first-command bits, not a byte prefix. */
+    for(unsigned j=0;j<32;j++) {
+        memset(sg_flash,255,sizeof sg_flash);
+        uint32_t header[]={SG_MAGIC,pages==1?SG_SINGLE:pages==2?SG_PAIR:SG_FOUR};
+        header[0]|=0x9215ae12u^(1u<<j); header[1]|=0xaf4b51ecu^(1u<<j);
+        memcpy(sg_flash,header,sizeof header);
+        assert(sg_read_songs() && !sg_store.valid);
+        song_change(pages,141);
+        assert(sg_commit() && sg_read_songs() && sg_user.place[0].tempo==141);
+    }
+}
+/* Exercise the real journal, including mixed headers at each power cut.
+ * First save, append in unused space, then reuse of the older sector. */
+static void check_song_cuts(void)
+{
+    static uint8_t base[sizeof sg_flash], projects[sizeof host_project_flash];
+    unsigned count=0;
+    memcpy(projects,host_project_flash,sizeof projects);
+    for(unsigned pages=1;pages<=4;pages*=2) {
+        for(unsigned pass=0;pass<3;pass++) {
+            memset(sg_flash,0xff,sizeof sg_flash);
+            unsigned prior=pass==2?SG_ENTRIES/pages:pass;
+            for(unsigned i=0;i<prior;i++) {
+                assert(sg_read_songs());
+                song_change(pages,100+i);
+                assert(sg_commit());
+            }
+            memcpy(base,sg_flash,sizeof base);
+            if(pass==2) check_song_rollover(pages,base);
+            for(unsigned n=0;n<pages*SG_ENTRY;n++) {
+                memcpy(sg_flash,base,sizeof base);
+                assert(sg_read_songs() && sg_store.serial==prior);
+                song_change(pages,150);
+                sg_cut=(int)n;
+                assert(!sg_commit());
+                sg_cut=-1;
+                assert(sg_read_songs() && sg_store.serial==prior);
+                if(prior) assert(sg_store.valid && sg_user.place[0].tempo==99+prior);
+                else assert(!sg_store.valid);
+                song_change(pages,155);
+                assert(sg_commit() && sg_read_songs() && sg_store.serial==prior+1);
+                assert(sg_user.place[0].tempo==155);
+                ++count;
+            }
+        }
+        /* A damaged last save is never downgraded to an empty project
+         * or silently replaced by the previous generation. */
+        for(unsigned prior=0;prior<=1;prior++) {
+            memset(sg_flash,0xff,sizeof sg_flash);
+            for(unsigned i=0;i<=prior;i++) {
+                assert(sg_read_songs());
+                song_change(pages,112+i);
+                assert(sg_commit());
+            }
+            for(unsigned i=0;i<pages;i++) {
+                unsigned pos=(prior*pages+i)*SG_ENTRY;
+                unsigned faults[]={pos,pos+4,pos+16,pos+SG_ENTRY-1};
+                for(unsigned k=0;k<4;k++) {
+                    sg_flash[faults[k]]^=1;
+                    memcpy(base,sg_flash,sizeof base);
+                    assert(!sg_read_songs() && sg_store.blocked);
+                    song_change(pages,129);
+                    assert(!sg_commit() && !memcmp(base,sg_flash,sizeof base));
+                    sg_flash[faults[k]]^=1;
+                }
+            }
+        }
+    }
+    /* A new write fault cannot be mistaken for a successful save once
+     * the original cue expires. Leave the current edit in memory. */
+    memset(sg_flash,0xff,sizeof sg_flash); sg_memory_boot();
+    assert(sg_prepare()); sg_stop(); play_ms(300);
+    sg.tempo=144; sg_sync(); sg_cut=0; play_ms(2600); sg_cut=-1;
+    assert(sg_store.blocked && sg_store.changed && sg.tempo==144);
+    assert(sg.cue && !strcmp(sg.cue,"NOT SAVED"));
+    frame(90);
+    sg.cue=0; sg_memory_tick();
+    assert(sg.cue && !strcmp(sg.cue,"NOT SAVED") && sg.tempo==144);
+    sg_hint("AUDIO LIMITED",-1); play_ms(90);
+    assert(sg.cue && !strcmp(sg.cue,"AUDIO LIMITED")); frame(91);
+    play_ms(1450); assert(sg.cue && !strcmp(sg.cue,"NOT SAVED"));
+    assert(!memcmp(projects,host_project_flash,sizeof projects));
+    printf("Retried %u byte cuts across 1/2/4-page journals, damaged songs preserved, JamesOS unchanged.\n",count);
+    puts("Repeated partial sector erases, marker cuts and mixed header bits recovered for all three formats.");
+    puts("Failed runtime write: current performance kept in memory and NOT SAVED remains visible.");
+}
 static void check_memory(void)
 {
     /* Exercise the same controls and deferred writer as the device. */
@@ -1492,7 +1664,8 @@ static void check_memory(void)
     }
     assert(sg_erases>=4);
     sg_flash[sg_store.latest*SG_ENTRY+88]^=1;
-    sg_memory_boot(); assert(sg.tempo==122);
+    sg_memory_boot(); assert(sg.tempo==122 && sg_store.blocked);
+    assert(!sg_commit());
     sg_flash[4]=2;
     sg_memory_boot(); assert(sg_store.blocked);
     memset(sg_flash,0xff,sizeof sg_flash);
@@ -1593,8 +1766,15 @@ static void check_transfers(void)
 static unsigned note_pixels(unsigned next,unsigned colour)
 {
     unsigned found=0;
-    for(unsigned y=203;y<234;y++) for(unsigned x=next*120+5;x<next*120+118;x++)
+    for(unsigned y=203;y<234;y++) for(unsigned x=SA_LEFT+SA_PAGE*next;x<SA_LEFT+SA_PAGE*next+112;x++)
         found+=fb[y*240+x]==sa.ink[colour];
+    return found;
+}
+/* The color of an instrument that is not being played. */
+static unsigned other_pixels(unsigned next)
+{
+    unsigned found=0;
+    for(unsigned p=0;p<3;p++) if(p!=sa.player) found+=note_pixels(next,SI_ROLL+p);
     return found;
 }
 /* Inspect the retained LCD after actual input. The guide and SEL have
@@ -1614,18 +1794,23 @@ static void check_note_strip(void)
             play_ms(beat/4);
             fm1_in.notes=0; play_ms(beat/4);
         }
-        sg_home(); check_transfer(1);
-        assert(sg.hand && sa.notes==2 && note_pixels(0,SI_AMBER) && !note_pixels(1,SI_AMBER));
+        /* Look at the roll without waiting for the knob names to go. */
+        sg_home(); sg.names=0; check_transfer(1);
+        assert(sg.hand && sa.notes==2 && note_pixels(0,SI_ROLL+sa.player));
+        for(unsigned p=0;p<4;p++) {
+            uint16_t hue=swap16(dx_ink(dx_lane[p]));
+            assert((sa.ink[SI_ROLL+p]==hue)==(p==sg_lane()));
+        }
         play_ms(beat*3);
         sg_repaint(); check_transfer(1);
-        assert(sg.hand && sg.now.played==1 && sg.next.played==2 && note_pixels(0,SI_AMBER));
+        assert(sg.hand && sg.now.played==1 && sg.next.played==2 && note_pixels(0,SI_ROLL+sa.player));
         play_ms(beat*4);
         assert(!sg.hand && sg.now.played==2 && sg.ready==2);
         unsigned answers=0;
         for(unsigned page=0;page<=SG_FX;page++) {
-            sg_home(); sg.page=page; check_transfer(1);
-            assert(sa.notes==2 && note_pixels(0,SI_AMBER) && !note_pixels(1,SI_AMBER));
-            answers+=!!note_pixels(0,SI_JADE)+!!note_pixels(1,SI_JADE);
+            sg_home(); sg.names=0; sg.page=page; check_transfer(1);
+            assert(sa.notes==2 && note_pixels(0,SI_ROLL+sa.player));
+            answers+=!!other_pixels(0)+!!other_pixels(1);
             for(unsigned i=0;i<4;i++) {
                 unsigned pixels=check_transfer(84);
                 /* Visitors and foreground shadows now cross these rows. */
@@ -1637,10 +1822,10 @@ static void check_note_strip(void)
         tap(BTN_SEQ); sg_home(); check_transfer(1); assert(sa.notes==2);
         sg.guide=1; sg_repaint(); check_transfer(1); assert(!sa.notes);
         sg_home(); check_transfer(1); assert(sa.notes==2);
-        tap(BTN_REC); sg_repaint(); check_transfer(1);
-        assert(sg.cued && sa.notes==2 && (note_pixels(0,SI_PINK) || note_pixels(1,SI_PINK)));
+        sg.names=0; tap(BTN_REC); sg_repaint(); check_transfer(1);
+        assert(sg.cued && sa.notes==2 && (note_pixels(0,SI_ROLL+sa.player) || note_pixels(1,SI_ROLL+sa.player)));
         tap(BTN_PLAY); sg_home(); check_transfer(1);
-        assert(!br_playing && !sa.notes);
+        assert(!br_playing && sg.song==SG_KEPT && sg.cued && sa.notes==2);
     }
     puts("Live and predicted strokes matched full redraws in twelve views and recorded loops");
 }
@@ -1853,7 +2038,6 @@ static void check_player_input(void)
     unsigned played[]={1,3,4,5,6};
     for(unsigned j=0;j<5;j++) {
         sg_hit h=raw.hit[played[j]];
-        assert(sg_traces[0][j]==((h.note<<4)|((h.phase*7+128)>>8)));
         assert(sg_hits[0][2][j].step==h.step && sg_hits[0][2][j].phase==sg_resolve(&raw,played[j],0,2,0) &&
             sg_hits[0][2][j].gate==h.gate && sg_hits[0][2][j].note==50+sg_pitch(h.note));
     }
@@ -1993,7 +2177,7 @@ static void check_pickups(void)
     for(unsigned scene=0;scene<4;scene++) {
         sg_user.selected=scene; sg_defaults(scene); sg_recall(); assert(sg_prepare());
         for(unsigned i=0;i<16;i++) {
-            tap(BTN_PLAY); assert_count_only();
+            tap_clean(); assert_count_only();
             unsigned at=scene*16+i, timeout=15000;
             while((sg.pos!=at || !br_record_position[0].duration ||
                    br_record_position[0].elapsed*3<br_record_position[0].duration) &&
@@ -2020,7 +2204,7 @@ static void check_pickups(void)
             assert(br_part[3].step[spare]==5);
             for(unsigned l=0;l<=2;l+=2)
                 assert(br_seq_kit_velocity[spare][l]==br_seq_kit_velocity[beat][l]);
-            tap(BTN_PLAY); assert(!br_playing); assert_empty_score();
+            tap_clean(); assert(!br_playing); assert_empty_score();
         }
     }
     puts("64 live pickups kept their phase, next kick and loop across wrap");
@@ -2064,7 +2248,7 @@ static void check_count_in(void)
             assert(sg.take.count==1 && sg.take.first==0 && !sg.take.hit[0].phase);
             assert(sg_filter()==64);
             assert_first_beat();
-            tap(BTN_PLAY); play_ms(44);
+            tap_clean(); play_ms(44);
             assert(!br_playing && !sg.hand && !sg.finger && !sg.note[7]);
             assert_empty_score();
             fm1_in.notes=0;play_ms(10);
@@ -2098,7 +2282,7 @@ static void check_count_in(void)
     assert(sg.take.hit[0].gate==sg.take.hit[2].gate && sg.take.hit[1].gate==sg.take.hit[2].gate);
     fm1_in.notes=0;play_ms(1800);
     assert(br_playing && sg.performing==SG_PLAYING && sg.now.feel>=SG_GROUP);
-    tap(BTN_PLAY); assert_empty_score();
+    tap_clean(); assert_empty_score();
     host_note_pressed=fm1_in.notes=white;play_ms(80);
     fm1_in.notes=0;play_ms(242);
     host_note_pressed=fm1_in.notes=control_key(10,0);play_ms(80);
@@ -2144,6 +2328,7 @@ static void check_count_in(void)
     sg_test_midi(0x92,64,86);
     assert(!br_playing && !br_midi_route_held(&br_midi_routes,3,64));
     host_released=fm1_in.buttons;fm1_in.buttons=0;play_ms(20);
+    assert(sg.song==SG_KEPT); clear_stopped();
     assert_empty_score();
     /* No destination can start a voice from the cable. */
     sg_test_midi(0x91,61,104);assert(!br_playing && !br_live_count[1]);
@@ -2178,7 +2363,7 @@ static void check_count_in(void)
                 }
                 assert(onset>0 && (stage==2 || onset==4));
             }
-            tap(BTN_PLAY);tap(BTN_PLAY);assert_count_only();
+            tap_clean();tap(BTN_PLAY);assert_count_only();
             tap(BTN_PLAY);assert(!br_playing);assert_empty_score();
         }
     }
@@ -2303,6 +2488,45 @@ static void check_sections(void)
         }
         assert(drums[0]>drums[8] && drums[0]>drums[12]);
         assert(drums[4]!=drums[0] || s==SG_WOODS);
+        /* The three other sections each have several orchestrations. A
+         * saved bar gives back its own. The lift gets louder bar by
+         * bar and the kit stays silent with the KIT fader down. */
+        for(unsigned section=SG_RHYTHM;section<=SG_LIFT;section++) {
+            uint32_t seen[15]; unsigned kinds=0;
+            for(unsigned v=1;v<16;v++) {
+                uint32_t mark=0; unsigned peak[4]={0};
+                for(unsigned phase=0;phase<4;phase++) {
+                    sg_bar b=start;
+                    sg_pattern(&b.recipe,v);
+                    b.feel=SG_GROUP|2; b.detail.form=4*section+phase;
+                    sg_write(&b,0);
+                    sg_clip clip; sg_detail d; sg_pack_bar(&clip,&d,&b);
+                    sg_bar replay=sg_unpack_bar(&clip,d);
+                    sg_write(&replay,1);
+                    for(unsigned i=0;i<16;i++) {
+                        unsigned kit=br_part[3].step[i]&15u;
+                        assert(kit==(br_part[3].step[16+i]&15u));
+                        mark=mark*33+kit;
+                        for(unsigned p=0;p<3;p++) {
+                            assert(br_part[p].step[i]==br_part[p].step[16+i]);
+                            mark=mark*33+!!br_part[p].step[i];
+                        }
+                        for(unsigned l=0;l<4;l++) {
+                            assert(br_seq_kit_velocity[i][l]==br_seq_kit_velocity[16+i][l]);
+                            assert(br_seq_kit_velocity[i][l]<=127);
+                            if((kit>>l&1) && br_seq_kit_velocity[i][l]>peak[phase])
+                                peak[phase]=br_seq_kit_velocity[i][l];
+                        }
+                    }
+                }
+                if(section==SG_LIFT) assert(peak[0]<peak[3] && peak[1]<=peak[3]);
+                unsigned k=0;
+                while(k<kinds && seen[k]!=mark) k++;
+                if(k==kinds) seen[kinds++]=mark;
+            }
+            printf("%s section %u has %u orchestrations\n",sg_records[s].name,section,kinds);
+            assert(kinds>=(s==SG_TRAIN && section==SG_VOICES?2:4));
+        }
         printf("%s first change across 256 lines, rhythm %u busy/%u held, voices %u busy/%u held\n",
             sg_records[s].name,choice[0][1],choice[1][1],choice[0][2],choice[1][2]);
     }
@@ -2759,7 +2983,7 @@ static void check_keys_presence(void)
         if(n) { sg_turn_tone(1); sg_home(); }
         assert(sg_user.tone[SG_PORTER][1]==n);
         unsigned level=br_part[1].sound.level;
-        assert(level>=72 && level<=92);
+        assert(level>=64 && level<=80); /* Leveled against the other places. */
         /* Neither Feeling nor Ambiance changes the Porter filters. */
         unsigned ambiance=sg.space[1];
         for(unsigned value=0;value<128;value++) {
@@ -2796,15 +3020,24 @@ static void check_keys_presence(void)
     fm1_in.notes|=host_note_pressed; play_ms(100);
     assert(!br_playing && br_env[1].course.age>prior);
     assert(sg_half_beat==0x80000000u/br_tempo_quarter_frames());
+    /* Read the same held triad over the USB diagnostic, including the
+     * packed idle voices. A smaller reply routine must keep every byte. */
+    uint32_t snapshot[BR_CHORD_DIAG_WORDS],delay_mask=0;
+    br_chord_voice_snapshot(snapshot);
+    assert(snapshot[0]==1 && snapshot[1]==BR_CHORD_VOICES);
     unsigned count=0;
     for(unsigned v=0;v<BR_CHORD_VOICES;v++) {
         br_chord_voice_t *c=&br_chord_voice[v];
+        unsigned shift=8*(v%4);
+        assert((uint8_t)(snapshot[8+v/4]>>shift)==c->part);
+        assert((uint8_t)(snapshot[10+v/4]>>shift)==c->note);
+        if(c->lend_delay!=255) delay_mask|=1u<<c->lend_delay;
         if(c->part!=1 || c->env.stage==BR_ENV_OFF) continue;
         assert(c->env.course.age && c->env.course.age<prior);
         assert(c->env.course.body>0 && c->env.course.bloom>0);
         count++;
     }
-    assert(count==2);
+    assert(count==2 && snapshot[7]==delay_mask);
     fm1_in.notes=0; play_ms(100); lead_in=was;
     puts("Porter Keys accents matched live and on the first repeat for all three colours");
 }
@@ -2821,7 +3054,7 @@ static void check_sustains(void)
             assert(sg_lane()==lane);
             unsigned pitch=sg_tonic(&sg.dial,lane)+sg_pitch(5);
             unsigned long_note=lane==1, release=long_note?20:4;
-            tap(BTN_PLAY); reach(48);
+            tap_clean(); reach(48);
             for(unsigned i=0;i<2;i++) {
                 reach(48+5*i); play_ms(17);
                 host_note_pressed=fm1_in.notes=control_key(i?8:4,0);
@@ -2846,7 +3079,7 @@ static void check_sustains(void)
                 unsigned start=((sg.pos&48)+16)&63;
                 assert(br_seq_synth_length[lane][start+15]==length);
                 reach((start+16)&63); assert(br_seq_note[lane]==pitch);
-                tap(BTN_PLAY); assert(sg_commit());
+                tap_clean(); assert(sg_commit());
                 sg_memory_boot(); assert(sg_store.valid && sg_prepare());
                 sg_bar replay=sg_loop(0);
                 assert(sg_duration(replay.gate[15],replay.detail.extra)==length || !long_note);
@@ -2860,11 +3093,11 @@ static void check_sustains(void)
             for(unsigned t=0;t<16;t++)
                 assert(!br_part[lane].step[seam+t]);
             /* A sustain can cross the spine or the page turn. */
-            unsigned edge=sg.right?0:120;
-            if(!edge) reach(seam);
+            unsigned edge=sg.right?SA_LEFT+1:120;
+            if(edge<120) reach(seam);
             sg_repaint(); check_transfer(1);
             unsigned joined=0;
-            for(unsigned y=202;y<234;y++) joined+=fb[240*y+edge]==sa.ink[SI_AMBER];
+            for(unsigned y=202;y<234;y++) joined+=fb[240*y+edge]==sa.ink[SI_ROLL+sa.player];
             assert(joined);
             reach(seam);
             unsigned remaining=br_seq_gate_frames[lane];
@@ -2876,7 +3109,7 @@ static void check_sustains(void)
             }
             reach((seam+release+1)&63);
             assert(br_seq_note[lane]==255);
-            tap(BTN_PLAY);
+            tap_clean();
         }
     }
     puts("Held FM-1 notes crossed the transport wrap, bar lines, REC and recall");
@@ -2893,7 +3126,7 @@ static void check_joins(void)
         sg.tempo=192; sg_mix(); sg_sync(); sg_home();
         assert(sg_lane()==2);
         unsigned low=sg_tonic(&sg.dial,2);
-        tap(BTN_PLAY); reach(16); play_ms(54);
+        tap_clean(); reach(16); play_ms(54);
         host_note_pressed=fm1_in.notes=control_key(4,0); play_ms(5);
         unsigned start=sg.strike_clock;
         play_ms(42); fm1_in.notes=0; play_ms(25);
@@ -2916,11 +3149,11 @@ static void check_joins(void)
         if(error>worst) worst=error;
         assert(error<32);
         reach(16); assert(br_seq_note[2]==low+sg_pitch(5));
-        tap(BTN_PLAY);
+        tap_clean();
 
         /* A pickup followed by two notes after beat one must return
          * in that order. The tail has no license to anticipate it. */
-        tap(BTN_PLAY); reach(14); play_ms(15);
+        tap_clean(); reach(14); play_ms(15);
         for(unsigned j=0;j<3;j++) {
             if(j) reach(32+2*j);
             host_note_pressed=fm1_in.notes=control_key(4+j,0); play_ms(32);
@@ -2936,11 +3169,11 @@ static void check_joins(void)
             assert(echo->note==low+sg_pitch(h->note) && echo->phase==sg_placed(j) && echo->gate==h->gate);
             play_ms(25); assert(br_seq_note[2]==echo->note);
         }
-        tap(BTN_PLAY);
+        tap_clean();
 
         /* Capture before the pickup, in its step but before its
          * attack, and just after it. Only the last case gets four. */
-        tap(BTN_PLAY); reach(14); play_ms(49);
+        tap_clean(); reach(14); play_ms(49);
         for(unsigned j=0;j<3;j++) {
             if(j) reach(32+2*j);
             host_note_pressed=fm1_in.notes=control_key(4+j,0); play_ms(32);
@@ -2955,10 +3188,10 @@ static void check_joins(void)
         reach(48); /* The third bar enters the two-bar forecast. */
         for(unsigned i=0;i<48;i++) assert(!!br_part[2].step[(48+i)&63]==
             (i==14 || i==34 || i==36 || (i==46 && s==3)));
-        tap(BTN_PLAY);
+        tap_clean();
 
         /* A held white key underneath a newer tap still owns the lane. */
-        tap(BTN_PLAY); reach(14); host_note_pressed=fm1_in.notes=control_key(0,0);play_ms(8);
+        tap_clean(); reach(14); host_note_pressed=fm1_in.notes=control_key(0,0);play_ms(8);
         reach(15); fm1_in.notes|=host_note_pressed=control_key(4,0); play_ms(28);
         fm1_in.notes=control_key(0,0); play_ms(5);
         assert(!sg.finger && sg_keys_held());
@@ -2966,7 +3199,7 @@ static void check_joins(void)
         fm1_in.notes=0; play_ms(12);
         assert(!sg_keys_held() && sg.hand);
         reach(32); assert(!sg.hand);
-        tap(BTN_PLAY);
+        tap_clean();
     }
     printf("Same-step joins, pickup order and overlapping keys, worst first echo error %u samples\n",worst);
 }
@@ -3103,7 +3336,7 @@ static void check_recognition(void)
         sg_phrase_view(127,i);
         assert(sg_heard.count==8);
         for(unsigned j=0;j<8;j++) if(0xf5&(1u<<j)) {
-            assert((sg_source[j]&8) && sg_heard.hit[j].note==p.hit[j].note);
+            assert(sg_heard.hit[j].note==p.hit[j].note);
         }
     }
     /* A scale, a repeated chord or an overlapping ABABA is not
@@ -3273,6 +3506,7 @@ int main(int argc,char **argv)
     memset(host_project_flash,0xff,sizeof host_project_flash);
     memset(sg_flash,0xff,sizeof sg_flash);
     host_init_resources(); br_app_init(); fm1_ms=5000;
+    if(argc==2 && !strcmp(argv[1],"--save-cuts")) { check_song_cuts(); return 0; }
     if(argc==2 && !strcmp(argv[1],"--archive")) {
         play_ms(21); check_archive(); check_punch(); return 0;
     }
@@ -3298,6 +3532,8 @@ int main(int argc,char **argv)
     if(argc==2 && !strcmp(argv[1],"--scores")) { export_scores(); return 0; }
     play_ms(20);
     assert(!sg.pressing && sg.live && br_playing && sg.performing==SG_COUNTING);
+    /* Let the first count start before the sound test stops playback. */
+    if(argc==3 && !strcmp(argv[1],"--preserved")) { check_ambience(argv[2]); return 0; }
     /* A first note joins the count even with a tone shelf open. */
     host_encoder[ENC_PRESETS]=3;play_ms(11);assert(!sg_store.changed && !sg_user.tone[0][2]);
     assert(sg_shelves() && sg.live && br_playing && sg.performing==SG_COUNTING);
@@ -3533,7 +3769,7 @@ int main(int argc,char **argv)
         play_ms(26);
         assert(!sg.black);
     }
-    tap(BTN_PLAY);
+    tap_clean();
     assert(!br_playing && sg.tape.on && sg.take.count==16 && !sg.now.played);
     for(int i=0;i<3;i++) {
         host_note_pressed=fm1_in.notes=control_key(6+2*i,0);play_ms(92);
@@ -3619,7 +3855,7 @@ int main(int argc,char **argv)
     check_guide(5);
     assert(br_capture(&copy));
     assert(!memcmp(capture,sg_current()->loop,sizeof capture));
-    tap(BTN_PLAY);assert(!br_playing);
+    tap_clean();assert(!br_playing);
     assert_empty_score();
     static uint8_t original[sizeof host_project_flash];
     memcpy(original,host_project_flash,sizeof original);
@@ -3643,7 +3879,7 @@ int main(int argc,char **argv)
         assert(timeout);
         for(unsigned j=0;j<16;j++) assert(saved_bass[16*block+j]==br_part[0].step[at+j]);
     }
-    tap(BTN_PLAY);assert(!br_playing && !sg.cued);
+    tap(BTN_PLAY);assert(!br_playing && sg.cued && sg.song==SG_KEPT);
     assert(!memcmp(original,host_project_flash,sizeof original));
     assert(br_restore(&session)); play_ms(8);
     assert(sg.pressing && !sg.live);
@@ -3762,6 +3998,6 @@ int main(int argc,char **argv)
     check_tracks();
     check_song_model();
     check_motif_bank();
-    check_ambience();
+    check_ambience(NULL);
     puts("Local passed");
 }

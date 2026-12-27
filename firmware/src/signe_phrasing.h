@@ -159,9 +159,14 @@ static int sg_register(const sg_bar *b,const sg_line *line,unsigned lane,
  * destination towards the sounding harmony without moving the head. */
 static unsigned sg_direction(int x) { return 1+(x>0)-(x<0); }
 
-static void sg_finish_line(const sg_bar *b,const sg_line *line,int *t,int *d,int head,int n)
+static void sg_finish_line(sg_bar *b,const sg_line *line,int *t,int *d,int head,int n)
 {
     unsigned phase=b->detail.form&3;
+    /* Keep the first statement of each figure. Hudson has room for
+     * a continuation only on its long bars. Never mark a learned
+     * fourth note, a two-note answer or a rest. */
+    if(n>head && b->clock>4 && b->drift>=12 && (phase || b->scene==SG_WOODS))
+        b->ending=n-1;
     unsigned colour=sg_seed(b->scene)+(b->course.order&3)*43+t[2]*19+phase*7;
     if(b->drift>63) colour+=b->clock&24;
     for(int j=head;j<n;j++) {
@@ -197,6 +202,7 @@ static void sg_lead(sg_bar *b,const sg_line *line,unsigned player,const sg_theme
     unsigned slow=scene==SG_WOODS, hook=scene==SG_TRAIN;
     int reply=phase&1, hush=part==SG_RHYTHM, rise=part==SG_LIFT;
     b->twist[0]=SG_SONG;
+    b->ending=0;
     b->bar=0;
     b->twist[1]=variant;
     b->twist[2]=b->twist[3]=0;
@@ -309,6 +315,7 @@ static void sg_lead(sg_bar *b,const sg_line *line,unsigned player,const sg_theme
         /* End the pair with its opening syllable. Give this pickup
          * one empty step on each side, even on a busy fill. */
         while(n>1 && (n==6 || t[n-1]>12)) --n;
+        if(b->ending>=n) b->ending=0;
         d[n]=d[0]; t[n++]=14;
     }
     unsigned stress=theme->weight?(sg_saved.stress[scene]>>(2*id))&3:0;

@@ -38,6 +38,7 @@ using namespace std;
 using namespace stmlib;
 
 PLAITS_COLD_INIT_ATTR void VirtualAnalogEngine::Init(BufferAllocator* allocator) {
+  steady = true;
   primary_.Init();
   auxiliary_.Init();
   auxiliary_.set_master_phase(0.25f);
@@ -47,7 +48,7 @@ PLAITS_COLD_INIT_ATTR void VirtualAnalogEngine::Init(BufferAllocator* allocator)
   auxiliary_amount_ = 0.0f;
   xmod_amount_ = 0.0f;
   
-  temp_buffer_ = allocator->Allocate<float>(kMaxBlockSize);
+  temp_buffer_ = allocator->Allocate<float>(kMaxRunSize);
 }
 
 PLAITS_COLD_INIT_ATTR void VirtualAnalogEngine::Reset() {
@@ -64,7 +65,7 @@ inline float Squash(float x) {
 
 float VirtualAnalogEngine::ComputeDetuning(float detune) const {
   detune = 2.05f * detune - 1.025f;
-  CONSTRAIN(detune, -1.0f, 1.0f);
+  detune = FiniteClamp(detune, -1.0f, 1.0f);
   
   float sign = detune < 0.0f ? -1.0f : 1.0f;
   detune = detune * sign * 3.9999f;
@@ -73,6 +74,40 @@ float VirtualAnalogEngine::ComputeDetuning(float detune) const {
   float a = intervals[detune_integral];
   float b = intervals[detune_integral + 1];
   return (a + (b - a) * Squash(Squash(detune_fractional))) * sign;
+}
+
+// Write or add a buffer under a gain ramp. Returns the last gain.
+static __attribute__((noinline)) float Mix(
+    const float* in, RunMode mode, float gain, float step, float* out,
+    size_t size) {
+  for (size_t i = 0; i < size; ++i) {
+#if defined(__clang__)
+#pragma clang fp reassociate(off)
+#endif
+    gain += step;
+    const float x = in[i] * gain;
+    out[i] = mode == RUN_ADD ? out[i] + x : x;
+  }
+  return gain;
+}
+
+// One synced oscillator into the mix. A held one renders in place.
+static __attribute__((noinline)) float MixDualWave(
+    VariableShapeOscillator* oscillator, float master_frequency,
+    float frequency, float pw, float waveshape, RunMode mode, float gain,
+    float step, float* temp, float* out, size_t size) {
+  // Whether the oscillator can run held is independent of its destination.
+  const bool fixed = RoundedSum(gain, step) == gain;
+  if (VariableShapeOscillator::TryHeld<true>(
+          oscillator, master_frequency, frequency, pw, waveshape,
+          fixed ? mode : RUN_WRITE, fixed ? gain : 1.0f,
+          fixed ? out : temp, size)) {
+    if (fixed) return gain;
+  } else {
+    oscillator->RenderDualWave(
+        master_frequency, frequency, pw, waveshape, temp, size);
+  }
+  return Mix(temp, mode, gain, step, out, size);
 }
 
 void VirtualAnalogEngine::Render(
@@ -170,21 +205,6 @@ void VirtualAnalogEngine::Render(
   // OUT = 1 + 2.
   // AUX = dual variable waveshape controlled by MORPH, self sync by TIMBRE.
   
-  const float sync_amount = parameters.timbre * parameters.timbre;
-  const float auxiliary_detune = ComputeDetuning(parameters.harmonics);
-  const float primary_f = NoteToFrequency(parameters.note);
-  const float auxiliary_f = NoteToFrequency(parameters.note + auxiliary_detune);
-  const float primary_sync_f = NoteToFrequency(
-      parameters.note + sync_amount * 48.0f);
-  const float auxiliary_sync_f = NoteToFrequency(
-      parameters.note + auxiliary_detune + sync_amount * 48.0f);
-
-  float shape = parameters.morph * 1.5f;
-  CONSTRAIN(shape, 0.0f, 1.0f);
-
-  float pw = 0.5f + (parameters.morph - 0.66f) * 1.46f;
-  CONSTRAIN(pw, 0.5f, 0.995f);
-  
   // Render monster sync to AUX. Nothing below reads it, so it is left out
   // when the caller does not read AUX; OUT's two oscillators are left out
   // when the caller does not read OUT. Each skipped oscillator keeps its
@@ -206,13 +226,46 @@ void VirtualAnalogEngine::Render(
     sync_.HoldPhase(primary_.master_phase());
     variable_saw_.HoldPhase(auxiliary_.master_phase());
   }
+
+  const float auxiliary_detune = ComputeDetuning(parameters.harmonics);
+  const float auxiliary_note = parameters.note + auxiliary_detune;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  // As in NoteToFrequency, clamp after subtracting the MIDI offset.
+  const auto frequency = [](float pitch) {
+    return a0 * 0.25f * SemitonesToRatio(FiniteClamp(pitch, -128.0f, 127.0f));
+  };
+  const float primary_f = frequency(parameters.note - 9.0f);
+  const float auxiliary_f = frequency(auxiliary_note - 9.0f);
+#else
+  const float primary_f = NoteToFrequency(parameters.note);
+  const float auxiliary_f = NoteToFrequency(auxiliary_note);
+#endif
+
   if (!(parameters.skip & ENGINE_SKIP_AUX)) {
-    primary_.RenderDualWave(primary_f, primary_sync_f, pw, shape, out, size);
-    auxiliary_.RenderDualWave(
-        auxiliary_f, auxiliary_sync_f, pw, shape, aux, size);
-    for (size_t i = 0; i < size; ++i) {
-      aux[i] = (aux[i] - out[i]) * 0.5f;
-    }
+    const float sync_amount = parameters.timbre * parameters.timbre;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // R3 rounds the sync offset and the detuned note independently
+    // before combining them. Preserve both when AUX is requested.
+    const float offset = sync_amount * 48.0f - 9.0f;
+    const float primary_sync_f = frequency(parameters.note + offset);
+    const float auxiliary_sync_f = frequency(auxiliary_note + offset);
+#else
+    const float primary_sync_f = NoteToFrequency(
+        parameters.note + sync_amount * 48.0f);
+    const float auxiliary_sync_f = NoteToFrequency(
+        auxiliary_note + sync_amount * 48.0f);
+#endif
+
+    float shape = parameters.morph * 1.5f;
+    shape = FiniteClamp(shape, 0.0f, 1.0f);
+
+    float pw = 0.5f + (parameters.morph - 0.66f) * 1.46f;
+    pw = FiniteClamp(pw, 0.5f, 0.995f);
+
+    MixDualWave(&primary_, primary_f, primary_sync_f, pw, shape,
+                RUN_WRITE, -0.5f, 0.0f, temp_buffer_, aux, size);
+    MixDualWave(&auxiliary_, auxiliary_f, auxiliary_sync_f, pw, shape,
+                RUN_ADD, 0.5f, 0.0f, temp_buffer_, aux, size);
   }
   if (parameters.skip & ENGINE_SKIP_OUT) {
     return;
@@ -220,49 +273,54 @@ void VirtualAnalogEngine::Render(
   
   // Render double varishape to OUT.
   float square_pw = 1.3f * parameters.timbre - 0.15f;
-  CONSTRAIN(square_pw, 0.005f, 0.5f);
+  square_pw = FiniteClamp(square_pw, 0.005f, 0.5f);
   
   const float square_sync_ratio = parameters.timbre < 0.5f
       ? 0.0f
       : (parameters.timbre - 0.5f) * (parameters.timbre - 0.5f) * 4.0f * 48.0f;
   
-  const float square_gain = min(parameters.timbre * 8.0f, 1.0f);
+  const float square_gain = FiniteMin(parameters.timbre * 8.0f, 1.0f);
   
   float saw_pw = parameters.morph < 0.5f
       ? parameters.morph + 0.5f
       : 1.0f - (parameters.morph - 0.5f) * 2.0f;
   saw_pw *= 1.1f;
-  CONSTRAIN(saw_pw, 0.005f, 1.0f);
+  saw_pw = FiniteClamp(saw_pw, 0.005f, 1.0f);
     
   float saw_shape = 10.0f - 21.0f * parameters.morph;
-  CONSTRAIN(saw_shape, 0.0f, 1.0f);
+  saw_shape = FiniteClamp(saw_shape, 0.0f, 1.0f);
   
   float saw_gain = 8.0f * (1.0f - parameters.morph);
-  CONSTRAIN(saw_gain, 0.02f, 1.0f);
+  saw_gain = FiniteClamp(saw_gain, 0.02f, 1.0f);
   
-  const float square_sync_f = NoteToFrequency(
-      parameters.note + square_sync_ratio);
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  const float square_sync_f = square_sync_ratio == 0.0f
+      ? primary_f
+      : frequency(parameters.note + (square_sync_ratio - 9.0f));
+#else
+  const float square_sync_f = square_sync_ratio == 0.0f
+      ? primary_f
+      : NoteToFrequency(parameters.note + square_sync_ratio);
+#endif
   
-  sync_.RenderDualWave(
-      primary_f, square_sync_f, square_pw, 1.0f, temp_buffer_, size);
-  variable_saw_.Render(auxiliary_f, saw_pw, saw_shape, out, size);
-  
-  float norm = 1.0f / (std::max(square_gain, saw_gain));
-  
-  ParameterInterpolator square_gain_modulation(
-      &auxiliary_amount_,
-      square_gain * 0.3f * norm,
-      size);
-
-  ParameterInterpolator saw_gain_modulation(
-      &xmod_amount_,
-      saw_gain * 0.5f * norm,
-      size);
-  
-  for (size_t i = 0; i < size; ++i) {
-    out[i] = out[i] * saw_gain_modulation.Next() + \
-        square_gain_modulation.Next() * temp_buffer_[i];
+  const float norm = 1.0f / FiniteMax(square_gain, saw_gain);
+  const float per_frame = 1.0f / static_cast<float>(size);
+  const float square_step =
+      (square_gain * 0.3f * norm - auxiliary_amount_) * per_frame;
+  const float saw_step = (saw_gain * 0.5f * norm - xmod_amount_) * per_frame;
+  auxiliary_amount_ = MixDualWave(
+      &sync_, primary_f, square_sync_f, square_pw, 1.0f, RUN_WRITE,
+      auxiliary_amount_, square_step, temp_buffer_, out, size);
+  const bool fixed = RoundedSum(xmod_amount_, saw_step) == xmod_amount_;
+  if (variable_saw_.TryHeld(auxiliary_f, saw_pw, saw_shape,
+                            fixed ? RUN_ADD : RUN_WRITE,
+                            fixed ? xmod_amount_ : 1.0f,
+                            fixed ? out : temp_buffer_, size)) {
+    if (fixed) return;
+  } else {
+    variable_saw_.Render(auxiliary_f, saw_pw, saw_shape, temp_buffer_, size);
   }
+  xmod_amount_ = Mix(temp_buffer_, RUN_ADD, xmod_amount_, saw_step, out, size);
 
 #endif  // VA_VARIANT values
 

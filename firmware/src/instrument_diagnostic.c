@@ -1434,14 +1434,7 @@ static int fm1_app_command(uint32_t cmd, const uint8_t *body, uint32_t n,
             br_diagnostic_word(reply + 4u * i, words[i]);
         *reply_n = BR_CLOCK_DIAG_WORDS * 4u;
 #endif
-#if BR_CHORD_VOICE && defined(BR_SPLIT_AUDIO)
-    } else if (cmd == 0xbeu && !n) {   /* read-only chord voices (instrument_audio.c br_chord_voice_snapshot) */
-        uint32_t words[BR_CHORD_DIAG_WORDS], irq = br_foreground_irq_save();
-        br_chord_voice_snapshot(words);
-        br_foreground_irq_restore(irq);
-        for (i = 0u; i < BR_CHORD_DIAG_WORDS; ++i) br_diagnostic_word(reply + 4u * i, words[i]);
-        *reply_n = 4u * BR_CHORD_DIAG_WORDS;
-#endif
+/* Local spends these 600 bytes of flash on the band. */
     } else if (cmd == 0xb2u && !n) {   /* late drops: read-only, every build level */
         /* Schema 3 preserves the schema-2 words and appends contained-fault
          * and partial-drop counts. Schema 4 appends worker-fault words: 17 flags

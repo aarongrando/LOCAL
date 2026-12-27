@@ -15,13 +15,15 @@ static unsigned sg_put(sg_track *t,sg_event e)
     return n+1;
 }
 
+/* Nothing to lock or clear: no song is playing or waiting for PLAY. */
+static int sg_silent(void) { return sg.performing!=SG_PLAYING && sg.song!=SG_KEPT; }
 /* For a long performance retain *all* turns, including pickups that
  * wrap onto beat one. Keep the current and upcoming accompaniment
  * bars, including printed chords, accents and ties. */
 static void sg_copy_track(unsigned p)
 {
     sg_track *t=&sg_tracks[p];
-    if(t->count || t->cleared || sg.performing!=SG_PLAYING) return;
+    if(t->count || t->cleared || sg_silent()) return;
     t->bar=0;
     t->bars=1;
     if(sg.tape.on && sg.take.count && sg_kept()==p) {
@@ -71,7 +73,11 @@ static struct {
     uint8_t extra[SG_STRIKES],phase[16];
     uint8_t cursor,voice,had_layer,stress;
     uint32_t bars;
-} sg_before;
+} sg_before
+#ifdef FM1_DEVICE
+__attribute__((section(".pool"),aligned(4)))
+#endif
+;
 
 static void sg_checkpoint(unsigned kind)
 {
@@ -94,11 +100,14 @@ static void sg_checkpoint(unsigned kind)
 
 static int sg_undo_ready(void)
 {
+    if(sg.song==SG_CLEARED) return 1;
     return sg.undo && !sg.pressing && !sg.cued &&
         !sg_tracks[sg.undo-1].locked;
 }
+static void sg_clear_song(int clear);
 static void sg_undo(void)
 {
+    if(sg.song==SG_CLEARED) { sg_clear_song(0); return; }
     unsigned kind=sg.undo;
     if(!kind || sg.cued || sg.pressing) {sg_hint("NOTHING TO UNDO",-1);return;}
     unsigned lane=kind-1;
@@ -109,6 +118,9 @@ static void sg_undo(void)
     sg.undo=0;
     if(lane==sg_lane())sg_release();
     sg.hand=sg.touched=sg.ready=0;
+    /* The punch still belongs to the performance already heard,
+     * but should no longer invite a turn from the band. */
+    sg.now.answered=(sg.pos&15)+1;
     sg_track *t=&sg_tracks[lane];
     *t=sg_before.track;
     if(t->count && sg_before.bars) {
@@ -334,7 +346,7 @@ static void sg_lock(void)
     sg_track *t=&sg_tracks[p];
     unsigned existing=t->count;
     if(!t->locked) {
-        if(sg.performing!=SG_PLAYING || sg.cued) { sg_hint("PLAY A LINE",-1); return; }
+        if(sg_silent() || sg.cued) { sg_hint("PLAY A LINE",-1); return; }
         sg_measure_gate();
         sg_copy_track(p);
         if(!t->count) { sg_hint("NO NOTES",-1); return; }
@@ -343,7 +355,7 @@ static void sg_lock(void)
         t->locked=0;
         int mine=0;
         for(unsigned i=0;i<t->count;i++) mine|=t->note[i].fresh&SG_PLAYED;
-        if(!mine || sg.performing!=SG_PLAYING)t->count=0;
+        if(!mine || sg_silent())t->count=0;
         if(sg_monitor[p]==SG_REJOIN) sg_monitor[p]=SG_RING;
     }
     if(!sg_file_track(6*sg_user.selected+p,t->locked?t:0,0)) {
@@ -362,13 +374,28 @@ static void sg_lock(void)
 static const char *sg_part_refused(void)
 {
     const sg_track *t=&sg_tracks[sg_lane()];
+    if(!br_playing) return sg_silent()?"NO NOTES":0;
     return sg.cued?"REC TO RELEASE":t->locked?"UNLOCK FIRST":
         t->cleared || sg.performing!=SG_PLAYING?"NO NOTES":0;
+}
+/* Every part, the locked ones too. Their notes stay in memory. */
+static void sg_clear_song(int clear)
+{
+    sg_stop(); /* Another machine can have left it paused. */
+    if(!sg.song) return;
+    sg.song=clear?SG_CLEARED:SG_KEPT;
+    for(unsigned p=0;p<3;p++) if(sg_tracks[p].locked)
+        sg_file_track(6*sg_user.selected+p,clear?0:&sg_tracks[p],0);
+    sg_changed();
+    if(clear) { sg.ready=0; sg_standby(); }
+    else sg_rewind();
+    sg_hint(clear?"SONG CLEARED":"UNDONE",-1);
 }
 /* Leave the band and its clock alone. An empty player owns silence
  * until the next white key, even on a part the band was supplying. */
 static void sg_clear_part(void)
 {
+    if(!br_playing) { sg_clear_song(1); return; }
     unsigned p=sg_lane();
     sg_track *t=&sg_tracks[p];
     sg_checkpoint(p+1);

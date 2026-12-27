@@ -43,6 +43,7 @@
 #ifndef PLAITS_DSP_FM_ENVELOPE_H_
 #define PLAITS_DSP_FM_ENVELOPE_H_
 
+#include "plaits_config.h"
 #include "stmlib/stmlib.h"
 
 #include <algorithm>
@@ -80,14 +81,16 @@ class Envelope {
       level_[i] = 1.0f / float(1 << i);
     }
     level_[num_stages - 1] = 0.0f;
-    steady_ = false;
+    steady_gate_ = kMoving;
+    linear_release_ = false;
   }
 
   // Directly copy the variables.
   void Set(const float increment[num_stages], const float level[num_stages]) {
     std::copy(&increment[0], &increment[num_stages], &increment_[0]);
     std::copy(&level[0], &level[num_stages], &level_[0]);
-    steady_ = false;
+    steady_gate_ = kMoving;
+    linear_release_ = false;
   }
   
   inline float RenderAtSample(float t, const float gate_duration) {
@@ -124,20 +127,36 @@ class Envelope {
     return Render(gate, 1.0f, 1.0f, 1.0f);
   }
   
+  template<bool forward = false>
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  __attribute__((always_inline))
+#endif
   inline float Render(
       bool gate,
       float rate,
       float ad_scale,
       float release_scale) {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    if (__builtin_expect(!gate && linear_release_, 1)) {
+      const float p = phase_ + increment_[num_stages - 1] * rate * release_scale;
+      if (__builtin_expect(p < 1.0f, reshape_ascending_segments)) {
+        phase_ = p;
+        return p * cached_value_ + start_;
+      }
+    }
+#endif
     // Held at the end of a segment (sustain or fully released): the phase is
     // pinned at 1.0 and value() is constant, so skip the stage logic. The phase
     // update is evaluated exactly as below; anything else takes the full path
     // with untouched state.
-    if (steady_ && gate == steady_gate_) {
+    if (gate == steady_gate_) {
+      // SixOpEngine advances DX envelopes with nonnegative increments
+      // and bounded controls. Once pinned, phase cannot fall below 1.
+      if (forward) return cached_value_;
       const float p = phase_ + increment_[stage_] * rate * \
           (stage_ == num_stages - 1 ? release_scale : ad_scale);
       if (p >= 1.0f) {
-        return steady_value_;
+        return cached_value_;
       }
     }
     if (gate) {
@@ -166,10 +185,15 @@ class Envelope {
     }
     
     const float result = value();
-    steady_ = stage_ >= num_stages - 2 && phase_ == 1.0f && \
+    const bool steady = stage_ >= num_stages - 2 && phase_ == 1.0f && \
         start_ == PREVIOUS_LEVEL;
-    steady_gate_ = gate;
-    steady_value_ = result;
+    steady_gate_ = steady ? gate : kMoving;
+    // An explicit start excludes a steady segment. Pitch releases are
+    // always linear. Operator releases are linear only when falling or
+    // flat. Reuse the cache for their slope until the stage or patch changes.
+    linear_release_ = stage_ == num_stages - 1 && start_ != PREVIOUS_LEVEL &&
+        (!reshape_ascending_segments || start_ >= level_[num_stages - 1]);
+    cached_value_ = linear_release_ ? level_[num_stages - 1] - start_ : result;
     return result;
   }
   
@@ -195,15 +219,16 @@ class Envelope {
   uint8_t stage_;
   
  protected:
-  bool steady_;
-  bool steady_gate_;
+  static constexpr uint8_t kMoving = 2;  // Neither gate state is cached.
+  uint8_t steady_gate_;
+  bool linear_release_;
   
  private:
   float phase_;
   float start_;
   
  protected:
-  float steady_value_;
+  float cached_value_;
   float increment_[num_stages];
   float level_[num_stages];
   
@@ -212,7 +237,7 @@ class Envelope {
 
 class OperatorEnvelope : public Envelope<4, true> {
  public:
-  void Set(const uint8_t rate[NUM_STAGES], const uint8_t level[NUM_STAGES],
+  PLAITS_COLD_INIT_ATTR void Set(const uint8_t rate[NUM_STAGES], const uint8_t level[NUM_STAGES],
            uint8_t global_level, float scale) {
     // Configure levels.
     for (int i = 0; i < NUM_STAGES; ++i) {
@@ -250,13 +275,14 @@ class OperatorEnvelope : public Envelope<4, true> {
       }
       increment_[i] = increment * scale;
     }
-    steady_ = false;
+    steady_gate_ = kMoving;
+    linear_release_ = false;
   }
 };
 
 class PitchEnvelope : public Envelope<4, false> {
  public:
-  void Set(const uint8_t rate[NUM_STAGES], const uint8_t level[NUM_STAGES],
+  PLAITS_COLD_INIT_ATTR void Set(const uint8_t rate[NUM_STAGES], const uint8_t level[NUM_STAGES],
            float scale) {
     // Configure levels.
     for (int i = 0; i < NUM_STAGES; ++i) {
@@ -275,7 +301,8 @@ class PitchEnvelope : public Envelope<4, false> {
       }
       increment_[i] = increment * scale;
     }
-    steady_ = false;
+    steady_gate_ = kMoving;
+    linear_release_ = false;
   }
 };
 

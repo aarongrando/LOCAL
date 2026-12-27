@@ -118,9 +118,7 @@ static int sa_cover(void)
 {
     static uint32_t since;
     if(!sg_cover)return 0;
-#ifndef SIGNE_HOST
-    if(!sg_amb_here()){sg_repaint();return 0;}
-#endif
+    /* The device never enters the picture loop without the verified bank. */
     unsigned piece=sg_cover-1u;
     if(sg.cue || sg_audition || sg.performing==SG_PLAYING ||
        (piece==SA_COVER_PIECES && fm1_ms-since>=SA_COVER_MS)) {

@@ -166,8 +166,14 @@ static uint32_t ota_take(void)
     if (!ota_frame_get(&p, &n))
         return 0;
 #if BR_CAP_JCP
-    if (n >= 3u && p[0] == 0x7Du && p[1] == 0x4Au && p[2] == 0x43u)
-        return 0;                               /* a JCP request that arrived during this pass: JCP takes it next pass */
+    if (n >= 3u && p[0] == 0x7Du && p[1] == 0x4Au && p[2] == 0x43u) {
+#if defined(BR_SIGNE) && defined(OTA_RESCUE_COMMAND)
+        /* No JCP consumer runs in USB rescue. A pending probe would
+         * otherwise hold the only receive slot and block the updater. */
+        if (recovery_active) ota_frame_done();
+#endif
+        return 0;                               /* in the app JCP takes it next pass */
+    }
 #endif
     d = ota_unpack7(p, n, ota_dec, sizeof ota_dec);
     ota_frame_done();

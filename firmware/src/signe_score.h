@@ -81,8 +81,12 @@ typedef struct {
      * neither quotations nor a pressing can fill them with generated notes. */
     uint8_t played, feel, pitch[16], gate[16], phase[16];
     sg_detail detail;
-    uint8_t clock, away;
+    /* Only the live score needs the index of a generated ending.
+     * A pressing already has the pitches, including the final one. */
+    uint8_t clock, away, ending;
+    uint8_t answered; /* First cell still available for a new call. */
     sg_course course;
+    uint16_t fresh; /* Live strikes over a loop, never stored in REC. */
 } sg_bar;
 /* Store the pickup in the bar so a loop can start anywhere. The drum answers the preceding
  * beat even across a downbeat. Codes 1 and 8..15 identify solo openings and their first
@@ -181,11 +185,19 @@ static void sg_note(unsigned p,unsigned at,int pitch,int v,unsigned length,unsig
     br_seq_synth_length[p][at]=length;
     br_part[p].step[at]=BR_NOTE_STEP(pitch,v)|chord;
 }
+/* Keep the bar writers separate on the FM-1. Folding all five into
+ * sg_write costs more flash than calling them when a bar is prepared. */
+#if defined(FM1_DEVICE) && defined(__clang__)
+#define SG_SCORE_CALL __attribute__((noinline))
+#else
+#define SG_SCORE_CALL
+#endif
 #include "signe_nine.h"
 #include "signe_bass.h"
-/* PORTER ST. A Dmaj9 piano vamp opens out to Gmaj7 over a pedal. A stored loop can select a
- * walking line. Each row marks one attack relative to the tonic. */
-static void sg_porter_play(unsigned start,unsigned parts,int base,unsigned edits,const sg_detail *detail)
+/* PORTER ST. A Dmaj9 piano vamp opens out to Gmaj7. The new part
+ * stays on a pedal. Only an earlier pressing can call the walking line.
+ * Each row is one attack, relative to the player's tonic. */
+static SG_SCORE_CALL void sg_porter_play(unsigned start,unsigned parts,int base,unsigned edits,const sg_detail *detail)
 {
     unsigned walk=detail->tail.accent&SG_WALK;
     static const uint8_t walking[][4]={
@@ -241,7 +253,8 @@ static unsigned sg_syllable(const sg_bar *b,unsigned i)
     if(i<3) return b->twist[i+1];
     return i<6?b->detail.tail.note[i-3]:0;
 }
-static void sg_print_lead(const sg_bar *b,unsigned start)
+static int sg_woods_shade(unsigned n) { return (n&15)*2/3; }
+static SG_SCORE_CALL void sg_print_lead(const sg_bar *b,unsigned start)
 {
     for(unsigned i=start;i<start+16;i++) {
         br_part[2].step[i]=0;
@@ -271,7 +284,7 @@ static void sg_print_lead(const sg_bar *b,unsigned start)
             }
             if(b->scene==SG_TRAIN && !stress) length=br_clip(length,7,voice==SG_TRAIN?13:26);
             if(b->scene==SG_PORTER && (next&15)) length=br_clip(length,7,stress?38:17);
-            if(b->scene==SG_WOODS) strength-=(stress?11:7)+(n&15)*2/3;
+            if(b->scene==SG_WOODS) strength-=(stress?11:7)+sg_woods_shade(n);
             if(i && !(next&15) && (b->detail.form&1)) strength-=6;
         }
         if(b->feel==SG_SUPPORT || b->detail.form>>2==1) strength-=8;
@@ -388,6 +401,7 @@ static void sg_count_beat(unsigned scene,unsigned at,unsigned kick)
 }
 #include "signe_form.h"
 #include "signe_break.h"
+#undef SG_SCORE_CALL
 /* Print into a silent quarter of the 64-step pattern. No PRNG in audio,
  * allocation, project storage or MIDI timing changes. */
 static void sg_parts(sg_recipe b,const sg_bar *take,unsigned block,unsigned parts)
@@ -708,6 +722,21 @@ voices:
         if(surf && (br_part[3].step[at]&2))
             br_seq_kit_velocity[at][1]=br_seq_kit_velocity[at][1]*3/4;
         br_seq_kit_pitch[at][3]=surf?65:60;
+        if(!take->drift || sg_count_bar[block]) continue;
+        unsigned section=take->detail.form>>2;
+        /* Climb through the four bars of a lift, from half to full
+         * strength. The return is then the loudest point. */
+        if(section==SG_LIFT) for(unsigned l=0;l<4;l++)
+            br_seq_kit_velocity[at][l]=br_seq_kit_velocity[at][l]*(48+16*phase+i)/112;
+        /* End a build, or every full statement, on a rising fill. The
+         * melody of the bar picks one of four, so they don't repeat. */
+        static const uint8_t fill[]={0xb0,0x55,0xe0,0x3f};
+        if(phase==3 && b.weight>44 && (section==SG_LIFT?i>=8 && i<14:!section && !wood && i>=12) &&
+           (fill[(edits^take->twist[2]^take->twist[3])&3]>>(i-8)&1)) {
+            br_part[3].step[at]|=8;
+            br_seq_kit_velocity[at][3]=(wood?18:38)+4*i;
+            br_seq_kit_pitch[at][3]=48+i;
+        }
     }
     if(take->twist[0]==SG_SONG) {
         if(parts&4) sg_print_lead(take,block*16);

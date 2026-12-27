@@ -10,6 +10,7 @@
  *   fm1_lcd_send_data(p, n)    D/C high, CS low, DMA n bytes from RAM p
  *   fm1_lcd_wait()             SPI done (or timeout, counted), pending cleared
  *   fm1_lcd_deselect()         CS high
+ *   fm1_lcd_send_pixels(p, n)  as send_data, then IRQ FM1_IRQ_SPI1
  */
 #pragma once
 #include <stdint.h>
@@ -53,9 +54,16 @@ FM1_INLINE void fm1_lcd_hw_init(void)
 
 FM1_INLINE void fm1_lcd_baud(uint32_t b) { FM1_LCD_SPI_BAUD = b; }
 
-/* Non-consuming poll. Only the synchronous finish acknowledges SPI. */
+/* The pending flag is write-one-to-clear. Disabling the interrupt must
+ * leave a completion available to the synchronous wait as well. */
+#define FM1_LCD_SPI_CLEAR (1u<<14)
+#define FM1_LCD_SPI_IE (1u<<13)
 FM1_INLINE int fm1_lcd_done(void) { return (FM1_LCD_SPI_CON & 0x8000u)!=0; }
-FM1_INLINE void fm1_lcd_ack(void) { FM1_LCD_SPI_CON |= 0x4000u; }
+FM1_INLINE void fm1_lcd_ack(void) { FM1_LCD_SPI_CON |= FM1_LCD_SPI_CLEAR; }
+FM1_INLINE void fm1_lcd_irq_disable(void)
+{
+    FM1_LCD_SPI_CON &= ~(FM1_LCD_SPI_IE|FM1_LCD_SPI_CLEAR);
+}
 
 static void fm1_lcd_wait(void)
 {
@@ -73,15 +81,25 @@ FM1_INLINE void fm1_lcd_send_cmd(uint8_t c)
 {
     FM1_LCD_PC_OUT &= ~FM1_LCD_DC;
     FM1_LCD_PC_OUT &= ~FM1_LCD_CS;
-    FM1_LCD_SPI_CON |= 0x4000u;
+    fm1_lcd_ack();
     FM1_LCD_SPI_BUF = c;
+}
+
+FM1_INLINE void fm1_lcd_dma(const void *p, uint32_t n, uint32_t interrupt)
+{
+    FM1_LCD_PC_OUT |= FM1_LCD_DC;
+    FM1_LCD_PC_OUT &= ~FM1_LCD_CS;
+    FM1_LCD_SPI_CON |= FM1_LCD_SPI_CLEAR | interrupt;
+    FM1_LCD_SPI_ADR = (uint32_t)(uintptr_t)p;
+    FM1_LCD_SPI_CNT = n;
 }
 
 FM1_INLINE void fm1_lcd_send_data(const void *p, uint32_t n)
 {
-    FM1_LCD_PC_OUT |= FM1_LCD_DC;
-    FM1_LCD_PC_OUT &= ~FM1_LCD_CS;
-    FM1_LCD_SPI_CON |= 0x4000u;
-    FM1_LCD_SPI_ADR = (uint32_t)(uintptr_t)p;
-    FM1_LCD_SPI_CNT = n;
+    fm1_lcd_dma(p,n,0);
+}
+/* Ask for an interrupt only after the last pixel, never for setup bytes. */
+FM1_INLINE void fm1_lcd_send_pixels(const void *p, uint32_t n)
+{
+    fm1_lcd_dma(p,n,FM1_LCD_SPI_IE);
 }

@@ -64,20 +64,43 @@ class SuperSquareOscillator {
         ? (0.51f + 0.98f * shape)
         : 1.0f + 16.0f * (shape - 0.5f) * (shape - 0.5f);
 
-    if (master_frequency >= kMaxFrequency) {
-      master_frequency = kMaxFrequency;
-    }
-    
-    if (frequency >= kMaxFrequency) {
-      frequency = kMaxFrequency;
-    }
-    
+    master_frequency = FiniteMin(master_frequency, kMaxFrequency);
+    frequency = FiniteMin(frequency, kMaxFrequency);
+
     stmlib::ParameterInterpolator master_fm(
         &master_frequency_, master_frequency, size);
     stmlib::ParameterInterpolator fm(&slave_frequency_, frequency, size);
 
     float next_sample = next_sample_;
     
+    float master_phase = master_phase_;
+    float slave_phase = slave_phase_;
+    bool high = high_;
+    // Until the next half-cycle edge or master reset, emit the pending
+    // sample and queue the constant level (2 * boundary - 1, zero or one).
+    float boundary = high ? 1.0f : 0.5f;
+    float plateau = high ? 1.0f : 0.0f;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // Both ramps are bounded by their endpoints, up to rounding.
+    // With each frequency capped at 0.25, 0.0001 covers the error
+    // in twelve frequency and phase additions. If neither oscillator
+    // reaches an edge, keep the exact additions and fill the plateau.
+    if (__builtin_expect(
+            size == 12 &&
+            master_phase + 12.0f * FiniteMax(master_frequency_, master_frequency)
+                < 0.9999f &&
+            slave_phase + 12.0f * FiniteMax(slave_frequency_, frequency)
+                < boundary - 0.0001f, 0)) {
+#pragma clang fp reassociate(off)
+#pragma clang loop unroll(full)
+      for (int i = 0; i < 12; ++i) {
+        master_phase += master_fm.Next();
+        slave_phase += fm.Next();
+        *out++ = 2.0f * next_sample - 1.0f;
+        next_sample = plateau;
+      }
+    } else
+#endif
     while (size--) {
       bool reset = false;
       bool transition_during_reset = false;
@@ -89,59 +112,69 @@ class SuperSquareOscillator {
       const float master_frequency = master_fm.Next();
       const float slave_frequency = fm.Next();
 
-      master_phase_ += master_frequency;
-      if (master_phase_ >= 1.0f) {
-        master_phase_ -= 1.0f;
-        reset_time = master_phase_ / master_frequency;
+      master_phase += master_frequency;
+      const float advanced = slave_phase + slave_frequency;
+      if (__builtin_expect(advanced < boundary &&
+                           master_phase < 1.0f, 1)) {
+        slave_phase = advanced;
+        next_sample = plateau;
+        *out++ = 2.0f * this_sample - 1.0f;
+        continue;
+      }
+      if (master_phase >= 1.0f) {
+        master_phase -= 1.0f;
+        reset_time = master_phase / master_frequency;
       
-        float slave_phase_at_reset = slave_phase_ + \
+        float slave_phaseat_reset = slave_phase + \
             (1.0f - reset_time) * slave_frequency;
         reset = true;
-        if (slave_phase_at_reset >= 1.0f) {
-          slave_phase_at_reset -= 1.0f;
+        if (slave_phaseat_reset >= 1.0f) {
+          slave_phaseat_reset -= 1.0f;
           transition_during_reset = true;
         }
-        if (!high_ && slave_phase_at_reset >= 0.5f) {
+        if (!high && slave_phaseat_reset >= 0.5f) {
           transition_during_reset = true;
         }
-        float value = slave_phase_at_reset < 0.5f ? 0.0f : 1.0f;
+        float value = slave_phaseat_reset < 0.5f ? 0.0f : 1.0f;
         this_sample -= value * stmlib::ThisBlepSample(reset_time);
         next_sample -= value * stmlib::NextBlepSample(reset_time);
       }
       
-      slave_phase_ += slave_frequency;
-      while (transition_during_reset || !reset) {
-        if (!high_) {
-          if (slave_phase_ < 0.5f) {
-            break;
-          }
-          float t = (slave_phase_ - 0.5f) / slave_frequency;
+      slave_phase = advanced;
+      // With increments capped at a quarter cycle the advanced phase
+      // stays below 1.5. A wrap therefore leaves it below the rising
+      // edge, so neither edge needs to be visited twice.
+      if (transition_during_reset || !reset) {
+        if (!high && slave_phase >= 0.5f) {
+          float t = (slave_phase - 0.5f) / slave_frequency;
           this_sample += stmlib::ThisBlepSample(t);
           next_sample += stmlib::NextBlepSample(t);
-          high_ = true;
+          high = true;
         }
       
-        if (high_) {
-          if (slave_phase_ < 1.0f) {
-            break;
-          }
-          slave_phase_ -= 1.0f;
-          float t = slave_phase_ / slave_frequency;
+        if (high && slave_phase >= 1.0f) {
+          slave_phase -= 1.0f;
+          float t = slave_phase / slave_frequency;
           this_sample -= stmlib::ThisBlepSample(t);
           next_sample -= stmlib::NextBlepSample(t);
-          high_ = false;
+          high = false;
         }
       }
     
       if (reset) {
-        slave_phase_ = reset_time * slave_frequency;
-        high_ = false;
+        slave_phase = reset_time * slave_frequency;
+        high = false;
       }
     
-      next_sample += slave_phase_ < 0.5f ? 0.0f : 1.0f;
+      plateau = high ? 1.0f : 0.0f;
+      boundary = high ? 1.0f : 0.5f;
+      next_sample += slave_phase < 0.5f ? 0.0f : 1.0f;
       *out++ = 2.0f * this_sample - 1.0f;
     }
     
+    master_phase_ = master_phase;
+    slave_phase_ = slave_phase;
+    high_ = high;
     next_sample_ = next_sample;
   }
 

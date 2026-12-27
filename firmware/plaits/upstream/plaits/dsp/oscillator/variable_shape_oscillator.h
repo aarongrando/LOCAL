@@ -52,18 +52,13 @@
 #define FM1_PLAITS_VCF_RAM_CODE
 #endif
 
-/* Free-running audio render (the Analog VCF's two oscillators): decide once
- * per call whether every control holds its stored value. If so, run the held
- * loop (RenderHeld, placed with the caller); if not, run the plain
- * interpolated loop as its own function in ordinary XIP code, reached through
- * a register-indirect call. 0 restores the single merged loop (kQuietRun).
- * Same float operations either way. */
-
 #include "stmlib/dsp/dsp.h"
 #include "stmlib/dsp/parameter_interpolator.h"
 #include "stmlib/dsp/polyblep.h"
 
+#include "plaits/dsp/oscillator/linear_run.h"
 #include "plaits/dsp/oscillator/oscillator.h"
+#include "plaits/dsp/oscillator/sine_oscillator.h"
 
 #include <algorithm>
 
@@ -158,31 +153,11 @@ class VariableShapeOscillator {
                       (!enable_sync && !output_phase),
                   "constant-shape hoist is only valid for free-running audio");
     if (!enable_sync && !output_phase && !hoist_constant_shape_controls) {
-      // Control conditioning of RenderImpl, on copies: the moving path
-      // below receives the original arguments and conditions them itself.
-      float held_frequency = frequency;
-      float held_pw = pw;
-      if (held_frequency >= kMaxFrequency) {
-        held_frequency = kMaxFrequency;
+      if (!TryHeld<false>(this, master_frequency, frequency, pw, waveshape,
+                          RUN_WRITE, 1.0f, out, size)) {
+        RenderMovingXip(this, master_frequency, frequency, pw, waveshape,
+                        phase_modulation_amount, out, size);
       }
-      if (held_frequency >= 0.25f) {
-        held_pw = 0.5f;
-      } else {
-        CONSTRAIN(held_pw, held_frequency * 2.0f,
-                  1.0f - 2.0f * held_frequency);
-      }
-      if (size && Holds(slave_frequency_, held_frequency, size) &&
-          Holds(pw_, held_pw, size) && Holds(waveshape_, waveshape, size)) {
-        RenderHeld<false>(out, size);
-        return;
-      }
-      // The moving loop lives in XIP; this function may be relocated to RAM,
-      // out of direct call range, so the address goes through a register.
-      void (*moving)(VariableShapeOscillator*, float, float, float, float,
-                     float, float*, size_t) = &RenderMovingXip;
-      __asm__ volatile("" : "+r"(moving));
-      moving(this, master_frequency, frequency, pw, waveshape,
-             phase_modulation_amount, out, size);
       return;
     }
     RenderImpl<enable_sync, output_phase, hoist_constant_shape_controls, false,
@@ -194,44 +169,84 @@ class VariableShapeOscillator {
 
   // Both private PhaseDistortionEngine oscillators start at +0.0f
   // waveshape and render only that shape for their entire lifetime.
-  template<bool enable_sync>
+  template<bool enable_sync, bool frequency_capped = false>
   void RenderPhaseDistortion(
       float master_frequency, float frequency, float pw,
       float phase_modulation_amount, float* out, size_t size) {
-    // Same control conditioning as RenderImpl.
-    if (master_frequency >= kMaxFrequency) {
-      master_frequency = kMaxFrequency;
-    }
-    if (frequency >= kMaxFrequency) {
-      frequency = kMaxFrequency;
-    }
-    if (frequency >= 0.25f) {
-      pw = 0.5f;
-    } else {
-      CONSTRAIN(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
-    }
+    master_frequency = FiniteMin(master_frequency, kMaxFrequency);
+    // PhaseDistortionEngine already limits the shared modulator frequency.
+    if (!frequency_capped) frequency = FiniteMin(frequency, kMaxFrequency);
+    pw = FiniteClamp(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
     // Precondition: this oscillator has only ever rendered through
     // RenderPhaseDistortion, so waveshape_ is the +0.0f set by Init(). The
     // crossfade weights are then square_amount == 0 and triangle_amount == 1
     // exactly, and the waveshape interpolator is a no-op.
 
-    // A control holds its stored bits for the whole call when the first
-    // interpolated step rounds back to the stored value.
-    uint32_t previous_pw_bits, pw_bits;
-    __builtin_memcpy(&previous_pw_bits, &previous_pw_, sizeof(uint32_t));
-    __builtin_memcpy(&pw_bits, &pw_, sizeof(uint32_t));
-    if (size && previous_pw_bits == pw_bits &&
-        Holds(master_frequency_, master_frequency, size) &&
-        Holds(slave_frequency_, frequency, size) && Holds(pw_, pw, size)) {
-      // The phase modulation amount may still move: it is interpolated.
-      stmlib::ParameterInterpolator phase_modulation(
-          &phase_modulation_, phase_modulation_amount, size);
-      RenderPhaseDistortionLoop<enable_sync, true>(
-          nullptr, nullptr, nullptr, &phase_modulation, 1.0f / pw_,
-          1.0f / (1.0f - pw_), true, out, size);
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // No reset and no change of slope within this ramp. A 0.0001 margin
+    // covers accumulation error over 24 rounded frequency and phase steps.
+    if (size == 24 &&
+        master_phase_ + FiniteMax(master_frequency_, master_frequency) * 24.0f < 0.9999f &&
+        slave_phase_ + FiniteMax(slave_frequency_, frequency) * 24.0f <
+            (high_ ? 1.0f : FiniteMin(pw_, pw)) - 0.0001f &&
+        (!high_ || slave_phase_ > FiniteMax(pw_, pw) + 0.0001f)) {
+      const bool falling = high_;
+      float mp = master_phase_, sp = slave_phase_;
+      float mf = master_frequency_, sf = slave_frequency_;
+      float width = pw_, mod = phase_modulation_;
+      float next = next_sample_;
+      const float dm = (master_frequency - mf) / 24.0f;
+      const float ds = (frequency - sf) / 24.0f;
+      const float dw = (pw - width) / 24.0f;
+      const float da = (phase_modulation_amount - mod) / 24.0f;
+      // The edge check above keeps the slope direction fixed for all
+      // 24 samples.
+      auto run = [&](bool descending)
+          __attribute__((always_inline)) {
+#pragma clang loop unroll(disable)
+        for (size_t i = 0; i < 24; ++i) {
+          {
+#pragma clang fp reassociate(off)
+            mf += dm;
+            sf += ds;
+            mp += mf;
+            sp += sf;
+            width += dw;
+            mod += da;
+          }
+          if (enable_sync) {
+#pragma clang fp reassociate(off) contract(off)
+            // Preserve the R3 product order, including the two factors
+            // of the modulation envelope before the previous sample.
+            const float w = (4.0f - 4.0f * mp) * mp;
+            const float p2 = mp * mp;
+            const float skew = __builtin_fabsf(width - 0.5f) * 2.0f;
+            const float phasor = mp + (p2 * p2 - mp) * skew;
+            const float scaled = w * mod;
+            out[i] = phasor + (scaled * (2.0f - w)) * next;
+          } else {
+            out[i] = mp + mod * next;
+          }
+          next = descending
+              ? 1.0f - (sp - width) * PdOpaque(1.0f / (1.0f - width))
+              : sp * PdOpaque(1.0f / width);
+        }
+      };
+      if (falling) {
+        run(true);
+      } else {
+        run(false);
+      }
+      master_phase_ = mp;
+      slave_phase_ = sp;
+      master_frequency_ = mf;
+      slave_frequency_ = sf;
+      previous_pw_ = pw_ = width;
+      phase_modulation_ = mod;
+      next_sample_ = next;
       return;
     }
-
+#endif
     stmlib::ParameterInterpolator master_fm(
         &master_frequency_, master_frequency, size);
     stmlib::ParameterInterpolator fm(&slave_frequency_, frequency, size);
@@ -239,34 +254,142 @@ class VariableShapeOscillator {
     stmlib::ParameterInterpolator phase_modulation(
         &phase_modulation_, phase_modulation_amount, size);
 
-    bool constant_pw = false;
-    float constant_slope_up = 0.0f;
-    float constant_slope_down = 0.0f;
-    if (size != 0u && pw_ >= 0.5f && pw_ < 0.999f &&
-        pw >= 0.5f && pw < 0.999f) {
-      const float first_pw = pwm.subsample(1.0f);
-      uint32_t first_pw_bits = 0u;
-      uint32_t current_pw_bits = 0u;
-      __builtin_memcpy(&first_pw_bits, &first_pw, sizeof(first_pw_bits));
-      __builtin_memcpy(&current_pw_bits, &pw_, sizeof(current_pw_bits));
-      if (first_pw >= 0.5f && first_pw < 0.999f &&
-          first_pw_bits == current_pw_bits) {
-        constant_pw = true;
-        constant_slope_up = 1.0f / first_pw;
-        constant_slope_down = 1.0f / (1.0f - first_pw);
-      }
-    }
+    // Only the edge path needs both slopes. Let it compute them from
+    // the current width instead of testing for a second kind of hold.
     RenderPhaseDistortionLoop<enable_sync, false>(
-        &master_fm, &fm, &pwm, &phase_modulation, constant_slope_up,
-        constant_slope_down, constant_pw, out, size);
+        &master_fm, &fm, &pwm, &phase_modulation, 0.0f, 0.0f, out, size);
   }
 
-  // Dual Wave runs three synced oscillators. A ramp whose next rounded
-  // addition leaves the same bits will hold those bits for the entire call.
+  // Render frames of the modulated sine itself, two phases per frame, while
+  // every control holds its stored value. Returns false if one moves.
+  // Between edges both phases and the slope are straight lines.
+  template<bool enable_sync>
+  __attribute__((noinline)) bool TryPhaseDistortionHeld(
+      float master_frequency, float frequency, float pw, float amount,
+      float* out, size_t frames) {
+    const size_t size = 2 * frames;
+    master_frequency = FiniteMin(master_frequency, kMaxFrequency);
+    pw = FiniteClamp(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
+    if (!size || previous_pw_ != pw_ ||
+        !Holds(master_frequency_, master_frequency, size) ||
+        !Holds(slave_frequency_, frequency, size) || !Holds(pw_, pw, size) ||
+        !Holds(phase_modulation_, amount, size)) {
+      return false;
+    }
+    master_frequency = master_frequency_;
+    frequency = slave_frequency_;
+    pw = pw_;
+    amount = phase_modulation_;
+    const float slope_up = 1.0f / pw;
+    const float slope_down = 1.0f / (1.0f - pw);
+    const float per_master = 1.0f / master_frequency;
+    const float per_slave = 1.0f / frequency;
+    // Phases in units of 2^-27 cycles leave room for 16 cycles.
+    const float kUnits = 134217728.0f;
+    const auto word = [](float units) __attribute__((always_inline)) {
+      return (static_cast<uint32_t>(static_cast<int32_t>(units)) << 5) +
+          0x40000000u;
+    };
+    do {
+      const float mp = master_phase_;
+      const float sp = slave_phase_;
+      float master_limit = 1.0f;
+      float slave_limit = high_ ? 1.0f : pw;
+      if (!enable_sync) {
+        // Inside one binade every rounded phase addition is the same.
+        master_limit = BinadeEnd(mp);
+        slave_limit = FiniteMin(slave_limit, BinadeEnd(sp));
+      }
+      // 264 additions below one round by at most 264 * 2^-25.
+      // Leave room also for rounding the bound and the reciprocal.
+      const float steps = FiniteMin(
+          FiniteMin((master_limit - 0.00001f - mp) * per_master,
+                    (slave_limit - 0.00001f - sp) * per_slave),
+          static_cast<float>(size));
+      size_t n = steps < 2.0f || (high_ && sp < pw)
+          ? 0 : static_cast<size_t>(static_cast<int32_t>(steps)) >> 1;
+      if (n > frames) n = frames;
+      if (!n) {
+        float phase[2];
+        n = 1;
+        RenderPhaseDistortionLoop<enable_sync, true>(
+            nullptr, nullptr, nullptr, nullptr, slope_up,
+            slope_down, phase, 2);
+        *out = 0.5f * (SinePhaseWord<true>(word(phase[0] * kUnits)) +
+                       SinePhaseWord<true>(word(phase[1] * kUnits)));
+      } else {
+        const float gain = high_ ? -slope_down : slope_up;
+        const float offset = high_ ? 1.0f + pw * slope_down : 0.0f;
+        if (enable_sync) {
+          RenderSyncedRun(gain, offset, out, n);
+        } else {
+          // Step two phase words. Only the first one reads the sample
+          // pending from the previous run, which can hold an edge correction.
+          const float first_mp = RoundedSum(mp, master_frequency);
+          const float first_sp = RoundedSum(sp, frequency);
+          const float dm = RoundedSum(first_mp, master_frequency) - first_mp;
+          const float ds = RoundedSum(first_sp, frequency) - first_sp;
+          const float scale = amount * kUnits;
+          uint32_t a = word(first_mp * kUnits + next_sample_ * scale);
+          uint32_t b = word((first_mp + dm) * kUnits +
+                            (first_sp * gain + offset) * scale);
+          const uint32_t step = static_cast<uint32_t>(static_cast<int32_t>(
+              dm * kUnits + ds * gain * scale)) << 5;
+          const float last = static_cast<float>(static_cast<int32_t>(2 * n - 1));
+          master_phase_ = first_mp + dm * last;
+          slave_phase_ = first_sp + ds * last;
+          next_sample_ = slave_phase_ * gain + offset;
+          size_t i = 0;
+          do {
+            const float x = SinePhaseWord<true>(a);
+            const float y = SinePhaseWord<true>(b);
+            a = b + step;
+            b = a + step;
+#if defined(__clang__)
+            __asm__("" : "+r"(a), "+r"(b));
+#endif
+            out[i] = 0.5f * (x + y);
+          } while (++i != n);
+        }
+      }
+      out += n;
+      frames -= n;
+    } while (frames);
+    return true;
+  }
+
+  // The VCF has already ruled out a held block in TryHeld.
+  void RenderMovingVcf(float frequency, float pw, float waveshape,
+                       float* out, size_t size) {
+    RenderMovingXip(this, 0.0f, frequency, pw, waveshape, 0.0f, out, size);
+  }
+
+  // Dual Wave runs three synced oscillators. See TryHeld for held controls.
   void RenderDualWave(float master_frequency, float frequency, float pw,
                       float waveshape, float* out, size_t size) {
     RenderImpl<true, false, false, false, kDetectHeld>(
         master_frequency, frequency, pw, waveshape, 0.0f, out, size);
+  }
+
+  // Render, add or skip a scaled block whose controls all hold their stored
+  // values. Returns false, with nothing rendered, if one of them moves.
+  template<bool enable_sync>
+  static __attribute__((always_inline)) inline bool TryHeld(
+      VariableShapeOscillator* self, float master_frequency, float frequency,
+      float pw, float waveshape, RunMode mode, float gain, float* out,
+      size_t size) {
+    master_frequency = FiniteMin(master_frequency, kMaxFrequency);
+    frequency = FiniteMin(frequency, kMaxFrequency);
+    pw = FiniteClamp(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
+    if (!size || (enable_sync &&
+                  !Holds(self->master_frequency_, master_frequency, size)) ||
+        !Holds(self->slave_frequency_, frequency, size) ||
+        !Holds(self->pw_, pw, size) ||
+        !Holds(self->waveshape_, waveshape, size)) {
+      return false;
+    }
+    RenderHeld<enable_sync>(self, mode, gain, out, size);
+    return true;
   }
 
   // HoldPhase / ReleasePhase bracket blocks in which this oscillator is not
@@ -300,8 +423,6 @@ class VariableShapeOscillator {
   }
 
  private:
-  // Always inlined: a caller relocated to RAM cannot reach an XIP copy with
-  // a direct call.
   static __attribute__((always_inline)) inline bool Holds(
       float current, float target, size_t size) {
     const float first = current + (target - current) / static_cast<float>(size);
@@ -311,14 +432,119 @@ class VariableShapeOscillator {
     return a == b;
   }
 
+  // The end of the power-of-two interval that holds a positive phase.
+  static __attribute__((always_inline)) inline float BinadeEnd(float phase) {
+    uint32_t bits;
+    __builtin_memcpy(&bits, &phase, sizeof(bits));
+    bits = (bits & 0x7f800000u) + 0x00800000u;
+    __builtin_memcpy(&phase, &bits, sizeof(bits));
+    return phase;
+  }
+
+  // Phase distortion between edges: the master phasor bent by the pulse
+  // width, plus the slave's slope under a window that closes at each reset.
+  __attribute__((always_inline)) inline void RenderSyncedRun(
+      float gain, float offset, float* out, size_t frames) {
+    const float kUnits = 134217728.0f;
+    const float skew = __builtin_fabsf(pw_ - 0.5f) * 2.0f;
+    const float straight = (1.0f - skew) * kUnits;
+    const float bent = skew * kUnits;
+    // The window w * (2 - w) with w = 4 * u is 16 * u * (0.5 - u).
+    const float scale = 16.0f * kUnits * phase_modulation_;
+    const float modulation_gain = gain * scale;
+    const float modulation_offset = offset * scale;
+    const float mf = master_frequency_;
+    const float sf = slave_frequency_;
+    float mp = master_phase_;
+    float sp = slave_phase_;
+    float modulation = next_sample_ * scale;
+    float* const end = out + frames;
+    const auto next = [&]() __attribute__((always_inline)) {
+      {
+#pragma clang fp reassociate(off)
+        mp += mf;
+        sp += sf;
+      }
+      const float p2 = mp * mp;
+      const float u = mp - p2;
+      const float phase = mp * straight + p2 * p2 * bent +
+          u * (0.5f - u) * modulation;
+      modulation = sp * modulation_gain + modulation_offset;
+      return SinePhaseWord<true>(
+          (static_cast<uint32_t>(static_cast<int32_t>(phase)) << 5) +
+              0x40000000u);
+    };
+    do {
+      const float x = next();
+      const float y = next();
+      *out++ = 0.5f * (x + y);
+    } while (out != end);
+    master_phase_ = mp;
+    slave_phase_ = sp;
+    next_sample_ = sp * gain + offset;
+  }
+
   enum SyncControlMode { kInterpolated, kDetectHeld, kHeld, kQuietRun };
 
-  // Free-running audio with moving controls: the plain interpolated loop.
-  // Never inlined, so it keeps its own (XIP) section.
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  friend class VirtualAnalogVCFEngine;
+
+#endif
+
+  // Free-running audio with moving controls.
   static __attribute__((noinline)) void RenderMovingXip(
       VariableShapeOscillator* self, float master_frequency, float frequency,
       float pw, float waveshape, float phase_modulation_amount, float* out,
       size_t size) {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // Use the saw/square mix alone if the entire ramp stays at or above
+    // shape 0.5 and no phase edge is possible. Keep the full renderer for
+    // any width that needs clamping or any active master ramp.
+    if (size == 12 && master_frequency == 0.0f &&
+        self->master_frequency_ == 0.0f &&
+        frequency < 0.25f && pw >= 2.0f * frequency &&
+        pw <= 1.0f - 2.0f * frequency && self->waveshape_ >= 0.5f &&
+        (waveshape >= self->waveshape_ || waveshape >= 0.50001f)) {
+#pragma clang fp reassociate(off)
+      const float max_f = FiniteMax(frequency, self->slave_frequency_);
+      const float min_pw = FiniteMin(pw, self->pw_);
+      // The largest frequency bounds every phase advance. The low
+      // half-cycle must stay below the minimum width. On the high side
+      // a wrap triggers a BLEP. Keep the moving width below every
+      // phase on that side so the pulse stays constant as well.
+      // At most 12 rounded ramp additions below 2 cost less than 1e-5
+      // per control, and 1e-4 covers their accumulated phase error.
+      const float limit = self->high_ ? 1.0f : min_pw;
+      if (self->slave_phase_ + 12.0f * max_f + 0.0001f < limit &&
+          (!self->high_ || self->slave_phase_ >
+              FiniteMax(self->pw_, pw) + 0.0001f)) {
+        const float square = self->high_ ? 1.0f : 0.0f;
+        float f = self->slave_frequency_;
+        float width = self->pw_;
+        float shape = self->waveshape_;
+        float phase = self->slave_phase_;
+        float next = self->next_sample_;
+        const float df = (frequency - f) / 12.0f;
+        const float dw = (pw - width) / 12.0f;
+        const float ds = (waveshape - shape) / 12.0f;
+#pragma clang loop unroll_count(6)
+        for (int j = 0; j < 12; ++j) {
+          *out++ = 2.0f * next - 1.0f;
+          f += df;
+          width += dw;
+          shape += ds;
+          phase += f;
+          next = phase + (square - phase) * (2.0f * shape - 1.0f);
+        }
+        self->slave_phase_ = phase;
+        self->slave_frequency_ = f;
+        self->pw_ = self->previous_pw_ = width;
+        self->waveshape_ = shape;
+        self->next_sample_ = next;
+        return;
+      }
+    }
+#endif
     self->RenderImpl<false, false, false, false, kInterpolated>(
         master_frequency, frequency, pw, waveshape, phase_modulation_amount,
         out, size);
@@ -352,63 +578,86 @@ class VariableShapeOscillator {
     return NextIntegratedBlep(1.0f - t);
   }
 
-  // Free-running or synced audio output with every control holding its
-  // stored value for the whole call (see Holds): state in locals, slopes and
-  // crossfade weights computed once, and a short path for samples with no
-  // phase reset and no edge.
+  // Free-running or synced audio with every control holding its stored value
+  // (see Holds). Straight runs up to the next reset or edge, then single
+  // frames across it. Scaled by gain and written, added or left out.
   template<bool enable_sync>
-  __attribute__((always_inline)) inline void RenderHeld(
-      float* out, size_t size) {
-    const float master_frequency = master_frequency_;
-    const float slave_frequency = slave_frequency_;
-    const float pw = pw_;
-    const float square_amount = PLAITS_VSO_MAX(waveshape_ - 0.5f, 0.0f) * 2.0f;
-    const float triangle_amount =
-        PLAITS_VSO_MAX(1.0f - waveshape_ * 2.0f, 0.0f);
+  static __attribute__((noinline)) void RenderHeld(
+      VariableShapeOscillator* self, RunMode mode, float gain, float* out,
+      size_t size) {
+    const float master_frequency = self->master_frequency_;
+    const float slave_frequency = self->slave_frequency_;
+    const float pw = self->pw_;
+    const float waveshape = self->waveshape_;
+    const float square_amount = FiniteMax(waveshape - 0.5f, 0.0f) * 2.0f;
+    const float triangle_amount = FiniteMax(1.0f - waveshape * 2.0f, 0.0f);
+    const bool has_triangle = triangle_amount != 0.0f;
     const float slope_up = 1.0f / pw;
     const float slope_down = 1.0f / (1.0f - pw);
-    float master_phase = master_phase_;
-    float slave_phase = slave_phase_;
-    float next_sample = next_sample_;
-    float previous_pw = previous_pw_;
-    bool high = high_;
+    const float per_master = enable_sync ? 1.0f / master_frequency : 0.0f;
+    const float per_slave = 1.0f / slave_frequency;
+    float master_phase = self->master_phase_;
+    float slave_phase = self->slave_phase_;
+    float next_sample = self->next_sample_;
+    float previous_pw = self->previous_pw_;
+    bool high = self->high_;
 
-    while (size) {
-      // Run of quiet samples: no master reset and no slave edge. The phase
-      // state never changes class inside the run, so the edge test is one
-      // compare against a threshold that is fixed for the whole run.
-      const size_t run_start = size;
-      const float threshold = high ? 1.0f : pw;
-      while (size) {
-        float next_master_phase = master_phase;
-        if (enable_sync) {
-          next_master_phase += master_frequency;
-          if (next_master_phase >= 1.0f) {
-            break;
+    // At most one weight is nonzero. The saw mixes with the pulse above the
+    // midpoint or with the triangle below it, so each side of the width is
+    // the line (phase - base) * slope + level.
+    const float low_slope = has_triangle
+        ? 1.0f + (slope_up - 1.0f) * triangle_amount : 1.0f - square_amount;
+    const float high_slope = has_triangle
+        ? 1.0f - triangle_amount - slope_down * triangle_amount : low_slope;
+    const float high_level = has_triangle
+        ? pw + (1.0f - pw) * triangle_amount
+        : pw + (1.0f - pw) * square_amount;
+    const auto blend = [&](float phase) __attribute__((always_inline)) {
+      return phase < pw ? phase * low_slope
+                        : (phase - pw) * high_slope + high_level;
+    };
+
+    do {
+      // Frames that stay clear of the next reset and of the next edge, with
+      // a margin for rounding up to kMaxRunSize additions and this bound.
+      float steps = ((high ? 1.0f : pw) - 0.00001f - slave_phase) * per_slave;
+      if (enable_sync) {
+        steps = FiniteMin(steps,
+                          (1.0f - 0.00001f - master_phase) * per_master);
+      }
+      steps = FiniteMin(steps, static_cast<float>(static_cast<int32_t>(size)));
+      if (steps >= 2.0f && !(high && slave_phase < pw)) {
+        const size_t n = static_cast<size_t>(static_cast<int32_t>(steps));
+        if (mode == RUN_SKIP) {
+          slave_phase = AdvancePhase(slave_phase, slave_frequency, n);
+        } else {
+          // The line starts at the phase of the pending sample, which can
+          // hold a correction of its own.
+          const float base = high ? pw : 0.0f;
+          const float slope = 2.0f * gain * (high ? high_slope : low_slope);
+          const float level = gain * (high ? 2.0f * high_level - 1.0f : -1.0f);
+          float first = (2.0f * next_sample - 1.0f) * gain;
+          if (mode == RUN_ADD) {
+            first += *out;
+            slave_phase = RenderLine<true>(
+                slave_phase, slave_frequency, base, slope, level, out, n);
+          } else {
+            slave_phase = RenderLine<false>(
+                slave_phase, slave_frequency, base, slope, level, out, n);
           }
+          *out = first;
+          out += n;
         }
-        const float next_slave_phase = slave_phase + slave_frequency;
-        if (next_slave_phase >= threshold) {
-          break;
+        if (enable_sync) {
+          master_phase = AdvancePhase(master_phase, master_frequency, n);
         }
-        master_phase = next_master_phase;
-        slave_phase = next_slave_phase;
-        const float quiet_this_sample = next_sample;
-        next_sample = 0.0f + ComputeNaiveSample(
-            slave_phase, pw, slope_up, slope_down, triangle_amount,
-            square_amount);
-        *out++ = (2.0f * quiet_this_sample - 1.0f);
-        --size;
-      }
-      if (size != run_start) {
+        next_sample = blend(slave_phase);
         previous_pw = pw;
-      }
-      if (!size) {
-        break;
+        size -= n;
+        continue;
       }
       --size;
 
-      // One full sample: the run ended on a reset or an edge.
       bool reset = false;
       bool transition_during_reset = false;
       float reset_time = 0.0f;
@@ -420,7 +669,7 @@ class VariableShapeOscillator {
         master_phase += master_frequency;
         if (master_phase >= 1.0f) {
           master_phase -= 1.0f;
-          reset_time = master_phase / master_frequency;
+          reset_time = master_phase * per_master;
 
           float slave_phase_at_reset = slave_phase + \
               (1.0f - reset_time) * slave_frequency;
@@ -432,49 +681,41 @@ class VariableShapeOscillator {
           if (!high && slave_phase_at_reset >= pw) {
             transition_during_reset = true;
           }
-          float value = ComputeNaiveSample(
-              slave_phase_at_reset, pw, slope_up, slope_down,
-              triangle_amount, square_amount);
+          const float value = blend(slave_phase_at_reset);
           this_sample -= value * ThisBlep(reset_time);
           next_sample -= value * NextBlep(reset_time);
         }
       }
 
       slave_phase += slave_frequency;
-      {
-        while (transition_during_reset || !reset) {
-          if (!high) {
-            if (slave_phase < pw) {
-              break;
-            }
-            float t = (slave_phase - pw) /
-                (previous_pw - pw + slave_frequency);
-            float triangle_step = (slope_up + slope_down) * slave_frequency;
-            triangle_step *= triangle_amount;
-
-            this_sample += square_amount * ThisBlep(t);
-            next_sample += square_amount * NextBlep(t);
-            this_sample -= triangle_step * ThisIntegratedBlep(t);
-            next_sample -= triangle_step * NextIntegratedBlep(t);
-            high = true;
+      // Visit one edge per pass. This still handles a width crossing
+      // followed by a wrap, without peeling a second copy of both BLEPs.
+      while (transition_during_reset || !reset) {
+        float t;
+        float step;
+        if (!high) {
+          if (slave_phase < pw) {
+            break;
           }
-
-          if (high) {
-            if (slave_phase < 1.0f) {
-              break;
-            }
-            slave_phase -= 1.0f;
-            float t = slave_phase / slave_frequency;
-            float triangle_step = (slope_up + slope_down) * slave_frequency;
-            triangle_step *= triangle_amount;
-
-            this_sample -= (1.0f - triangle_amount) * ThisBlep(t);
-            next_sample -= (1.0f - triangle_amount) * NextBlep(t);
-            this_sample += triangle_step * ThisIntegratedBlep(t);
-            next_sample += triangle_step * NextIntegratedBlep(t);
-            high = false;
+          t = (slave_phase - pw) / (previous_pw - pw + slave_frequency);
+          step = square_amount;
+        } else {
+          if (slave_phase < 1.0f) {
+            break;
           }
+          slave_phase -= 1.0f;
+          t = slave_phase * per_slave;
+          step = triangle_amount - 1.0f;
         }
+        this_sample += step * ThisBlep(t);
+        next_sample += step * NextBlep(t);
+        if (has_triangle) {
+          float triangle_step = (slope_up + slope_down) * slave_frequency;
+          triangle_step *= high ? triangle_amount : -triangle_amount;
+          this_sample += triangle_step * ThisIntegratedBlep(t);
+          next_sample += triangle_step * NextIntegratedBlep(t);
+        }
+        high = !high;
       }
 
       if (enable_sync && reset) {
@@ -482,18 +723,20 @@ class VariableShapeOscillator {
         high = false;
       }
 
-      next_sample += ComputeNaiveSample(
-          slave_phase, pw, slope_up, slope_down, triangle_amount,
-          square_amount);
+      next_sample += Opaque(blend(slave_phase));
       previous_pw = pw;
-      *out++ = (2.0f * this_sample - 1.0f);
-    }
+      if (mode != RUN_SKIP) {
+        const float sample = (2.0f * this_sample - 1.0f) * gain;
+        *out = mode == RUN_ADD ? *out + sample : sample;
+        ++out;
+      }
+    } while (size);
 
-    master_phase_ = master_phase;
-    slave_phase_ = slave_phase;
-    next_sample_ = next_sample;
-    previous_pw_ = previous_pw;
-    high_ = high;
+    self->master_phase_ = master_phase;
+    self->slave_phase_ = slave_phase;
+    self->next_sample_ = next_sample;
+    self->previous_pw_ = previous_pw;
+    self->high_ = high;
   }
 
   template<bool enable_sync, bool output_phase,
@@ -504,27 +747,105 @@ class VariableShapeOscillator {
       float phase_modulation_amount, float* out, size_t size) {
     static_assert(!phase_distortion_triangle || output_phase,
                   "phase distortion requires a phase output");
-    if (master_frequency >= kMaxFrequency) {
-      master_frequency = kMaxFrequency;
+    master_frequency = FiniteMin(master_frequency, kMaxFrequency);
+    frequency = FiniteMin(frequency, kMaxFrequency);
+    pw = FiniteClamp(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // A Dual Wave block without a master reset or a slave edge needs only
+    // the interpolated naive sample. Bound both ramps as in RenderMovingXip,
+    // allowing for the rounding of each control and phase addition.
+    // The slave bound already excludes advances of a full cycle or more.
+    if (enable_sync && !output_phase && sync_control_mode == kDetectHeld &&
+        __builtin_expect(size == 12, 1)) {
+#pragma clang fp reassociate(off)
+      const float max_m = FiniteMax(master_frequency_, master_frequency);
+      const float max_s = FiniteMax(slave_frequency_, frequency);
+      const float min_pw = FiniteMin(pw_, pw);
+      const float limit = high_ ? 1.0f : min_pw;
+      // Stay on one side of the shape crossfade, even after rounding.
+      const bool square = waveshape_ >= 0.5f &&
+          waveshape >= 0.50001f;
+      const bool triangle = waveshape_ < 0.5f &&
+          waveshape <= 0.49999f;
+      // A moving width can pass the phase on the high side without
+      // triggering a BLEP. Keep it below the entire phase ramp so
+      // the square component stays constant across all twelve samples.
+      if (master_phase_ + 12.0f * max_m < 1.0f - 0.0001f &&
+          slave_phase_ + 12.0f * max_s + 0.0001f < limit &&
+          (square || triangle) &&
+          (!high_ || slave_phase_ > FiniteMax(pw_, pw) + 0.0001f)) {
+        float m = master_frequency_, f = slave_frequency_;
+        float mp = master_phase_, phase = slave_phase_;
+        float width = pw_, shape = waveshape_, next = next_sample_;
+        const float dm = (master_frequency - m) / 12.0f;
+        const float df = (frequency - f) / 12.0f;
+        const float dw = (pw - width) / 12.0f;
+        const float ds = (waveshape - shape) / 12.0f;
+        auto step = [&]() __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+          *out++ = 2.0f * next - 1.0f;
+          f += df;
+          phase += f;
+          width += dw;
+          shape += ds;
+        };
+        if (__builtin_expect(square, 1)) {
+          const float pulse = high_ ? 1.0f : 0.0f;
+          if (shape + ds == shape) {
+            const float amount = 2.0f * shape - 1.0f;
+#pragma clang loop unroll_count(3)
+            for (int i = 0; i < 12; ++i) {
+              *out++ = 2.0f * next - 1.0f;
+              f += df;
+              phase += f;
+              width += dw;
+              next = phase + (pulse - phase) * amount;
+            }
+          } else {
+#pragma clang loop unroll_count(4)
+            for (int i = 0; i < 12; ++i) {
+              step();
+              next = phase + (pulse - phase) * (2.0f * shape - 1.0f);
+            }
+          }
+        } else {
+          // The block bounds keep the phase on the same side of the
+          // moving width. Choose the triangle slope once for all samples.
+          const auto run = [&](bool high) __attribute__((always_inline)) {
+#pragma clang loop unroll_count(3)
+            for (int i = 0; i < 12; ++i) {
+              step();
+              const float tri = high
+                  ? 1.0f - (phase - width) * PdOpaque(1.0f / (1.0f - width))
+                  : phase * PdOpaque(1.0f / width);
+              next = phase + (tri - phase) * (1.0f - 2.0f * shape);
+            }
+          };
+          if (high_) {
+            run(true);
+          } else {
+            run(false);
+          }
+        }
+        // Master state is independent on this path. Advance it separately
+        // to keep the sample loop's live values in registers.
+#pragma clang loop unroll_count(12)
+        for (int i = 0; i < 12; ++i) {
+          m += dm;
+          mp += m;
+        }
+        master_frequency_ = m;
+        slave_frequency_ = f;
+        master_phase_ = mp;
+        slave_phase_ = phase;
+        previous_pw_ = pw_ = width;
+        waveshape_ = shape;
+        next_sample_ = next;
+        return;
+      }
     }
-    if (frequency >= kMaxFrequency) {
-      frequency = kMaxFrequency;
-    }
-    
-    if (frequency >= 0.25f) {
-      pw = 0.5f;
-    } else {
-      CONSTRAIN(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
-    }
+#endif
     constexpr bool held_sync_controls = sync_control_mode == kHeld;
-    if (sync_control_mode == kDetectHeld && size &&
-        (!enable_sync || Holds(master_frequency_, master_frequency, size)) &&
-        Holds(slave_frequency_, frequency, size) && Holds(pw_, pw, size) &&
-        Holds(waveshape_, waveshape, size)) {
-      RenderHeld<enable_sync>(out, size);
-      return;
-    }
-
     stmlib::ParameterInterpolator master_fm(
         &master_frequency_, master_frequency, size);
     stmlib::ParameterInterpolator fm(&slave_frequency_, frequency, size);
@@ -672,6 +993,33 @@ class VariableShapeOscillator {
       const float waveshape = (phase_distortion_triangle || held_sync_controls) ?
           waveshape_ : waveshape_modulation.Next();
       
+      // Between sync resets, pulse-width crossings and wraps there is no
+      // BLEP to add. Only one of the two crossfade weights can be nonzero.
+      // Test phase against the moving width even on the high half-cycle.
+      if (!output_phase && !hoist_constant_shape_controls) {
+        const float next_master = master_phase + master_frequency;
+        const float next_slave = slave_phase + slave_frequency;
+        const bool quiet = (!enable_sync || next_master < 1.0f) &&
+            next_slave < (high ? 1.0f : pw);
+        if (enable_sync ? __builtin_expect(quiet, 1) : quiet) {
+          if (enable_sync) master_phase = next_master;
+          slave_phase = next_slave;
+          previous_pw = pw;
+          const bool pulse = waveshape >= 0.5f;
+          if (enable_sync ? __builtin_expect(pulse, 1) : pulse) {
+            const float square = next_slave < pw ? 0.0f : 1.0f;
+            next_sample = next_slave + (square - next_slave) *
+                ((waveshape - 0.5f) * 2.0f);
+          } else {
+            const float triangle = MovingTriangle(next_slave, pw);
+            next_sample = next_slave + (triangle - next_slave) *
+                (1.0f - waveshape * 2.0f);
+          }
+          *out++ = 2.0f * this_sample - 1.0f;
+          continue;
+        }
+      }
+
       const float square_amount = constant_waveshape ?
           constant_square_amount :
           PLAITS_VSO_MAX(waveshape - 0.5f, 0.0f) * 2.0f;
@@ -798,7 +1146,7 @@ class VariableShapeOscillator {
       stmlib::ParameterInterpolator* pwm_p,
       stmlib::ParameterInterpolator* phase_modulation_p,
       float constant_slope_up, float constant_slope_down,
-      bool constant_pw, float* out, size_t size) {
+      float* out, size_t size) {
     float master_phase = master_phase_;
     float slave_phase = slave_phase_;
     float previous_pw = steady ? 0.0f : previous_pw_;
@@ -809,6 +1157,9 @@ class VariableShapeOscillator {
     const float held_pw = pw_;
 
     float* const end = out + size;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
     while (out != end) {
       bool reset = false;
       bool transition_during_reset = false;
@@ -823,97 +1174,120 @@ class VariableShapeOscillator {
           steady ? held_slave_frequency : fm_p->Next();
       const float pw = steady ? held_pw : pwm_p->Next();
 
-      float slope_up;
-      float slope_down;
-      if (steady || constant_pw) {
-        slope_up = constant_slope_up;
-        slope_down = constant_slope_down;
-      } else {
-        slope_up = 1.0f / (pw);
-        slope_down = 1.0f / (1.0f - pw);
-      }
-
-      if (enable_sync) {
-        master_phase += master_frequency;
-        if (master_phase >= 1.0f) {
-          master_phase -= 1.0f;
-          reset_time = master_phase / master_frequency;
-
-          float slave_phase_at_reset = slave_phase + \
-              (1.0f - reset_time) * slave_frequency;
-          reset = true;
-          if (slave_phase_at_reset >= 1.0f) {
-            slave_phase_at_reset -= 1.0f;
-            transition_during_reset = true;
-          }
-          if (!high && slave_phase_at_reset >= pw) {
-            transition_during_reset = true;
-          }
-          float value = ComputeNaiveSamplePd(
-              slave_phase_at_reset, pw, slope_up, slope_down);
-          this_sample -= value * stmlib::ThisBlepSample(reset_time);
-          next_sample -= value * stmlib::NextBlepSample(reset_time);
+      const float next_master = master_phase + master_frequency;
+      const float next_slave = slave_phase + slave_frequency;
+      if (next_master < 1.0f && next_slave < (high ? 1.0f : pw)) {
+        master_phase = next_master;
+        slave_phase = next_slave;
+        if (steady) {
+          next_sample = ComputeNaiveSamplePd(
+              next_slave, pw, constant_slope_up, constant_slope_down);
+        } else {
+          previous_pw = pw;
+          next_sample = MovingTriangle(next_slave, pw);
         }
       } else {
-        master_phase += master_frequency;
-        if (master_phase >= 1.0f) {
-          master_phase -= 1.0f;
-        }
-      }
-
-      slave_phase += slave_frequency;
-      while (transition_during_reset || !reset) {
-        if (!high) {
-          if (slave_phase < pw) {
-            break;
-          }
-          // When steady, previous_pw == pw, so pw - pw is +0.0f and the
-          // denominator is exactly slave_frequency.
-          float t = (slave_phase - pw) /
-              (steady ? slave_frequency
-                      : (previous_pw - pw + slave_frequency));
-          // triangle_amount == 1 and square_amount == 0 (the square terms
-          // add +0.0f and are dropped).
-          float triangle_step = (slope_up + slope_down) * slave_frequency;
-
-          this_sample -= triangle_step * PdThisIntegratedBlep(t);
-          next_sample -= triangle_step * PdNextIntegratedBlep(t);
-          high = true;
+        float slope_up;
+        float slope_down;
+        if (steady) {
+          slope_up = constant_slope_up;
+          slope_down = constant_slope_down;
+        } else {
+          slope_up = 1.0f / (pw);
+          slope_down = 1.0f / (1.0f - pw);
         }
 
-        if (high) {
-          if (slave_phase < 1.0f) {
-            break;
-          }
-          slave_phase -= 1.0f;
-          float t = slave_phase / slave_frequency;
-          float triangle_step = (slope_up + slope_down) * slave_frequency;
+        if (enable_sync) {
+          master_phase += master_frequency;
+          if (master_phase >= 1.0f) {
+            master_phase -= 1.0f;
+            reset_time = master_phase / master_frequency;
 
-          this_sample += triangle_step * PdThisIntegratedBlep(t);
-          next_sample += triangle_step * PdNextIntegratedBlep(t);
+            float slave_phase_at_reset = slave_phase + \
+                (1.0f - reset_time) * slave_frequency;
+            reset = true;
+            if (slave_phase_at_reset >= 1.0f) {
+              slave_phase_at_reset -= 1.0f;
+              transition_during_reset = true;
+            }
+            if (!high && slave_phase_at_reset >= pw) {
+              transition_during_reset = true;
+            }
+            float value = ComputeNaiveSamplePd(
+                slave_phase_at_reset, pw, slope_up, slope_down);
+            this_sample -= value * stmlib::ThisBlepSample(reset_time);
+            next_sample -= value * stmlib::NextBlepSample(reset_time);
+          }
+        } else {
+          master_phase += master_frequency;
+          if (master_phase >= 1.0f) {
+            master_phase -= 1.0f;
+          }
+        }
+
+        slave_phase += slave_frequency;
+        while (transition_during_reset || !reset) {
+          if (!high) {
+            if (slave_phase < pw) {
+              break;
+            }
+            // When steady, previous_pw == pw, so pw - pw is +0.0f and the
+            // denominator is exactly slave_frequency.
+            float t = (slave_phase - pw) /
+                (steady ? slave_frequency
+                        : (previous_pw - pw + slave_frequency));
+            // triangle_amount == 1 and square_amount == 0 (the square terms
+            // add +0.0f and are dropped).
+            float triangle_step = (slope_up + slope_down) * slave_frequency;
+
+            this_sample -= triangle_step * PdThisIntegratedBlep(t);
+            next_sample -= triangle_step * PdNextIntegratedBlep(t);
+            high = true;
+          }
+
+          if (high) {
+            if (slave_phase < 1.0f) {
+              break;
+            }
+            slave_phase -= 1.0f;
+            float t = slave_phase / slave_frequency;
+            float triangle_step = (slope_up + slope_down) * slave_frequency;
+
+            this_sample += triangle_step * PdThisIntegratedBlep(t);
+            next_sample += triangle_step * PdNextIntegratedBlep(t);
+            high = false;
+          }
+        }
+
+        if (enable_sync && reset) {
+          slave_phase = reset_time * slave_frequency;
           high = false;
         }
-      }
 
-      if (enable_sync && reset) {
-        slave_phase = reset_time * slave_frequency;
-        high = false;
-      }
-
-      next_sample += ComputeNaiveSamplePd(
-          slave_phase, pw, slope_up, slope_down);
-      if (!steady) {
-        previous_pw = pw;
+        next_sample += ComputeNaiveSamplePd(
+            slave_phase, pw, slope_up, slope_down);
+        if (!steady) {
+          previous_pw = pw;
+        }
       }
 
       float phasor = master_phase;
+      const float phase_modulation =
+          steady ? phase_modulation_ : phase_modulation_p->Next();
       if (enable_sync) {
         const float w = 4.0f * (1.0f - master_phase) * master_phase;
-        this_sample *= w * (2.0f - w);
         const float p2 = phasor * phasor;
         phasor += (p2 * p2 - phasor) * __builtin_fabsf(pw - 0.5f) * 2.0f;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+        // Preserve the R3 product order under relaxed FP on both paths.
+        const float scaled = PdOpaque(w * phase_modulation);
+        *out++ = PdOpaque(phasor) + PdOpaque(scaled * (2.0f - w)) * this_sample;
+        continue;
+#else
+        // The strict host build rounds the window before modulating.
+        this_sample *= w * (2.0f - w);
+#endif
       }
-      const float phase_modulation = phase_modulation_p->Next();
       *out++ = phasor + phase_modulation * this_sample;
     }
 
@@ -924,6 +1298,14 @@ class VariableShapeOscillator {
     }
     high_ = high;
     next_sample_ = next_sample;
+  }
+
+  // Between edges only one slope contributes. Keep the reciprocal rounded
+  // before the multiply, as it is when shared with the edge corrections.
+  static inline float MovingTriangle(float phase, float pw) {
+    return phase < pw
+        ? phase * PdOpaque(1.0f / pw)
+        : 1.0f - (phase - pw) * PdOpaque(1.0f / (1.0f - pw));
   }
 
   // Same expressions as stmlib::NextIntegratedBlepSample, with the constants
@@ -989,20 +1371,6 @@ class VariableShapeOscillator {
 #undef PLAITS_VSO_MAX
 #undef PLAITS_VSO_VCF_INLINE
 
-/* With RAM placement enabled, keep only the free-running, non-phase-output
- * instantiation in the dedicated translation unit below. Other template
- * modes remain ordinary XIP code. */
-#if FM1_PLAITS_VCF_RENDER_RAM
-extern template void VariableShapeOscillator::Render<false, false, false>(
-    float master_frequency,
-    float frequency,
-    float pw,
-    float waveshape,
-    float phase_modulation_amount,
-    float* out,
-    size_t size);
-#endif
-  
 }  // namespace plaits
 
 #endif  // PLAITS_DSP_OSCILLATOR_VARIABLE_SHAPE_OSCILLATOR_H_

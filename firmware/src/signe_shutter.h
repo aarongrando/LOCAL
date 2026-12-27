@@ -98,7 +98,16 @@ static void sa_mount(unsigned y)
 }
 static void sa_shutter_case(unsigned y)
 {
+    /* The case hides columns 42..197 from row 35 to 192. Beside it,
+     * paint the two margins and leave out the wall behind. */
+    int beside=y>=40 && y<160;
+    if(beside)dx_x1=42;
     sa_mount(y);
+    if(beside) {
+        dx_x0=198; dx_x1=240;
+        sa_mount(y);
+        dx_x0=0;
+    }
     /* A short lead enters from above, clear of the live turn label. */
     if(!y) {
         static const int16_t lead[]={198,-6,198,5,184,7,170,9,170,21};

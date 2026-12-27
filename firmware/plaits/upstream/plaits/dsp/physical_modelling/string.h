@@ -52,6 +52,29 @@ class String {
   String() { }
   ~String() { }
   
+  // Lower pitches do not fit the delay line and run at a reduced rate.
+  static inline bool FullRate(float f0) {
+    return f0 * (kDelayLineSize - 4.0f) > 1.0f;
+  }
+
+  // Pitch-independent part of the per-block resonator setup.
+  struct Parameters {
+    Parameters() { }
+    Parameters(float amount, float brightness, float damping) {
+      Update(amount, brightness, damping);
+    }
+    void Update(float amount, float brightness, float damping);
+
+    float non_linearity;
+    float brightness;
+    float pitch_high, pitch_low;
+    float to_infinite;
+    float compensation;
+    float stretch_point, stretch_factor;
+    float noise_amount, noise_filter;
+    float ap_gain, bridge_curving;
+  };
+
   void Init(stmlib::BufferAllocator* allocator);
   void Reset();
   void Process(
@@ -61,25 +84,35 @@ class String {
       float damping,
       const float* in,
       float* out,
-      size_t size);
+      size_t size) {
+    Process(f0, Parameters(non_linearity_amount, brightness, damping),
+            in, out, size);
+  }
+  void Process(
+      float f0, const Parameters& p,
+      const float* in, float* out, size_t size) {
+    if (p.non_linearity <= 0.0f) {
+      ProcessInternal<STRING_NON_LINEARITY_CURVED_BRIDGE>(
+          f0, p, in, out, size);
+    } else {
+      ProcessInternal<STRING_NON_LINEARITY_DISPERSION>(
+          f0, p, in, out, size);
+    }
+  }
 
  private:
   template<StringNonLinearity non_linearity>
   void ProcessInternal(
-      float f0,
-      float non_linearity_amount,
-      float brightness,
-      float damping,
-      const float* in,
-      float* out,
-      size_t size);
-  
+      float f0, const Parameters& p,
+      const float* in, float* out, size_t size);
+
+  void CatchUpNoise();
+
   DelayLine<float, kDelayLineSize> string_;
   DelayLine<float, kDelayLineSize / 4> stretch_;
   
-  // Coefficients come from the Svf; its state and the DC blocker's are kept
-  // here so the render loop can hold them in registers.
-  stmlib::Svf iir_damping_filter_;
+  // Keep only the delay elements. The fixed-Q filter coefficients
+  // are local to each block.
   float svf_state_1_;
   float svf_state_2_;
   float dc_pole_;
@@ -88,12 +121,19 @@ class String {
   
   float delay_;
   float dispersion_noise_;
+  // While the noise has no depth, its filter is not run. These are the
+  // generator and coefficient of the last blocks it missed. After twenty, the
+  // slowest filter has forgotten what was before.
+  static const int kMaxIdleBlocks = 20;
+  struct IdleBlock { uint32_t rng; float noise_filter; };
+  IdleBlock idle_[kMaxIdleBlocks];
+  int idle_blocks_;
+  int idle_position_;
   float curved_bridge_;
   
   // Very crappy linear interpolation upsampler used for low pitches that
   // do not fit the delay line. Rarely used.
   float src_phase_;
-  float out_sample_[2];
 
   DISALLOW_COPY_AND_ASSIGN(String);
 };

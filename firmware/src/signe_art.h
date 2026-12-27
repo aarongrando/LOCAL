@@ -7,8 +7,12 @@ enum {
     SI_RED, SI_ORANGE, SI_GOLD, SI_LIGHT, SI_PAPER, SI_TEAL, SI_MINT,
     SI_OLIVE, SI_LIME, SI_FOG, SI_LAMP, SI_SIGN, SI_BASS, SI_KEYS, SI_LEAD, SI_DRUM,
     /* 24..59 hold the shade and highlight ramps. */
-    SI_LEAF=60, SI_MIST=SI_LEAF+9, SI_JADE=SI_MIST+5, SI_AMBER, SI_INKS
+    SI_LEAF=60, SI_MIST=SI_LEAF+9, SI_JADE=SI_MIST+5, SI_AMBER, SI_ROLL,
+    /* The cabinet's wood, and as above its shadow and its light. */
+    SI_WOOD=SI_ROLL+4, SI_INKS=SI_WOOD+43
 };
+/* The wood of each cabinet before its tint. */
+static const uint8_t sp_stock[]={SI_RUST,SI_TEAL,SI_RUST,SI_BLUE};
 static const uint16_t sg_ink[]={
     RGB(19,18,40),RGB(43,34,64),RGB(63,59,99),RGB(88,97,146),
     RGB(157,131,173),RGB(229,139,166),RGB(84,44,66),RGB(134,59,72),
@@ -21,7 +25,7 @@ static const uint16_t sg_ink[]={
 static struct {
     uint16_t ink[SI_INKS];
     unsigned last, turns[4], phase, mask;
-    uint8_t win[4], needle[4], bloom, meter, player, notes, cars;
+    uint8_t win[4], needle[4], bloom, meter, player, notes, names, cars;
     uint8_t step, scene, page, focus, beat, rise, browse;
 } sa;
 /* The shelf and the rail that carries its NOW PLAYING plate. */
@@ -34,6 +38,28 @@ static void sa_breathe(void);
 #else
 #define DX_POLL()
 #endif
+/* Keep the shared inner loops in instruction RAM. Calls from
+ * flash can span more than four MiB: load the function address
+ * before the call, as for the interrupt's foreground fallback. */
+#ifdef FM1_DEVICE
+#define DX_SHARED __attribute__((section(".ram_audio.signe")))
+#define DX_CALL(fn,...) __extension__ ({ __typeof__(&fn) volatile call_=fn; call_(__VA_ARGS__); })
+#elif !defined(DX_SHARED)
+#define DX_SHARED
+#define DX_CALL(fn,...) fn(__VA_ARGS__)
+#endif
+/* A busy core never started its half. A failed one may have already
+ * written some of the keys, so change detection needs a separate retry. */
+#if defined(FM1_DEVICE) && BR_PRODUCT_FM1
+#define DX_SHARE_RETRY(job,run,retry) do { \
+    unsigned lent=fm1_cpu1_worker_side_give((void *)(uintptr_t)(job)); \
+    DX_CALL(run,job,0); \
+    if(!lent || !fm1_cpu1_worker_side_join())DX_CALL(run,job,lent?(retry):1); \
+} while(0)
+#else
+#define DX_SHARE_RETRY(job,run,retry) do { run(job,1); run(job,0); } while(0)
+#endif
+#define DX_SHARE(job,run) DX_SHARE_RETRY(job,run,1)
 static __attribute__((noinline)) void sa_tile(int x,int y,int w,int h,int c)
 {
     DX_POLL();
@@ -140,9 +166,9 @@ static int sa_edge_pixels;
 #endif
 #define DX_RGB565 1
 #include "../scenes/preview/paint.h"
+static Dx sa_picture;
 #include "signe_phrase.h"
 #include "signe_motion.h"
-static Dx sa_picture;
 #include "signe_shutter.h"
 /* Read the last completed LCD pass without touching the music, display
  * or inputs. TIMER4 runs at 24 MHz. Sample the longest time between
@@ -153,6 +179,14 @@ static struct {
     unsigned draw_ticks,transmitted,windows,failed,primed;
 } sa_timing;
 #ifdef SA_RETAINED
+/* Keep complete-scene spacing separate from the score and from
+ * exact repeats. Neither a skipped transfer nor a score update is a
+ * new scene on the LCD. Only the private audition reads these. */
+static struct {
+    uint32_t still,last,count,late,longest;
+    uint32_t held,moving_max;
+    uint16_t moving,tardy; /* Fewer than 3100 pictures per timed run. */
+} sa_rooms,sa_room_report;
 static unsigned sg_shelf_timing(void);
 #else
 #define sg_shelf_timing() 0u
@@ -166,6 +200,17 @@ static unsigned sg_display_read(unsigned index,uint8_t *out)
         out[3]=(sg.live?1:0)|(br_playing?2:0)|(sg_store.blocked?4:0)|(sg.performing<<3);
         return sa_timing.last;
     }
+#if defined(SA_TRACE) && defined(FM1_DEVICE)
+    if(index>=100) {
+        static unsigned at;
+        if(index==100) { at=0; sa_traced=0; return 0; }
+        uint32_t v=at<sa_traced?sa_trace[at]:0;
+        memcpy(out,&v,4);
+        v=at+1<sa_traced?sa_trace[at+1]:0;
+        at+=2;
+        return v;
+    }
+#endif
     if(index>61) {
         unsigned word=0,result=0;
         switch(index) {
@@ -178,11 +223,19 @@ static unsigned sg_display_read(unsigned index,uint8_t *out)
             result=fm1_lcd_timeouts;
 #endif
             break;
+#ifndef SA_TRACE /* The trace needs their room. */
         case 67: word=sa_picture.v[4];
 #ifdef SA_RETAINED
             result=sa_word_mask;
 #endif
             break;
+#ifdef SA_RETAINED
+        /* Three more pairs of words from the same 0x6f sample. */
+        case 73: word=sa_room_report.still; result=sa_room_report.longest; break;
+        case 74: word=sa_room_report.count; result=sa_room_report.late; break;
+        case 75: word=sa_room_report.moving|((unsigned)sa_room_report.tardy<<16);
+                 result=sa_room_report.moving_max; break;
+#endif
         case 68: /* Four switches, applied routing and kit state. */
             for(unsigned i=0;i<4;i++) word|=(unsigned)sg_user.midi[i]<<(i*8);
             result=sg_tx | (sg_armed<<8) | (br_part[3].sound.level<<16) |
@@ -209,6 +262,7 @@ static unsigned sg_display_read(unsigned index,uint8_t *out)
             for(unsigned i=0;i<4;i++) word|=(unsigned)br_midi_out_schedule.sent[i]<<(i*8);
             result=sg_received[0] | (sg_received[1]<<8);
             break;
+#endif
 #endif
         }
         for(unsigned i=0;i<4;i++)out[i]=word>>(i*8);
@@ -259,6 +313,14 @@ static void sa_palette(void)
     int filter=sg_filter();
     sa.ink[SI_JADE]=RGB(104,248,222);
     sa.ink[SI_AMBER]=RGB(255,192,75);
+    /* The roll's notes have the colors of the tracks. The two that are
+     * not being played step back. The cabinet's wood only takes a tint. */
+    for(unsigned p=0;p<4;p++)
+        sa.ink[SI_ROLL+p]=hd_mix(swap16(dx_ink(dx_lane[p])),sg_ink[SI_SLATE],
+                                 p==sa.player?0:p==3?50:100);
+    for(unsigned k=0;k<43;k+=k?18:24)
+        sa.ink[SI_WOOD+k]=hd_mix(sa.ink[sp_stock[sa.scene]+k],
+                                 hd_mix(swap16(dx_ink(dx_lane[sa.player])),SG_INK,k==24?170:k?40:110),100);
     if(!sg.guide && !sg_panel(sa.page) && (filter<63 || filter>64)) {
         int low=filter<63;
         /* Half-strength wash. Keep the open detent and full filter travel. */
@@ -300,7 +362,7 @@ static void sa_frame(void)
     sa.rise=sa_ease(sa_update.travel);
 #endif
     if(sa.page==SG_LFO) sa_rotor=br_playing?sg_rotor:0;
-    sa.notes=(!br_playing || sg.guide || sg.browse || sg.hidden)?0:
+    sa.notes=((!br_playing && sg.song!=SG_KEPT) || sg.guide || sg.browse || sg.hidden)?0:
         sg.performing==SG_COUNTING?1:(sg.pressing || sg.hand || sg.ready)?2:0;
     sa.player=sg_lane();
     sa_palette();
@@ -310,7 +372,7 @@ static void sa_frame(void)
     sg.flashes=sg.taps=0;
     sa.step=br_playing?sg.pos&15:0;
     sa.beat=br_playing?br_transport_phase:0;
-    if(sa.notes!=2) memset(sa_float,0,sizeof sa_float);
+    sa.names=sg.names && !sg.guide && !sg.browse && sa.page<=SG_FX;
     sa.mask=0;
     Dx *d=&sa_picture;
     memset(d,0,sizeof *d);
@@ -467,7 +529,7 @@ static void sa_print_shelf(int top,unsigned from,unsigned to)
         static const char playing[]="NOW PLAYING:";
         const char *lane=sg_controls[SG_MIX][p];
         int w=br_widget_text_width(playing),all=w+5+br_widget_text_width(lane);
-        sp_rail(top,sp_stock[sa.scene]);
+        sp_rail(top,SI_WOOD);
         sp_label(120,top+2,all/2+12,15,0);
         br_widget_text(120-all/2,top+6,playing,sa.ink[SI_FOG]);
         br_widget_text(120-all/2+w+5,top+6,lane,sa.ink[SI_PAPER]);
@@ -493,6 +555,7 @@ static int sa_title_visible(void)
 #include "signe_edit_face.h"
 static int sa_begin_draw(void)
 {
+    if(sg.names && (int32_t)(fm1_ms-sg.names)>=0) { sg.names=0; sg.dirty=1; }
     unsigned lapse=fm1_ms-sa.last,travel=sg_shelf_travel();
     if(sg.shelf && !travel && fm1_ms-sg.shelf_touch>=SG_HOLD) sg.shelf=0;
 #ifdef SA_RETAINED
@@ -530,7 +593,7 @@ static void sa_finish_strip(unsigned y,unsigned filter)
 {
     if(sg.guide) sa_guide();
     else {
-        if(y==200 && sa.notes) sa_phrase(filter);
+        if(y==200 && (sa.notes || sa.names)) sa_phrase(filter);
 #ifndef SA_RETAINED
         sa_lane_shelf(y);
 #endif
@@ -618,6 +681,18 @@ static void sa_place_foot(void)
 }
 #ifdef SA_RETAINED
 #include "signe_display.h"
+#if defined(FM1_DEVICE) && BR_PRODUCT_FM1
+void fm1_cpu1_worker_side(void *job)
+{
+    switch(*(const unsigned *)job) {
+    case DX_JOB_GLOW: DX_CALL(dx_halo,job,1); break;
+    case DX_JOB_COPY: DX_CALL(sa_crop_half,job,1); break;
+    case DX_JOB_CARS: sa_cars_half(job,1); break;
+    case DX_JOB_CELLS: DX_CALL(sa_cells_half,job,1); break;
+    default: DX_CALL(sa_damage_half,job,1);
+    }
+}
+#endif
 #else
 /* The browser has room for a second strip. Gather the four columns
  * there and hand back one ordinary 240-pixel strip. */

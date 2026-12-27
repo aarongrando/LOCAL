@@ -87,9 +87,152 @@ static void check_lead_lights(const sg_bar *b,unsigned count)
     br_part[2].sound.mute=0;
 }
 
+/* Same score, opposite calls. The old call fills a rest, never the
+ * first key of a new line. Only the unsounded landing may move. */
+static void check_cadences(void)
+{
+    const sg_theme bank[4]={{{{4,6,4},{2,2}},0,6}};
+    sg_drop_tracks();
+    sg_empty();
+    for(unsigned s=0;s<4;s++) for(unsigned lane=0;lane<2;lane++) {
+        sg_user.selected=s;
+        sg_user.kept[s]=(lane+1)%3;
+        sg.tape=(sg_line){.on=1};
+        sg_bar written={.scene=s,.key=6,.weight=72,.drift=37,.clock=11,.feel=SG_GROUP,
+                        .detail={.form=2},.course={.input=1,.entry={17}}};
+        sg.dial=written.recipe;
+        sg_pattern(&written.recipe,0);
+        sg_blank_line(&written,lane);
+        sg_lead(&written,&sg.tape,lane,bank);
+        unsigned i=written.ending,t=sg_syllable(&written,i)>>4;
+        assert(i>=3 && i<6 && t>=6);
+        int prev=sg_syllable(&written,i-1)&15;
+        int root=sg_tonic(&written.recipe,lane);
+        sg_bar up=written,down=written;
+        for(int j=0;j<=4;j+=2) {
+            up.pitch[j]=sg_performance(lane,root+sg_pitch(4+j));
+            down.pitch[j]=sg_performance(lane,root+sg_pitch(8-j));
+            up.gate[j]=down.gate[j]=11;
+        }
+        sg_write(&written,0);
+        sg.pos=br_step_pos[0]=t-1;
+        sg.size=1;
+        sg.memory[3]=down;
+        sg.memory[3].ending=0;
+        sg.now=written;
+        int rise=sg_call_direction(&written,lane,t);
+        assert(rise && rise*sg_call_direction(&up,lane,t)<0);
+        sg.now.pitch[0]=up.pitch[0]; sg.now.gate[0]=11;
+        assert(!sg_call_direction(&sg.now,lane,t));
+        /* One fresh key after two loop notes cannot state a new
+         * direction. The next key completes the call, even across
+         * the bar line before a reply. */
+        sg.now=up;
+        sg.now.fresh=1u<<4;
+        assert(!sg_call_direction(&sg.now,lane,t));
+        sg.now.fresh|=1u<<2;
+        sg_bar pair=up;
+        pair.pitch[0]=sg_performance(lane,0);
+        int turn=sg_call_direction(&pair,lane,t);
+        assert(turn && sg_call_direction(&sg.now,lane,t)==turn);
+        sg.memory[3]=sg.now;
+        sg.memory[3].ending=0;
+        assert(sg_call_direction(&written,lane,t)==turn);
+        sg.now.fresh=1u<<2;
+        assert(!sg_call_direction(&sg.now,lane,t));
+        sg.memory[3]=down;
+        sg.memory[3].ending=0;
+        sg.now=up;
+        sg.now.gate[0]=16*t;
+        assert(!sg_call_direction(&sg.now,lane,t));
+        /* A written ending is not proof of an answer. The call
+         * held through that ending is eligible after release. */
+        sg.memory[3]=sg.now;
+        assert(sg_call_direction(&written,lane,t));
+        sg.memory[3]=down;
+        sg.memory[3].ending=0;
+        sg.now=up;
+        for(unsigned j=0;j<9;j++) {
+            sg.now.pitch[j]=up.pitch[0]; sg.now.gate[j]=8;
+        }
+        assert(!sg_call_direction(&sg.now,lane,12));
+        int end=sg_syllable(&written,i)&15;
+        sg_bar blocked=(end-prev)*rise>0?up:down;
+        sg.now=blocked;
+        sg_write(&sg.now,0);
+        unsigned old=br_part[2].step[t];
+        sg.cued=1; sg_breath(); sg.cued=0;
+        sg.holding=1; sg_breath(); sg.holding=0;
+        sg.dial.drift=0; sg_breath(); sg.dial.drift=37;
+        sg_tracks[2].count=1; sg_breath(); sg_tracks[2].count=0;
+        sg_tracks[2].cleared=1; sg_breath(); sg_tracks[2].cleared=0;
+        br_step_pos[0]=t; sg_breath(); br_step_pos[0]=sg.pos;
+        assert(br_part[2].step[t]==old && !memcmp(&sg.now,&blocked,sizeof blocked));
+        sg_breath();
+        assert(br_part[2].step[t]!=old);
+        sg.memory[3]=sg.now;
+        assert(!sg_call_direction(&written,lane,t));
+        /* New pickups after an answer can still carry over. */
+        for(unsigned j=14;j<=15;j++) {
+            sg.memory[3].pitch[j]=up.pitch[(j-14)*2];
+            sg.memory[3].gate[j]=11;
+        }
+        assert(sg_call_direction(&written,lane,t));
+        sg.memory[3]=down;
+        sg.memory[3].ending=0;
+        for(int hand=0;hand<=1;hand++) {
+            sg.now=hand?up:written;
+            sg_write(&sg.now,0);
+            sg_write(&sg.now,1);
+            sg_breath();
+            int degree=sg_syllable(&sg.now,i)&15;
+            int reply=hand?-rise:rise;
+            assert((degree-prev)*reply>0 && sg_distance(degree,prev)<=3);
+            if((end-prev)*reply>0) assert(degree==end);
+            unsigned c=(degree+17-sg_chord_at(&sg.now,t))%7;
+            assert(degree==end || !c || c==2 || c==4);
+            check_sung_line(&sg.now,0);
+            sg_clip clip;
+            sg_detail detail;
+            sg_pack_bar(&clip,&detail,&sg.now);
+            sg_bar back=sg_unpack_bar(&clip,detail);
+            sg_write(&back,2);
+            for(unsigned p=0;p<4;p++) for(unsigned j=0;j<16;j++) {
+                unsigned w=br_part[p].step[j];
+                if(p!=2 || j!=t) assert(w==br_part[p].step[16+j]);
+                assert(w==br_part[p].step[32+j]);
+                if(p<3) assert(br_seq_synth_length[p][j]==br_seq_synth_length[p][16+j]);
+            }
+        }
+        sg_checkpoint(lane+1);
+        sg.now=blocked;
+        sg_undo();
+        assert(!sg_call_direction(&sg.now,lane,t));
+    }
+    /* Move the highest note across both octave boundaries after
+     * the first lamp. The player must still be able to play it back. */
+    br_part[2].sound.mute=0;
+    br_part[2].sound.level=80;
+    for(int k=15;k<=22;k+=7) {
+        sg.now=(sg_bar){.key=6,.bar=k-10,.twist={SG_SONG,0,0x20|(k-10),0x40|(k-10)},
+                        .ending=3,.detail={.tail.note={0x80|(k-11)}}};
+        sg_blank_line(&sg.now,0);
+        sg_write(&sg.now,0);
+        sg_overhear(0);
+        int first=sg_ear.lamp;
+        sg.now.detail.tail.note[0]=0x80|(k-7);
+        sg_write(&sg.now,0);
+        sg_overhear(8);
+        assert(first && sg_ear.lamp==first+3);
+    }
+    sg_empty();
+    puts("Keys and bass: fresh calls, rests, held notes, Lead ownership, clock and REC passed");
+}
+
 static void check_song_model(void)
 {
     check_lead_range();
+    check_cadences();
     sg.cued=0;
     unsigned bars=0, melodies=0, returns=0, rests=0;
     const sg_theme bank[4]={
@@ -299,7 +442,9 @@ static void check_undercity(void)
         if(!(k&1)) assert(BR_STEP_NOTE(br_part[2].step[3])==73);
         unsigned strong=0;
         for(unsigned i=0;i<16;i++) {
-            if((br_part[3].step[i]&2) && br_seq_kit_velocity[i][1]>=45) {
+            /* A lift climbs from under half to full strength. */
+            unsigned loud=section==SG_LIFT?45*(48+16*phase+i)/112:45;
+            if((br_part[3].step[i]&2) && br_seq_kit_velocity[i][1]>=loud) {
                 strong|=1u<<i;
                 assert(br_seq_kit_pitch[i][1]==(half?53:58));
                 assert(br_seq_kit_micro[i][1]==half);

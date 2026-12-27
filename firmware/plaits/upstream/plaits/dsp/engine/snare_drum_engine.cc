@@ -40,6 +40,7 @@ using namespace stmlib;
 PLAITS_COLD_INIT_ATTR void SnareDrumEngine::Init(BufferAllocator* allocator) {
   analog_snare_drum_.Init();
   synthetic_snare_drum_.Init();
+  steady = true;
 }
 
 PLAITS_COLD_INIT_ATTR void SnareDrumEngine::Reset() {
@@ -63,6 +64,15 @@ void SnareDrumEngine::Render(
   const fm1_drum_profile_scope_t main_scope =
       fm1_drum_profile_begin(FM1_DRUM_PROFILE_MAIN, static_cast<uint32_t>(size));
 #endif
+  const auto skip_noise = [&]() {
+    size_t n = size;
+    while (n >= kBlockSize) {
+      local_random_state = SkipRandomBlock(local_random_state);
+      n -= kBlockSize;
+    }
+    while (n--) KitRandomWord(&local_random_state);
+  };
+
   // OUT is the analog snare and AUX the synthetic one. The snare the caller
   // does not read is not rendered. Each draws one random number per sample
   // from the shared sequence, so the skipped one's draws are still taken and
@@ -70,21 +80,30 @@ void SnareDrumEngine::Render(
   // starts from rest instead of resuming a held tail.
   if (parameters.resume & ENGINE_SKIP_OUT) analog_snare_drum_.Init();
   if (parameters.resume & ENGINE_SKIP_AUX) synthetic_snare_drum_.Init();
+  const uint32_t first_random_state = local_random_state;
   if (parameters.skip & ENGINE_SKIP_OUT) {
-    for (size_t i = 0; i < size; ++i) KitRandomWord(&local_random_state);
-  } else
-  analog_snare_drum_.Render(
-      sustain,
-      parameters.trigger & TRIGGER_RISING_EDGE,
-      parameters.accent,
-      f0,
-      parameters.timbre,
-      parameters.morph,
-      parameters.harmonics,
-      out,
-      size
-      , &local_random_state
-      );
+    if (!parameters.in_blocks) skip_noise();
+  } else {
+    // This instance never sustains, so it need not advance the ramp
+    // read only by a subsequent sustained render.
+    analog_snare_drum_.RenderImpl<sustain, true, false>(
+        parameters.trigger & TRIGGER_RISING_EDGE,
+        parameters.accent,
+        f0,
+        parameters.timbre,
+        parameters.morph,
+        parameters.harmonics,
+        out,
+        size,
+        &local_random_state,
+        parameters.in_blocks);
+  }
+  // In a run the analog loop already skipped every synthetic block.
+  // Reuse its final state even when the synthetic snare is also audible.
+  const uint32_t after_analog = local_random_state;
+  if (parameters.in_blocks) {
+    local_random_state = SkipRandomBlock(first_random_state);
+  }
 #if FM1_DRUM_PROFILE
   fm1_drum_profile_end(main_scope);
   const fm1_drum_profile_scope_t aux_scope =
@@ -92,7 +111,7 @@ void SnareDrumEngine::Render(
 #endif
   
   if (parameters.skip & ENGINE_SKIP_AUX) {
-    for (size_t i = 0; i < size; ++i) KitRandomWord(&local_random_state);
+    if (!parameters.in_blocks) skip_noise();
   } else
   synthetic_snare_drum_.Render(
       sustain,
@@ -105,7 +124,17 @@ void SnareDrumEngine::Render(
       aux,
       size
       , &local_random_state
+      , parameters.in_blocks
       );
+  if (parameters.in_blocks && !(parameters.skip & ENGINE_SKIP_OUT)) {
+    local_random_state = after_analog;
+  } else if (parameters.in_blocks) {
+    local_random_state = first_random_state;
+    for (size_t i = 0; i < size; i += kBlockSize) {
+      local_random_state =
+          SkipRandomBlock(SkipRandomBlock(local_random_state));
+    }
+  }
   Random::Seed(local_random_state);
 #if FM1_DRUM_PROFILE
   fm1_drum_profile_end(aux_scope);

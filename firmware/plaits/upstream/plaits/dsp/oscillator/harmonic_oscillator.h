@@ -22,118 +22,189 @@
 // 
 // See http://creativecommons.org/licenses/MIT/ for more information.
 //
-// -----------------------------------------------------------------------------
 //
-// Harmonic oscillator based on Chebyshev polynomials.
-// Works well for a small number of harmonics. For the higher order harmonics,
-// we need to reinitialize the recurrence by computing two high harmonics.
+// Harmonic oscillator based on Chebyshev polynomials: harmonics 1 to 24 for
+// MAIN, and the eight harmonics of the organ for AUX.
+//
+// With t = 2 * sin(phase), harmonic k is T_k(t / 2). All banks share
+//   u = t^2 - 2, v = u^2 - 2 and w = v^2 - 2,
+// which are twice harmonics 2, 4 and 8. Harmonics 1 to 12 and the organ are
+// short polynomials in these values. Harmonics 13 to 24 keep the recurrence
+// between neighbors, from harmonics 12 and 13. There, harmonic k + 4 is
+// v * harmonic(k) - harmonic(k - 4), which removes a third of the steps.
+//
+// These are exact identities. They are linear in the amplitudes, so linear
+// ramps of the amplitudes are linear ramps of the coefficients.
 
 #ifndef PLAITS_DSP_OSCILLATOR_HARMONIC_OSCILLATOR_H_
 #define PLAITS_DSP_OSCILLATOR_HARMONIC_OSCILLATOR_H_
 
-
-
-
-#ifndef FM1_HARMONIC_TEMPORAL_BLOCK_SIZE
-#define FM1_HARMONIC_TEMPORAL_BLOCK_SIZE 12
-#endif
-
-#ifndef FM1_HARMONIC_TEMPORAL_RAM
-#define FM1_HARMONIC_TEMPORAL_RAM 1
-#endif
-
-#ifndef FM1_HARMONIC_TRIPLE_RAM
-#define FM1_HARMONIC_TRIPLE_RAM 0
-#endif
-#if FM1_HARMONIC_TRIPLE_RAM != 0 && FM1_HARMONIC_TRIPLE_RAM != 1
-#error "FM1_HARMONIC_TRIPLE_RAM must be 0 or 1"
-#endif
-
-/* Keep Temporal math selection independent from executable-bank placement.
- * When the larger Triple kernel is selected for RAM, Temporal stays on XIP. */
-#if FM1_HARMONIC_TEMPORAL_RAM && !FM1_HARMONIC_TRIPLE_RAM
-#define FM1_HARMONIC_TEMPORAL_RAM_PLACEMENT 1
-#else
-#define FM1_HARMONIC_TEMPORAL_RAM_PLACEMENT 0
-#endif
-
-
-#ifndef FM1_HARMONIC_CLENSHAW
-#define FM1_HARMONIC_CLENSHAW 1
-#endif
-#if 1 != 0 && \
-    1 != 1
-#error "FM1_HARMONIC_CLENSHAW_SHARED_STEP must be 0 or 1"
-#endif
-#if 1 != 0 && \
-    1 != 1
-#error "FM1_HARMONIC_CLENSHAW_SHARED_STEP_KEEP_FREQ_DIV must be 0 or 1"
-#endif
-#ifndef FM1_HARMONIC_STABLE_AMPLITUDE_EPSILON
-#define FM1_HARMONIC_STABLE_AMPLITUDE_EPSILON 1.0e-7f
-#endif
-#ifndef FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON
-#define FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON 1.0e-6f
-#endif
-#if 1 && \
-    !1
-#error "Settled amplitude path requires stable amplitude fastpath"
-#endif
-#if 1 && \
-    (!FM1_HARMONIC_CLENSHAW || !1)
-#error "Stable amplitude fastpath requires separate-bank Clenshaw"
-#endif
-
-#if FM1_HARMONIC_TEMPORAL_RAM_PLACEMENT && defined(FM1_DEVICE)
-#define FM1_HARMONIC_TEMPORAL_RAM_CODE \
-  __attribute__((section(".ram_audio.harmonic")))
-#else
-#define FM1_HARMONIC_TEMPORAL_RAM_CODE
-#endif
-
-#if FM1_HARMONIC_TRIPLE_RAM && defined(FM1_DEVICE)
-#define FM1_HARMONIC_TRIPLE_RAM_CODE \
-  __attribute__((section(".ram_audio.harmonic"), noinline, used))
-#else
-#define FM1_HARMONIC_TRIPLE_RAM_CODE
-#endif
-
-#if 1 && \
-    FM1_HARMONIC_TEMPORAL_BLOCK_SIZE != 12 && \
-    FM1_HARMONIC_TEMPORAL_BLOCK_SIZE != 24
-#error "Temporal harmonic recurrence supports 12- or 24-frame blocks"
-#endif
-
 #include <stdint.h>
 
 #include "stmlib/dsp/dsp.h"
-#include "stmlib/dsp/parameter_interpolator.h"
 
 #include "plaits/dsp/dsp.h"
+#include "plaits/dsp/engine/engine.h"
 #include "plaits/dsp/oscillator/sine_oscillator.h"
+
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+#define HARMONIC_UNROLL _Pragma("clang loop unroll(full)")
+#define HARMONIC_UNROLL_4 _Pragma("clang loop unroll_count(4)")
+#define HARMONIC_KEEP(x) __asm__ volatile("" : "+r"(x))
+#define HARMONIC_KEEP_HIGH(x) __asm__ volatile("" : "+W"(x))
+#else
+#define HARMONIC_UNROLL
+#define HARMONIC_UNROLL_4
+#define HARMONIC_KEEP(x)
+#define HARMONIC_KEEP_HIGH(x)
+#endif
+#define HARMONIC_INLINE inline __attribute__((always_inline))
 
 namespace plaits {
 
-#if defined(FM1_HARMONIC_RAM_TU) || defined(FM1_HARMONIC_TRIPLE_RAM_TU)
-__attribute__((always_inline))
-#endif
-inline float HarmonicAmplitudeAttenuation(float normalized_frequency) {
-  // At 48 kHz and at the 44.1 kHz reference rate this is the official
-  // expression (callers clip normalized_frequency at 0.5).
-#if PLAITS_INTERNAL_SAMPLE_RATE == 48000 || PLAITS_INTERNAL_SAMPLE_RATE == 44100
-  return 1.0f - normalized_frequency * 2.0f;
-#else
-  // Keep the 48 kHz spectral tilt at the same physical frequency while still
-  // hard-clipping partial oscillators at the current source Nyquist.
-  if (normalized_frequency >= 0.5f) {
-    return 0.0f;
-  }
-  return 1.0f - (normalized_frequency * 2.0f) *
-      (kSampleRate / 48000.0f);
-#endif
-}
+const int kNumMainHarmonics = 24;
+const int kNumOrganHarmonics = 8;
+const int kNumHarmonics = kNumMainHarmonics + kNumOrganHarmonics;
 
-template<int num_harmonics>
+// The sums over the harmonics, for a few frames at a time. With a ramp, each
+// coefficient is followed by its increment per frame.
+template<bool ramp>
+struct HarmonicSums {
+  // The R3 registers hold three frames of a ramp, which then shares its
+  // loads and stores. Two frames without a ramp need no spills.
+  enum { kFrames = ramp ? 3 : 2 };
+
+  struct Group {
+    float value[kFrames];
+  };
+
+  enum Step {
+    SET_PRODUCT,  // sum = c[i] * x
+    ADD_PRODUCT,  // sum += c[i] * x
+    ADD,          // sum += c[i]
+    HORNER        // sum = sum * x + c[i]
+  };
+
+  // Finish each step in all frames before the next one. The R3 compiler
+  // would otherwise interleave the steps, and spill the sums.
+  static HARMONIC_INLINE void Keep(Group& sum) {
+HARMONIC_UNROLL
+    for (int j = 0; j < kFrames; ++j) {
+      if (ramp) {
+        // Leave the low registers to short loads and stores.
+        HARMONIC_KEEP_HIGH(sum.value[j]);
+      } else {
+        HARMONIC_KEEP(sum.value[j]);
+      }
+    }
+  }
+
+  template<Step step>
+  static HARMONIC_INLINE void Apply(
+      Group& sum, const Group& x, float* c, int i) {
+#pragma clang fp reassociate(off)
+    if (ramp) i *= 2;
+    float a = c[i];
+    const float increment = ramp ? c[i + 1] : 0.0f;
+#if defined(__PI32V2__)
+    __asm__("" : "+w"(a));
+#endif
+HARMONIC_UNROLL
+    for (int j = 0; j < kFrames; ++j) {
+      if (ramp) a += increment;
+      float& y = sum.value[j];
+      if (step == SET_PRODUCT) y = a * x.value[j];
+      if (step == ADD_PRODUCT) y += a * x.value[j];
+      if (step == ADD) y += a;
+      if (step == HORNER) y = y * x.value[j] + a;
+    }
+    if (ramp) c[i] = a;
+    Keep(sum);
+  }
+
+  // sum = c[i] * x + c[i + 1], the two highest terms.
+  static HARMONIC_INLINE void First(
+      Group& sum, const Group& x, float* c, int i) {
+    Apply<SET_PRODUCT>(sum, x, c, i);
+    Apply<ADD>(sum, x, c, i + 1);
+  }
+
+  // total += sum * x
+  static HARMONIC_INLINE void Accumulate(
+      Group& total, const Group& sum, const Group& x) {
+#pragma clang fp reassociate(off)
+HARMONIC_UNROLL
+    for (int j = 0; j < kFrames; ++j) {
+      total.value[j] += sum.value[j] * x.value[j];
+    }
+    Keep(total);
+  }
+
+  // Harmonics 2, 4, 6, 8, 10 and 12, from the coefficients at i.
+  static HARMONIC_INLINE void Even(
+      Group& sum, const Group& u, const Group& v, const Group& w,
+      float* c, int i) {
+#pragma clang fp reassociate(off)
+    First(sum, w, c, i);
+HARMONIC_UNROLL
+    for (int j = 0; j < kFrames; ++j) sum.value[j] *= v.value[j];
+    Keep(sum);
+    Apply<ADD_PRODUCT>(sum, w, c, i + 2);
+    Group a;
+    First(a, v, c, i + 3);
+    Apply<HORNER>(a, v, c, i + 5);
+    Accumulate(sum, a, u);
+  }
+
+  // Harmonics 1 to 12 of MAIN.
+  static HARMONIC_INLINE void Low(
+      Group& sum, const Group& t, const Group& u, const Group& v,
+      const Group& w, float* c) {
+    Even(sum, u, v, w, c, 0);
+    Group odd, a;
+    First(odd, v, c, 6);
+    Apply<HORNER>(odd, v, c, 8);
+    First(a, v, c, 9);
+    Apply<HORNER>(a, v, c, 11);
+    Accumulate(odd, a, u);
+    Accumulate(sum, odd, t);
+  }
+
+  // Harmonics 13 to 24. The sum is harmonic(13) * b1 - harmonic(12) * b2.
+  static HARMONIC_INLINE void High(
+      Group& b1, Group& b2, const Group& t, const Group& v, float* c) {
+#pragma clang fp reassociate(off)
+    First(b1, v, c, 12);
+HARMONIC_UNROLL
+    for (int i = 1; i < 8; ++i) {
+      Group b;
+HARMONIC_UNROLL
+      for (int j = 0; j < kFrames; ++j) {
+        b.value[j] = t.value[j] * b1.value[j];
+        if (i > 1) b.value[j] -= b2.value[j];
+      }
+      Keep(b);
+      if (i < 4) {
+        Apply<ADD_PRODUCT>(b, v, c, 12 + 2 * i);
+        Apply<ADD>(b, v, c, 13 + 2 * i);
+      } else {
+        Apply<ADD>(b, v, c, 16 + i);
+      }
+      b2 = b1;
+      b1 = b;
+    }
+  }
+
+  static HARMONIC_INLINE void Organ(
+      Group& sum, const Group& t, const Group& u, const Group& v,
+      const Group& w, float* c) {
+    Even(sum, u, v, w, c, 24);
+    Group odd;
+    First(odd, u, c, 30);
+    Accumulate(sum, odd, t);
+  }
+};
+
 class HarmonicOscillator {
  public:
   HarmonicOscillator() { }
@@ -142,841 +213,253 @@ class HarmonicOscillator {
   void Init() {
     phase_ = 0.0f;
     frequency_ = 0.0f;
-    stable_target_valid_ = false;
-    stable_amplitude_settled_ = false;
-    for (int i = 0; i < num_harmonics; ++i) {
-      amplitude_[i] = 0.0f;
+    for (int i = 0; i < kNumHarmonics; ++i) {
+      ramp_[2 * i] = 0.0f;
     }
   }
-  
-  template<int first_harmonic_index>
-  void Render(
+
+  // The amplitudes are those of harmonics 1 to 24, then 1, 2, 3, 4, 6, 8,
+  // 10 and 12 for the organ. skip has the bits of ENGINE_SKIP_OUT and
+  // ENGINE_SKIP_AUX. same_targets means that neither the frequency nor any
+  // amplitude changed since the last call.
+  HARMONIC_INLINE void Render(
       float frequency,
       const float* amplitudes,
       float* out,
-      size_t size) {
-    stable_target_valid_ = false;
-    stable_amplitude_settled_ = false;
-#if FM1_HARMONIC_TEMPORAL_RAM && defined(FM1_DEVICE)
-    if (first_harmonic_index != 1) {
-#if FM1_HARMONIC_TEMPORAL_RAM_PLACEMENT && defined(FM1_DEVICE)
-      typedef bool (HarmonicOscillator<num_harmonics>::*TemporalRenderer)(
-          float, const float*, float*, size_t);
-      TemporalRenderer volatile temporal_renderer =
-          &HarmonicOscillator<num_harmonics>::template
-              RenderTemporal<first_harmonic_index>;
-      if ((this->*temporal_renderer)(frequency, amplitudes, out, size)) {
-        return;
-      }
-#else
-      if (RenderTemporal<first_harmonic_index>(frequency, amplitudes, out, size)) {
-        return;
-      }
-#endif
+      float* aux,
+      size_t size,
+      uint8_t skip,
+      bool same_targets) {
+    if (frequency >= 0.5f) {
+      frequency = 0.5f;
     }
-#else
-    if (RenderTemporal<first_harmonic_index>(frequency, amplitudes, out, size)) {
+    if (same_targets) {
+      // The last ramp ended here. This also drops its rounding errors.
+      RenderFrames<false>(target_, frequency, out, aux, size, skip);
       return;
     }
-#endif
-
-    if (frequency >= 0.5f) {
-      frequency = 0.5f;
+    SetTargets(frequency, amplitudes);
+    const float step = 1.0f / static_cast<float>(size);
+HARMONIC_UNROLL_4
+    for (int i = 0; i < kNumHarmonics; ++i) {
+      ramp_[2 * i + 1] = (target_[i] - ramp_[2 * i]) * step;
     }
-    
-    stmlib::ParameterInterpolator am[num_harmonics];
-    stmlib::ParameterInterpolator fm(&frequency_, frequency, size);
-    
-    for (int i = 0; i < num_harmonics; ++i) {
-      float f = frequency * static_cast<float>(first_harmonic_index + i);
-      if (f >= 0.5f) {
-        f = 0.5f;
-      }
-      am[i].Init(
-          &amplitude_[i], amplitudes[i] * HarmonicAmplitudeAttenuation(f), size);
+    RenderFrames<true>(ramp_, frequency, out, aux, size, skip);
+    // An output that is not rendered jumps to the end of its ramps.
+    if (skip) {
+      EndRamps(skip & ENGINE_SKIP_OUT ? 0 : kNumMainHarmonics,
+               skip & ENGINE_SKIP_AUX ? kNumHarmonics : kNumMainHarmonics);
     }
-
-    while (size--) {
-      phase_ += fm.Next();
-      if (phase_ >= 1.0f) {
-        phase_ -= 1.0f;
-      }
-      const float two_x = 2.0f * SineNoWrap(phase_);
-      float previous, current;
-      if (first_harmonic_index == 1) {
-        previous = 1.0f;
-        current = two_x * 0.5f;
-      } else {
-        const float k = first_harmonic_index;
-        previous = Sine(phase_ * (k - 1.0f) + 0.25f);
-        current = Sine(phase_ * k);
-      }
-      
-      float sum = 0.0f;
-      for (int i = 0; i < num_harmonics; ++i) {
-        sum += am[i].Next() * current;
-        float temp = current;
-        current = two_x * current - previous;
-        previous = temp;
-      }
-      if (first_harmonic_index == 1) {
-        *out++ = sum;
-      } else {
-        *out++ += sum;
-      }
-    }
-  }
-
-  bool HasSamePhaseAndFrequency(
-      const HarmonicOscillator<num_harmonics>& other) const {
-    return SameBits(phase_, other.phase_) &&
-        SameBits(frequency_, other.frequency_);
-  }
-
-  // Render two same-frequency banks while sharing the sine lookup and
-  // Chebyshev recurrence. If state diverged, return without touching either
-  // oscillator or output so the caller can use the original render order.
-  template<int first_harmonic_index>
-  bool RenderPair(
-      HarmonicOscillator<num_harmonics>& other,
-      float frequency,
-      const float* amplitudes,
-      float* out,
-      const float* other_amplitudes,
-      float* other_out,
-      size_t size) {
-    stable_target_valid_ = false;
-    other.stable_target_valid_ = false;
-    stable_amplitude_settled_ = false;
-    other.stable_amplitude_settled_ = false;
-    if (out == other_out ||
-        !SameBits(phase_, other.phase_) ||
-        !SameBits(frequency_, other.frequency_)) {
-      return false;
-    }
-
-    if (frequency >= 0.5f) {
-      frequency = 0.5f;
-    }
-
-    {
-      struct PairedAmplitudeIncrement {
-        float value;
-        float other_value;
-      } increment[num_harmonics];
-      stmlib::ParameterInterpolator fm(&frequency_, frequency, size);
-
-      for (int i = 0; i < num_harmonics; ++i) {
-        float f = frequency * static_cast<float>(first_harmonic_index + i);
-        if (f >= 0.5f) {
-          f = 0.5f;
-        }
-        const float attenuation = HarmonicAmplitudeAttenuation(f);
-        increment[i].value =
-            (amplitudes[i] * attenuation - amplitude_[i]) /
-            static_cast<float>(size);
-        increment[i].other_value =
-            (other_amplitudes[i] * attenuation - other.amplitude_[i]) /
-            static_cast<float>(size);
-      }
-
-      while (size--) {
-        phase_ += fm.Next();
-        if (phase_ >= 1.0f) {
-          phase_ -= 1.0f;
-        }
-        const float two_x = 2.0f * SineNoWrap(phase_);
-        float previous, current;
-        if (first_harmonic_index == 1) {
-          previous = 1.0f;
-          current = two_x * 0.5f;
-        } else {
-          const float k = first_harmonic_index;
-          previous = Sine(phase_ * (k - 1.0f) + 0.25f);
-          current = Sine(phase_ * k);
-        }
-
-        float sum = 0.0f;
-        float other_sum = 0.0f;
-        for (int i = 0; i < num_harmonics; ++i) {
-          amplitude_[i] += increment[i].value;
-          sum += amplitude_[i] * current;
-          other.amplitude_[i] += increment[i].other_value;
-          other_sum += other.amplitude_[i] * current;
-          const float temp = current;
-          current = two_x * current - previous;
-          previous = temp;
-        }
-        if (first_harmonic_index == 1) {
-          *out++ = sum;
-          *other_out++ = other_sum;
-        } else {
-          *out++ += sum;
-          *other_out++ += other_sum;
-        }
-      }
-    }
-
-    other.phase_ = phase_;
-    other.frequency_ = frequency_;
-    return true;
-  }
-  // Render the 1..N bank, its 1..N companion and the following N..2N bank
-  // together. Share the base sine and phase increment, while retaining direct
-  // high-bank seeds so the recurrence stays bit-identical to separate renders.
-  // If oscillator state is not aligned, leave it untouched for fallback.
-  template<int first_harmonic_index>
-  FM1_HARMONIC_TRIPLE_RAM_CODE
-  bool RenderTriple(
-      HarmonicOscillator<num_harmonics>& high,
-      HarmonicOscillator<num_harmonics>& companion,
-      float frequency,
-      const float* amplitudes,
-      float* out,
-      const float* high_amplitudes,
-      const float* companion_amplitudes,
-      float* companion_out,
-      size_t size,
-      // Outputs the caller does not read: bit 0 (value 1) = out, bit 1
-      // (value 2) = companion_out; the same values as ENGINE_SKIP_OUT/AUX.
-      uint8_t skip = 0) {
-    if (out == companion_out || size == 0 ||
-        !SameBits(phase_, high.phase_) ||
-        !SameBits(phase_, companion.phase_) ||
-        !SameBits(frequency_, high.frequency_) ||
-        !SameBits(frequency_, companion.frequency_)) {
-      return false;
-    }
-
-    if (frequency >= 0.5f) {
-      frequency = 0.5f;
-    }
-
-    {
-#if FM1_HARMONIC_CLENSHAW
-      // Evaluate the contiguous 24-term MAIN series and 12-term AUX series
-      // with Clenshaw's recurrence. This path is used only after the three
-      // oscillators' phase and frequency states have been proven bit-aligned
-      // above. It advances every amplitude state exactly once per sample and
-      // retains all coefficients and their original interpolation.
-      if (first_harmonic_index != 1) {
-        return false;
-      }
-      struct TripleAmplitudeIncrement {
-        float low;
-        float high;
-        float companion;
-      } increment[num_harmonics];
-      bool stable_amplitudes = false;
-      bool cached_targets_match = stable_target_valid_ &&
-          high.stable_target_valid_ && companion.stable_target_valid_;
-      const float interpolation_step = 1.0f / static_cast<float>(size);
-      stmlib::ParameterInterpolator fm(&frequency_, frequency, size);
-
-      for (int i = 0; i < num_harmonics; ++i) {
-        float low_f = frequency * static_cast<float>(first_harmonic_index + i);
-        if (low_f >= 0.5f) {
-          low_f = 0.5f;
-        }
-        float high_f = frequency * static_cast<float>(
-            first_harmonic_index + num_harmonics + i);
-        if (high_f >= 0.5f) {
-          high_f = 0.5f;
-        }
-        const float low_attenuation = HarmonicAmplitudeAttenuation(low_f);
-        const float high_attenuation = HarmonicAmplitudeAttenuation(high_f);
-#if 1 && \
-    1
-        const float low_target = amplitudes[i] * low_attenuation;
-        const float high_target = high_amplitudes[i] * high_attenuation;
-        const float companion_target =
-            companion_amplitudes[i] * low_attenuation;
-        if (cached_targets_match &&
-            (!SameBits(stable_target_[i], low_target) ||
-             !SameBits(high.stable_target_[i], high_target) ||
-             !SameBits(companion.stable_target_[i], companion_target))) {
-          cached_targets_match = false;
-        }
-        // The common settled path only compares targets. It does not stage
-        // them or write cache rows; misses recompute targets in the slow path.
-#else
-        const float low_target = amplitudes[i] * low_attenuation;
-        const float high_target = high_amplitudes[i] * high_attenuation;
-        const float companion_target =
-            companion_amplitudes[i] * low_attenuation;
-        const float low_error = low_target - amplitude_[i];
-        const float high_error = high_target - high.amplitude_[i];
-        const float companion_error =
-            companion_target - companion.amplitude_[i];
-        const float low_magnitude = low_target < 0.0f ?
-            -low_target : low_target;
-        const float high_magnitude = high_target < 0.0f ?
-            -high_target : high_target;
-        const float companion_magnitude = companion_target < 0.0f ?
-            -companion_target : companion_target;
-        const float low_bound = FM1_HARMONIC_STABLE_AMPLITUDE_EPSILON *
-            (low_magnitude > 1.0f ? low_magnitude : 1.0f);
-        const float high_bound = FM1_HARMONIC_STABLE_AMPLITUDE_EPSILON *
-            (high_magnitude > 1.0f ? high_magnitude : 1.0f);
-        const float companion_bound =
-            FM1_HARMONIC_STABLE_AMPLITUDE_EPSILON *
-            (companion_magnitude > 1.0f ? companion_magnitude : 1.0f);
-        if (stable_amplitudes &&
-            (!(low_magnitude <= 3.0e38f) ||
-             !(high_magnitude <= 3.0e38f) ||
-             !(companion_magnitude <= 3.0e38f) ||
-             !SameBits(stable_target_[i], low_target) ||
-             !SameBits(high.stable_target_[i], high_target) ||
-             !SameBits(companion.stable_target_[i], companion_target) ||
-             !(low_error >= -low_bound && low_error <= low_bound) ||
-             !(high_error >= -high_bound && high_error <= high_bound) ||
-             !(companion_error >= -companion_bound &&
-               companion_error <= companion_bound))) {
-          stable_amplitudes = false;
-        }
-        stable_target_[i] = low_target;
-        high.stable_target_[i] = high_target;
-        companion.stable_target_[i] = companion_target;
-        increment[i].low =
-            (low_target - amplitude_[i]) * interpolation_step;
-        increment[i].high =
-            (high_target - high.amplitude_[i]) * interpolation_step;
-        increment[i].companion =
-            (companion_target - companion.amplitude_[i]) * interpolation_step;
-#endif
-      }
-
-      bool settled_shortcut = false;
-      if (cached_targets_match && stable_amplitude_settled_ &&
-          high.stable_amplitude_settled_ &&
-          companion.stable_amplitude_settled_ &&
-          FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON > 0.0f &&
-          FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON <= 1.0e-3f) {
-        // No error tests, target-cache writes, or increments on stable blocks.
-        stable_amplitudes = true;
-        settled_shortcut = true;
-      } else {
-        // Target changes always take one ordinary interpolation block before
-        // the state can settle again.
-        bool within_settle_bound = cached_targets_match &&
-            FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON > 0.0f &&
-            FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON <= 1.0e-3f;
-        for (int i = 0; i < num_harmonics; ++i) {
-          float low_f = frequency *
-              static_cast<float>(first_harmonic_index + i);
-          if (low_f >= 0.5f) low_f = 0.5f;
-          float high_f = frequency * static_cast<float>(
-              first_harmonic_index + num_harmonics + i);
-          if (high_f >= 0.5f) high_f = 0.5f;
-          const float low_attenuation = HarmonicAmplitudeAttenuation(low_f);
-          const float high_attenuation = HarmonicAmplitudeAttenuation(high_f);
-          const float low_target = amplitudes[i] * low_attenuation;
-          const float high_target = high_amplitudes[i] * high_attenuation;
-          const float companion_target =
-              companion_amplitudes[i] * low_attenuation;
-          const float low_error = low_target - amplitude_[i];
-          const float high_error = high_target - high.amplitude_[i];
-          const float companion_error =
-              companion_target - companion.amplitude_[i];
-          const float low_magnitude = low_target < 0.0f ?
-              -low_target : low_target;
-          const float high_magnitude = high_target < 0.0f ?
-              -high_target : high_target;
-          const float companion_magnitude = companion_target < 0.0f ?
-              -companion_target : companion_target;
-          const float low_bound = FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON *
-              (low_magnitude > 1.0f ? low_magnitude : 1.0f);
-          const float high_bound = FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON *
-              (high_magnitude > 1.0f ? high_magnitude : 1.0f);
-          const float companion_bound =
-              FM1_HARMONIC_SETTLED_AMPLITUDE_EPSILON *
-              (companion_magnitude > 1.0f ? companion_magnitude : 1.0f);
-          if (!(low_magnitude <= 3.0e38f) ||
-              !(high_magnitude <= 3.0e38f) ||
-              !(companion_magnitude <= 3.0e38f) ||
-              !(low_error >= -low_bound && low_error <= low_bound) ||
-              !(high_error >= -high_bound && high_error <= high_bound) ||
-              !(companion_error >= -companion_bound &&
-                companion_error <= companion_bound)) {
-            within_settle_bound = false;
-          }
-          increment[i].low =
-              (low_target - amplitude_[i]) * interpolation_step;
-          increment[i].high =
-              (high_target - high.amplitude_[i]) * interpolation_step;
-          increment[i].companion =
-              (companion_target - companion.amplitude_[i]) *
-              interpolation_step;
-          if (!cached_targets_match) {
-            stable_target_[i] = low_target;
-            high.stable_target_[i] = high_target;
-            companion.stable_target_[i] = companion_target;
-          }
-        }
-        stable_amplitudes = within_settle_bound;
-        if (stable_amplitudes) {
-          for (int i = 0; i < num_harmonics; ++i) {
-            amplitude_[i] = stable_target_[i];
-            high.amplitude_[i] = high.stable_target_[i];
-            companion.amplitude_[i] = companion.stable_target_[i];
-          }
-        }
-        stable_amplitude_settled_ = stable_amplitudes;
-        high.stable_amplitude_settled_ = stable_amplitudes;
-        companion.stable_amplitude_settled_ = stable_amplitudes;
-      }
-      stable_target_valid_ = true;
-      high.stable_target_valid_ = true;
-      companion.stable_target_valid_ = true;
-
-      // Keep low MAIN, upper MAIN, and AUX as independent 12-term chains.
-      // The upper-bank final form uses its original T_12/T_13 seeds; this
-      // limits recurrence dependency depth while retaining all partials.
-      if (skip) {
-        // One output is not read. Its chains are left out of the sample
-        // loop; the chains that are read use the statements of the full
-        // loops below unchanged. All three banks still share one phase, and
-        // a bank that is not rendered jumps to the end of its amplitude ramp.
-        const bool main = !(skip & 1);
-        if (!stable_amplitudes) {
-          const float steps = static_cast<float>(size);
-          for (int i = 0; i < num_harmonics; ++i) {
-            if (main) {
-              companion.amplitude_[i] += increment[i].companion * steps;
-            } else {
-              amplitude_[i] += increment[i].low * steps;
-              high.amplitude_[i] += increment[i].high * steps;
-            }
-          }
-        }
-        while (size--) {
-          phase_ += fm.Next();
-          if (phase_ >= 1.0f) {
-            phase_ -= 1.0f;
-          }
-          const float x = SineNoWrap(phase_);
-          const float two_x = 2.0f * x;
-          if (main) {
-            const float high_previous = Sine(
-                phase_ * static_cast<float>(first_harmonic_index +
-                                            num_harmonics - 1) + 0.25f);
-            const float high_current = Sine(
-                phase_ * static_cast<float>(first_harmonic_index +
-                                            num_harmonics));
-            float low_b1 = 0.0f;
-            float low_b2 = 0.0f;
-            float high_b1 = 0.0f;
-            float high_b2 = 0.0f;
-            for (int i = num_harmonics - 1; i >= 0; --i) {
-              if (!stable_amplitudes) {
-                amplitude_[i] += increment[i].low;
-                high.amplitude_[i] += increment[i].high;
-              }
-              const float low_b = amplitude_[i] + two_x * low_b1 - low_b2;
-              const float high_b =
-                  high.amplitude_[i] + two_x * high_b1 - high_b2;
-              low_b2 = low_b1;
-              low_b1 = low_b;
-              high_b2 = high_b1;
-              high_b1 = high_b;
-            }
-            *out++ = (x * low_b1 - low_b2) +
-                (high_current * high_b1 - high_previous * high_b2);
-          } else {
-            float companion_b1 = 0.0f;
-            float companion_b2 = 0.0f;
-            for (int i = num_harmonics - 1; i >= 0; --i) {
-              if (!stable_amplitudes) {
-                companion.amplitude_[i] += increment[i].companion;
-              }
-              const float companion_b = companion.amplitude_[i] +
-                  two_x * companion_b1 - companion_b2;
-              companion_b2 = companion_b1;
-              companion_b1 = companion_b;
-            }
-            *companion_out++ = x * companion_b1 - companion_b2;
-          }
-        }
-      } else
-      if (stable_amplitudes) {
-        while (size--) {
-          phase_ += fm.Next();
-          if (phase_ >= 1.0f) {
-            phase_ -= 1.0f;
-          }
-          const float x = SineNoWrap(phase_);
-          const float two_x = 2.0f * x;
-          const float high_previous = Sine(
-              phase_ * static_cast<float>(first_harmonic_index +
-                                          num_harmonics - 1) + 0.25f);
-          const float high_current = Sine(
-              phase_ * static_cast<float>(first_harmonic_index +
-                                          num_harmonics));
-          float low_b1 = 0.0f;
-          float low_b2 = 0.0f;
-          float high_b1 = 0.0f;
-          float high_b2 = 0.0f;
-          float companion_b1 = 0.0f;
-          float companion_b2 = 0.0f;
-          // Two descending rows reuse the two Clenshaw history registers.
-#if defined(__clang__)
-#pragma clang loop unroll_count(2)
-#endif
-          for (int i = num_harmonics - 1; i >= 0; --i) {
-            const float low_b = amplitude_[i] + two_x * low_b1 - low_b2;
-            const float high_b =
-                high.amplitude_[i] + two_x * high_b1 - high_b2;
-            const float companion_b = companion.amplitude_[i] +
-                two_x * companion_b1 - companion_b2;
-            low_b2 = low_b1;
-            low_b1 = low_b;
-            high_b2 = high_b1;
-            high_b1 = high_b;
-            companion_b2 = companion_b1;
-            companion_b1 = companion_b;
-          }
-          *out++ = (x * low_b1 - low_b2) +
-              (high_current * high_b1 - high_previous * high_b2);
-          *companion_out++ = x * companion_b1 - companion_b2;
-        }
-      } else {
-      while (size--) {
-        phase_ += fm.Next();
-        if (phase_ >= 1.0f) {
-          phase_ -= 1.0f;
-        }
-        const float x = SineNoWrap(phase_);
-        const float two_x = 2.0f * x;
-        const float high_previous = Sine(
-            phase_ * static_cast<float>(first_harmonic_index +
-                                        num_harmonics - 1) + 0.25f);
-        const float high_current = Sine(
-            phase_ * static_cast<float>(first_harmonic_index +
-                                        num_harmonics));
-        float low_b1 = 0.0f;
-        float low_b2 = 0.0f;
-        float high_b1 = 0.0f;
-        float high_b2 = 0.0f;
-        float companion_b1 = 0.0f;
-        float companion_b2 = 0.0f;
-        // Two descending rows reuse the two Clenshaw history registers.
-#if defined(__clang__)
-#pragma clang loop unroll_count(2)
-#endif
-        for (int i = num_harmonics - 1; i >= 0; --i) {
-          amplitude_[i] += increment[i].low;
-          high.amplitude_[i] += increment[i].high;
-          companion.amplitude_[i] += increment[i].companion;
-
-          const float low_b =
-              amplitude_[i] + two_x * low_b1 - low_b2;
-          const float high_b =
-              high.amplitude_[i] + two_x * high_b1 - high_b2;
-          const float companion_b =
-              companion.amplitude_[i] + two_x * companion_b1 - companion_b2;
-          low_b2 = low_b1;
-          low_b1 = low_b;
-          high_b2 = high_b1;
-          high_b1 = high_b;
-          companion_b2 = companion_b1;
-          companion_b1 = companion_b;
-        }
-        *out++ = (x * low_b1 - low_b2) +
-            (high_current * high_b1 - high_previous * high_b2);
-        *companion_out++ = x * companion_b1 - companion_b2;
-      }
-      }
-#endif
-    }
-
-    high.phase_ = companion.phase_ = phase_;
-    high.frequency_ = companion.frequency_ = frequency_;
-    return true;
   }
 
  private:
-#if FM1_HARMONIC_TEMPORAL_RAM && defined(FM1_DEVICE)
-  __attribute__((always_inline))
-#endif
-  static inline float TemporalAmplitudeAttenuation(float normalized_frequency) {
-#if FM1_HARMONIC_TEMPORAL_RAM && defined(FM1_DEVICE)
+  void EndRamps(int first, int last) {
+    for (int i = first; i < last; ++i) ramp_[2 * i] = target_[i];
+  }
+
+  // The coefficients of HarmonicSums::Even.
+  static inline void SetEven(
+      float* c, float a2, float a4, float a6, float a8, float a10,
+      float a12) {
+    c[0] = a12;
+    c[1] = a4 - a12;
+    c[2] = a8;
+    c[3] = a10;
+    c[4] = a6 - a10;
+    c[5] = a2 - a6 - a10;
+  }
+
+  // Harmonics past Nyquist are silent.
+  static inline float Clip(float attenuation, float frequency, int i) {
 #if PLAITS_INTERNAL_SAMPLE_RATE == 48000 || PLAITS_INTERNAL_SAMPLE_RATE == 44100
-    return 1.0f - normalized_frequency * 2.0f;
+    return FiniteMax(attenuation, 0.0f);
 #else
-    if (normalized_frequency >= 0.5f) {
-      return 0.0f;
-    }
-    return 1.0f - (normalized_frequency * 2.0f) *
-        (kSampleRate / 48000.0f);
-#endif
-#else
-    return HarmonicAmplitudeAttenuation(normalized_frequency);
+    return frequency * static_cast<float>(i + 1) >= 0.5f
+        ? 0.0f : attenuation;
 #endif
   }
 
-#if FM1_HARMONIC_TEMPORAL_RAM && defined(FM1_DEVICE)
-  __attribute__((always_inline))
+  __attribute__((noinline)) void SetTargets(
+      float frequency, const float* amplitudes) {
+    // Attenuate towards Nyquist. The polynomials in t, u, v and w take half
+    // of the amplitudes.
+    float a[kNumHarmonics];
+    float attenuation[12];
+    float x = 0.5f;
+    float step = frequency;
+#if PLAITS_INTERNAL_SAMPLE_RATE != 48000 && PLAITS_INTERNAL_SAMPLE_RATE != 44100
+    // Keep the 48 kHz spectral tilt at the same physical frequency.
+    step *= kSampleRate / 48000.0f;
 #endif
-  static inline float TemporalSine(float phase) {
-#if FM1_HARMONIC_TEMPORAL_RAM && defined(FM1_DEVICE)
-    float index = phase - static_cast<float>(static_cast<int32_t>(phase));
-    index *= kSineLUTSize;
-    const int32_t index_integral = static_cast<int32_t>(index);
-    const float index_fractional =
-        index - static_cast<float>(index_integral);
-    const float a = lut_sine[index_integral];
-    const float b = lut_sine[index_integral + 1];
-    return a + (b - a) * index_fractional;
+HARMONIC_UNROLL_4
+    for (int i = 0; i < 12; ++i) {
+      x -= step;
+      attenuation[i] = Clip(x, frequency, i);
+      a[i] = amplitudes[i] * attenuation[i];
+    }
+    x += x;
+    step += step;
+HARMONIC_UNROLL_4
+    for (int i = 12; i < kNumMainHarmonics; ++i) {
+      x -= step;
+      a[i] = amplitudes[i] * Clip(x, frequency, i);
+    }
+HARMONIC_UNROLL
+    for (int i = 0; i < kNumOrganHarmonics; ++i) {
+      a[24 + i] = amplitudes[24 + i] * attenuation[i < 4 ? i : 2 * i - 3];
+    }
+
+    float* c = target_;
+    SetEven(c, a[1], a[3], a[5], a[7], a[9], a[11]);
+    // The odd harmonics are t * (c[6..8] in v + u * (c[9..11] in v)).
+    const float d = a[8] - a[10];
+    const float e = a[4] - a[6];
+    c[6] = d;
+    c[7] = e + d;
+    c[8] = a[0] - a[2] + e - d;
+    c[9] = a[10];
+    c[10] = a[6] - a[8];
+    c[11] = a[2] - a[4] - a[10];
+    // Harmonic k in 21 to 24 adds to v * harmonic(k - 4), and is taken from
+    // harmonic(k - 8).
+HARMONIC_UNROLL
+    for (int i = 0; i < 4; ++i) {
+      c[12 + 2 * i] = a[23 - i];
+      c[13 + 2 * i] = a[19 - i];
+      c[20 + i] = a[15 - i] - a[23 - i];
+    }
+    SetEven(c + 24, a[25], a[27], a[28], a[29], a[30], a[31]);
+    c[30] = a[26];
+    c[31] = a[24] - a[26];
+  }
+
+  template<bool ramp>
+  HARMONIC_INLINE void RenderFrames(
+      float* c, float frequency, float* out, float* aux, size_t size,
+      uint8_t skip) {
+#pragma clang fp reassociate(off)
+    typedef HarmonicSums<ramp> Sums;
+    typedef typename Sums::Group Group;
+    const int kFrames = Sums::kFrames;
+    const float kCycle = 4294967296.0f;
+#if defined(__PI32V2__)
+    // Low registers allow short loads and stores of the coefficients.
+    __asm__("" : "+w"(c));
+#endif
+    float phase = phase_;
+    float pitch = frequency_;
+    const float step =
+        (frequency * kCycle - pitch) / static_cast<float>(size);
+    // Round each increment and each phase as separate frames would.
+    const auto next_phase = [&]() __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+      pitch += step;
+      phase += pitch;
+      if (__builtin_expect(phase >= kCycle, 0)) phase -= kCycle;
+    };
+    int left = static_cast<int>(size);
+    float tail[2][kFrames];
+    float* end_out = nullptr;
+    float* end_aux = nullptr;
+    while (left > 0) {
+#pragma clang fp reassociate(off)
+      if (__builtin_expect(left < kFrames, 0)) {
+        // Render a whole group for the last frames of an odd size.
+        phase_ = phase;
+        frequency_ = pitch;
+        end_out = out;
+        end_aux = aux;
+        out = tail[0];
+        aux = tail[1];
+      }
+      Group t, u, v, w;
+      uint32_t word[kFrames];
+HARMONIC_UNROLL
+      for (int j = 0; j < kFrames; ++j) {
+        next_phase();
+        word[j] = PhaseWord(phase);
+        t.value[j] = 2.0f * SinePhaseWord<true>(word[j]);
+        u.value[j] = t.value[j] * t.value[j] - 2.0f;
+        v.value[j] = u.value[j] * u.value[j] - 2.0f;
+        w.value[j] = v.value[j] * v.value[j] - 2.0f;
+        HARMONIC_KEEP(w.value[j]);
+      }
+      if (!(skip & ENGINE_SKIP_AUX)) {
+        Group sum;
+        Sums::Organ(sum, t, u, v, w, c);
+HARMONIC_UNROLL
+        for (int j = 0; j < kFrames; ++j) *aux++ = sum.value[j];
+      }
+      if (!(skip & ENGINE_SKIP_OUT)) {
+        Group sum, b1, b2;
+        Sums::Low(sum, t, u, v, w, c);
+        Sums::High(b1, b2, t, v, c);
+HARMONIC_UNROLL
+        for (int j = 0; j < kFrames; ++j) {
+          // Do not look up harmonics 12 and 13 before the sums on R3.
+          uint32_t one = word[j];
+          HARMONIC_KEEP(one);
+          uint32_t twelve = one * 12;
+          HARMONIC_KEEP(twelve);
+          uint32_t thirteen = twelve + one;
+          twelve += 0x40000000u;
+          HARMONIC_KEEP(thirteen);
+          HARMONIC_KEEP(twelve);
+          sum.value[j] = sum.value[j] +
+              SinePhaseWord<true>(thirteen) * b1.value[j] -
+              SinePhaseWord<true>(twelve) * b2.value[j];
+          HARMONIC_KEEP(sum.value[j]);
+        }
+HARMONIC_UNROLL
+        for (int j = 0; j < kFrames; ++j) *out++ = sum.value[j];
+      }
+      left -= kFrames;
+    }
+    if (__builtin_expect(left < 0, 0)) {
+      // Step to the actual end.
+      phase = phase_;
+      pitch = frequency_;
+      for (int j = 0; j < left + kFrames; ++j) {
+        next_phase();
+        if (!(skip & ENGINE_SKIP_OUT)) end_out[j] = tail[0][j];
+        if (!(skip & ENGINE_SKIP_AUX)) end_aux[j] = tail[1][j];
+      }
+      if (ramp) EndRamps(0, kNumHarmonics);
+    }
+    phase_ = phase;
+    frequency_ = pitch;
+  }
+
+  static HARMONIC_INLINE uint32_t PhaseWord(float phase) {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    uint32_t word;
+    __asm__("%0 = ftou(%1) (trunc)" : "=r"(word) : "r"(phase));
+    return word;
 #else
-    return Sine(phase);
+    // The dropped frames past an odd size can have a negative phase.
+    return static_cast<uint32_t>(static_cast<int64_t>(phase));
 #endif
   }
 
-#if FM1_HARMONIC_TEMPORAL_RAM && defined(FM1_DEVICE)
-  __attribute__((always_inline))
-#endif
-  static inline float TemporalSineNoWrap(float phase) {
-#if FM1_HARMONIC_TEMPORAL_RAM && defined(FM1_DEVICE)
-    float index = phase * kSineLUTSize;
-    const int32_t index_integral = static_cast<int32_t>(index);
-    const float index_fractional =
-        index - static_cast<float>(index_integral);
-    const float a = lut_sine[index_integral];
-    const float b = lut_sine[index_integral + 1];
-    return a + (b - a) * index_fractional;
-#else
-    return SineNoWrap(phase);
-#endif
-  }
-
-  // Keep this opt-in placement local to the temporal renderer. It has no
-  // external DSP callees and reads the shared sine table from RAM.
-  template<int first_harmonic_index>
-#if FM1_HARMONIC_TEMPORAL_RAM_PLACEMENT && defined(FM1_DEVICE)
-  FM1_HARMONIC_TEMPORAL_RAM_CODE
-#endif
-  bool RenderTemporal(
-      float frequency,
-      const float* amplitudes,
-      float* out,
-      size_t size) {
-    // The first bank already needs only one sine lookup per sample. Restrict
-    // the experiment to the higher bank, where block seeding amortizes its
-    // direct starting-phase lookups and avoids the per-sample high-order seeds.
-    if (size == 0 || first_harmonic_index == 1) {
-      return false;
-    }
-    if (frequency >= 0.5f) {
-      frequency = 0.5f;
-    }
-
-    // A blockwise temporal recurrence assumes a constant phase increment
-    // inside each sub-block. Bound the worst-case phase curvature at the
-    // highest retained partial to 0.02 cycles. Large pitch changes use the
-    // exact source recurrence below, preserving its note-transition behavior.
-    const float frequency_step = (frequency - frequency_) /
-        static_cast<float>(size);
-    const float block = static_cast<float>(FM1_HARMONIC_TEMPORAL_BLOCK_SIZE);
-    const float highest_partial = static_cast<float>(
-        first_harmonic_index + num_harmonics - 1);
-    if (__builtin_fabsf(frequency_step) * block * block * highest_partial >
-        0.16f) {
-      return false;
-    }
-
-    float amplitude_increment[num_harmonics];
-    for (int i = 0; i < num_harmonics; ++i) {
-      float f = frequency * static_cast<float>(first_harmonic_index + i);
-      if (f >= 0.5f) {
-        f = 0.5f;
-      }
-      amplitude_increment[i] =
-          (amplitudes[i] * TemporalAmplitudeAttenuation(f) - amplitude_[i]) /
-          static_cast<float>(size);
-    }
-
-    float frequency_value = frequency_;
-    float sums[FM1_HARMONIC_TEMPORAL_BLOCK_SIZE];
-    float first_sample[num_harmonics];
-    float second_sample[num_harmonics];
-    float recurrence[num_harmonics];
-
-    size_t offset = 0;
-    while (offset < size) {
-      size_t count = size - offset;
-      if (count > FM1_HARMONIC_TEMPORAL_BLOCK_SIZE) {
-        count = FM1_HARMONIC_TEMPORAL_BLOCK_SIZE;
-      }
-
-      float first_phase = 0.0f;
-      float second_phase = 0.0f;
-      float frequency_sum = 0.0f;
-      for (size_t j = 0; j < count; ++j) {
-        frequency_value += frequency_step;
-        const float increment = frequency_value;
-        frequency_sum += increment;
-        phase_ += increment;
-        if (phase_ >= 1.0f) {
-          phase_ -= 1.0f;
-        }
-        if (j == 0) {
-          first_phase = phase_;
-        } else if (j == 1) {
-          second_phase = phase_;
-        }
-      }
-      if (count == 1) {
-        second_phase = first_phase;
-      }
-      const float average_frequency = frequency_sum /
-          static_cast<float>(count);
-
-      // Seed each block from the exact fundamental phase. The spatial
-      // Chebyshev recurrence is retained here, so only the time evolution
-      // within the bounded block uses the temporal recurrence.
-      const float two_x = 2.0f * TemporalSineNoWrap(first_phase);
-      float previous;
-      float current;
-      if (first_harmonic_index == 1) {
-        previous = 1.0f;
-        current = two_x * 0.5f;
-      } else {
-        previous = TemporalSine(
-            first_phase * static_cast<float>(first_harmonic_index - 1) +
-            0.25f);
-        current = TemporalSine(
-            first_phase * static_cast<float>(first_harmonic_index));
-      }
-      for (int i = 0; i < num_harmonics; ++i) {
-        first_sample[i] = current;
-        const float temp = current;
-        current = two_x * current - previous;
-        previous = temp;
-      }
-
-      const float two_x_next = 2.0f * TemporalSineNoWrap(second_phase);
-      if (first_harmonic_index == 1) {
-        previous = 1.0f;
-        current = two_x_next * 0.5f;
-      } else {
-        previous = TemporalSine(
-            second_phase * static_cast<float>(first_harmonic_index - 1) +
-            0.25f);
-        current = TemporalSine(
-            second_phase * static_cast<float>(first_harmonic_index));
-      }
-      for (int i = 0; i < num_harmonics; ++i) {
-        second_sample[i] = current;
-        const float temp = current;
-        current = two_x_next * current - previous;
-        previous = temp;
-      }
-
-      for (int i = 0; i < num_harmonics; ++i) {
-        const float partial_frequency = average_frequency *
-            static_cast<float>(first_harmonic_index + i);
-          recurrence[i] = 2.0f * TemporalSine(partial_frequency + 0.25f);
-      }
-
-      for (size_t j = 0; j < count; ++j) {
-        sums[j] = 0.0f;
-      }
-      for (int i = 0; i < num_harmonics; ++i) {
-        float wave_previous = first_sample[i];
-        float wave_current = second_sample[i];
-        float amplitude = amplitude_[i];
-        const float coefficient = recurrence[i];
-        for (size_t j = 0; j < count; ++j) {
-          const float wave = j == 0 ? wave_previous : wave_current;
-          amplitude += amplitude_increment[i];
-          sums[j] += amplitude * wave;
-          if (j >= 1) {
-            const float next = coefficient * wave_current - wave_previous;
-            wave_previous = wave_current;
-            wave_current = next;
-          }
-        }
-        amplitude_[i] = amplitude;
-      }
-
-      if (first_harmonic_index == 1) {
-        for (size_t j = 0; j < count; ++j) {
-          out[offset + j] = sums[j];
-        }
-      } else {
-        for (size_t j = 0; j < count; ++j) {
-          out[offset + j] += sums[j];
-        }
-      }
-      offset += count;
-    }
-    frequency_ = frequency_value;
-    return true;
-  }
-
-#if FM1_HARMONIC_TRIPLE_RAM
-  static inline __attribute__((always_inline)) bool SameBits(const float& a, const float& b) {
-#else
-  static inline bool SameBits(const float& a, const float& b) {
-#endif
-    static_assert(sizeof(float) == sizeof(uint32_t),
-                  "harmonic state comparison expects 32-bit floats");
-    uint32_t a_bits;
-    uint32_t b_bits;
-    __builtin_memcpy(&a_bits, &a, sizeof(a_bits));
-    __builtin_memcpy(&b_bits, &b, sizeof(b_bits));
-    return a_bits == b_bits;
-  }
-
-  // Oscillator state.
+  // Oscillator state, in units of 2^-32 cycles. The scale only changes the
+  // exponents: each sum rounds as it does in cycles.
   float phase_;
-
-  // For interpolation of parameters.
   float frequency_;
-  float amplitude_[num_harmonics];
-  float stable_target_[num_harmonics];
-  bool stable_target_valid_;
-  bool stable_amplitude_settled_;
-  
+
+  // The coefficients at the end of the last ramp, and those it aimed at.
+  // Interleave values and increments in one array for HarmonicSums.
+  float ramp_[2 * kNumHarmonics];
+  float target_[kNumHarmonics];
+
   DISALLOW_COPY_AND_ASSIGN(HarmonicOscillator);
 };
 
-#if FM1_HARMONIC_TRIPLE_RAM
-// Keep the target RAM entry reachable across XIP/RAM branch range. The
-// volatile typed member pointer deliberately preserves the indirect call;
-// on host builds it exercises the same call bridge without a RAM section.
-template<int num_harmonics, int first_harmonic_index>
-inline __attribute__((always_inline)) bool RenderTripleRamBridge(
-    HarmonicOscillator<num_harmonics>& oscillator,
-    HarmonicOscillator<num_harmonics>& high,
-    HarmonicOscillator<num_harmonics>& companion,
-    float frequency,
-    const float* amplitudes,
-    float* out,
-    const float* high_amplitudes,
-    const float* companion_amplitudes,
-    float* companion_out,
-    size_t size,
-    uint8_t skip = 0) {
-  typedef bool (HarmonicOscillator<num_harmonics>::*TripleRenderer)(
-      HarmonicOscillator<num_harmonics>&,
-      HarmonicOscillator<num_harmonics>&,
-      float,
-      const float*,
-      float*,
-      const float*,
-      const float*,
-      float*,
-      size_t,
-      uint8_t);
-  TripleRenderer volatile renderer =
-      &HarmonicOscillator<num_harmonics>::template
-          RenderTriple<first_harmonic_index>;
-  return (oscillator.*renderer)(high, companion, frequency, amplitudes, out,
-      high_amplitudes, companion_amplitudes, companion_out, size, skip);
-}
-#endif
-
 }  // namespace plaits
+
+#undef HARMONIC_UNROLL
+#undef HARMONIC_UNROLL_4
+#undef HARMONIC_KEEP
+#undef HARMONIC_KEEP_HIGH
+#undef HARMONIC_INLINE
 
 #endif  // PLAITS_DSP_OSCILLATOR_HARMONIC_OSCILLATOR_H_

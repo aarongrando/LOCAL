@@ -542,7 +542,11 @@ static void jcp_handle(uint32_t head, uint32_t seq, uint32_t cmd, const uint8_t 
 #endif
     } else if (cmd == 0x6eu) { /* Local only. Model, display and MIDI diagnostics. */
         if (n != 1u) { o[0] = JCP_BAD_LENGTH; goto send; }
-        if (b[0] >= 73u) { o[0] = JCP_BAD_ARGUMENT; goto send; }
+#if defined(SA_TRACE)
+        if (b[0] >= 102u) { o[0] = JCP_BAD_ARGUMENT; goto send; }
+#else
+        if (b[0] >= 76u) { o[0] = JCP_BAD_ARGUMENT; goto send; }
+#endif
         jcp_w32(o+5u, sg_probe_answer(b[0],o+1u));
         len=9u;
 #if defined(FM1_DEVICE) || defined(SIGNE_FAST_HOST)

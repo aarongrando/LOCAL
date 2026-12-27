@@ -43,6 +43,7 @@ PLAITS_COLD_INIT_ATTR void ChordEngine::Init(BufferAllocator* allocator) {
     wavetable_voice_[i].Init();
   }
   chords_.Init(allocator);
+  settled_ = false;
   
   morph_lp_ = 0.0f;
   timbre_lp_ = 0.0f;
@@ -50,6 +51,7 @@ PLAITS_COLD_INIT_ATTR void ChordEngine::Init(BufferAllocator* allocator) {
 
 PLAITS_COLD_INIT_ATTR void ChordEngine::Reset() {
   chords_.Reset();
+  settled_ = false;
 }
 
 const float fade_point[kChordNumVoices] = {
@@ -67,19 +69,6 @@ const float registrations[kRegistrationTableSize][kChordNumHarmonics * 2] = {
   { 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.5f },  // Square + high square harmo
   { 0.0f, 0.1f, 0.1f, 0.0f, 0.2f, 0.6f },  // // Saw+square + high harmo
 };
-
-void ChordEngine::ComputeRegistration(
-    float registration,
-    float* amplitudes) {
-  registration *= (kRegistrationTableSize - 1.001f);
-  MAKE_INTEGRAL_FRACTIONAL(registration);
-  
-  for (int i = 0; i < kChordNumHarmonics * 2; ++i) {
-    float a = registrations[registration_integral][i];
-    float b = registrations[registration_integral + 1][i];
-    amplitudes[i] = a + (b - a) * registration_fractional;
-  }
-}
 
 #define WAVE(bank, row, column) &wav_integrated_waves[(bank * 64 + row * 8 + column) * 132]
 
@@ -112,57 +101,142 @@ void ChordEngine::Render(
 
   chords_.set_chord(parameters.harmonics);
 
-  float harmonics[kChordNumHarmonics * 2 + 2];
-  float note_amplitudes[kChordNumVoices];
-  float registration = max(1.0f - morph_lp_ * 2.15f, 0.0f);
-  
-  ComputeRegistration(registration, harmonics);
-  harmonics[kChordNumHarmonics * 2] = 0.0f;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  if (size == kBlockSize) {
+#pragma clang loop unroll(full)
+    for (size_t i = 0; i < kBlockSize; ++i) out[i] = aux[i] = 0.0f;
+  } else
+#endif
+  {
+    for (size_t i = 0; i < size; ++i) out[i] = aux[i] = 0.0f;
+  }
 
-  float ratios[kChordNumVoices];
-  int aux_note_mask = chords_.ComputeChordInversion(
-      timbre_lp_,
-      ratios,
-      note_amplitudes);
-  
-  fill(&out[0], &out[size], 0.0f);
-  fill(&aux[0], &aux[size], 0.0f);
-  
-  const float f0 = NoteToFrequency(parameters.note) * 0.998f;
-  const float waveform = max((morph_lp_ - 0.535f) * 2.15f, 0.0f);
-  
-  for (int note = 0; note < kChordNumVoices; ++note) {
-    float wavetable_amount = 50.0f * (morph_lp_ - fade_point[note]);
-    CONSTRAIN(wavetable_amount, 0.0f, 1.0f);
-
-    float divide_down_amount = 1.0f - wavetable_amount;
-    float* destination = (1 << note) & aux_note_mask ? aux : out;
-    
-    const float note_f0 = f0 * ratios[note];
-    float divide_down_gain = 4.0f - note_f0 * 32.0f;
-    CONSTRAIN(divide_down_gain, 0.0f, 1.0f);
-    divide_down_amount *= divide_down_gain;
-    
-    if (wavetable_amount) {
-      wavetable_voice_[note].RenderChord(
-          note_f0 * 1.004f,
-          note_amplitudes[note] * wavetable_amount,
-          waveform,
-          wavetable,
-          destination,
-          size);
+  // Check the filtered controls and the quantized chord each block.
+  // A hit reuses only the settled ramps. New targets take the ordinary path.
+  steady = false;
+  if (__builtin_expect(settled_ &&
+      settled_note_ == parameters.note && settled_morph_ == morph_lp_ &&
+      settled_chord_ == chords_.chord_index() &&
+      settled_timbre_ == timbre_lp_, 0)) {
+    steady = true;
+    if (settled_divide_) {
+      StringSynthOscillator::RenderVoices(
+          divide_down_voice_, settled_divide_, settled_aux_,
+          NULL, NULL, NULL, out, aux, size);
     }
-    
-    if (divide_down_amount) {
-      divide_down_voice_[note].Render(
-          note_f0,
-          harmonics,
-          note_amplitudes[note] * divide_down_amount,
-          destination,
-          size);
+    for (int note = 0; note < kChordNumVoices; ++note) {
+      const int bit = 1 << note;
+      if (bit & settled_wave_) {
+        wavetable_voice_[note].RenderSettled(
+            wavetable, bit & settled_aux_ ? aux : out, size);
+      }
+    }
+  } else {
+    bool settled = true;
+    int wave_mask = 0;
+    int divide_mask = 0;
+    StringSynthOscillator::Drawbars drawbars;
+
+    // Outside the five staggered crossfades all notes use one oscillator
+    // family. Leave a rounding margin beyond the last fade (0.55 + 0.02).
+    const bool wavetable_only = morph_lp_ >= 0.571f;
+    if (!wavetable_only) {
+      const float registration = FiniteMax(1.0f - morph_lp_ * 2.15f, 0.0f);
+      drawbars.Interpolate(
+          registration * (kRegistrationTableSize - 1.001f), registrations);
+    }
+
+    // Start with ratios and note amplitudes, then scale them in place.
+    float frequency[kChordNumVoices];
+    float wavetable_gain[kChordNumVoices];
+    const int aux_note_mask = chords_.ComputeChordInversion(
+        timbre_lp_, frequency, wavetable_gain);
+
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // Keep the target's pitch rounding. Apply the detune to the whole
+    // semitone before multiplying by the fractional pitch and chord ratio.
+    float f0;
+    {
+#pragma clang fp reassociate(off)
+      const float note = FiniteClamp(parameters.note - 9.0f, -128.0f, 127.0f);
+      const int cell = static_cast<int>((note + 128.0f) * 256.0f);
+      f0 = (a0 * 0.25f * 0.998f) * lut_pitch_ratio_high[cell >> 8] *
+          lut_pitch_ratio_low[cell & 255];
+    }
+#else
+    const float f0 = NoteToFrequency(parameters.note) * 0.998f;
+#endif
+    const float waveform = FiniteMax((morph_lp_ - 0.535f) * 2.15f, 0.0f);
+
+    const auto note_pitch = [&](int note) __attribute__((always_inline)) {
+      float note_f0 = f0 * frequency[note];
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+      // Round the note pitch before applying the wavetable detune.
+      __asm__("" : "+r"(note_f0));
+#endif
+      return note_f0;
+    };
+    const auto render_wave = [&](int note, float note_f0)
+        __attribute__((always_inline)) {
+      settled &= wavetable_voice_[note].RenderChord(
+          note_f0 * 1.004f, wavetable_gain[note], waveform, wavetable,
+          (1 << note) & aux_note_mask ? aux : out, size);
+    };
+
+    if (wavetable_only) {
+      // No string mix needs the pitches. Apply the wavetable detune
+      // directly, with the same rounding as the original wave-only path.
+      wave_mask = (1 << kChordNumVoices) - 1;
+      for (int note = 0; note < kChordNumVoices; ++note) {
+        render_wave(note, note_pitch(note));
+      }
+    } else {
+      float divide_down_gain[kChordNumVoices];
+      for (int note = 0; note < kChordNumVoices; ++note) {
+        const float note_f0 = note_pitch(note);
+        frequency[note] = note_f0;
+        const float wavetable_amount = FiniteClamp(
+            50.0f * (morph_lp_ - fade_point[note]), 0.0f, 1.0f);
+        const float divide_down_amount = (1.0f - wavetable_amount) *
+            FiniteClamp(4.0f - note_f0 * 32.0f, 0.0f, 1.0f);
+        if (wavetable_amount) wave_mask |= 1 << note;
+        if (divide_down_amount) divide_mask |= 1 << note;
+        const float amplitude = wavetable_gain[note];
+        wavetable_gain[note] = amplitude * wavetable_amount;
+        divide_down_gain[note] = amplitude * divide_down_amount;
+      }
+      // The string voices need silent outputs, so they come first.
+      if (divide_mask) {
+        settled = StringSynthOscillator::RenderVoices(
+            divide_down_voice_, divide_mask, aux_note_mask,
+            frequency, divide_down_gain, &drawbars, out, aux, size);
+      }
+      for (int note = 0; note < kChordNumVoices; ++note) {
+        if (wave_mask & (1 << note)) render_wave(note, frequency[note]);
+      }
+    }
+    settled_ = settled;
+    if (settled) {
+      settled_note_ = parameters.note;
+      settled_morph_ = morph_lp_;
+      settled_chord_ = chords_.chord_index();
+      settled_timbre_ = timbre_lp_;
+      settled_aux_ = aux_note_mask;
+      settled_wave_ = wave_mask;
+      settled_divide_ = divide_mask;
     }
   }
-  
+
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  if (size == kBlockSize) {
+#pragma clang loop unroll(full)
+    for (size_t i = 0; i < kBlockSize; ++i) {
+      out[i] += aux[i];
+      aux[i] *= 3.0f;
+    }
+    return;
+  }
+#endif
   for (size_t i = 0; i < size; ++i) {
     out[i] += aux[i];
     aux[i] *= 3.0f;

@@ -182,7 +182,15 @@ static void check_place_page(void)
     }
     uint8_t report[120];
     assert(sg_display_trial(NULL,0,report)==sizeof report);
-    assert(sa_run.state[1]==sa_plate_offset[5] && sa_run.state[1]<=sa_plate_limit);
+    /* The beach's last strip lies after the camp's own pixels. */
+    assert(sa_run.state[1]==sa_plate_offset[5] &&
+           sa_run.state[1]<=(sa.scene==SG_SURF?2*SA_SHEET:sa_plate_limit));
+    if(sa.scene==SG_SURF) {
+        const DxPixel *run=DX_MASK+HDSEA_RUNS;
+        unsigned at=sa_plate_limit/2+2*HDSEA_RUNS+HDSEA_CAB;
+        for(;*run;run+=2)at+=*run;
+        assert(sa_plate_offset[4]==2*at && !(sa_plate_offset[3]>2*at));
+    }
     if(sa.scene==SG_TRAIN) {
         assert(sa_run.state[1]==2*SA_CORNERS);
         /* Every moving pixel must remain within a complete tile. The
@@ -190,11 +198,11 @@ static void check_place_page(void)
         __typeof__(sa_draw) saved=sa_draw;
         unsigned checked=0,left=sa_place_x(SG_TRAIN);
         for(unsigned b=0;b<SA_STRIPS;b++) {
-            sa_train_window(b);
+            sa_open_rail(SA_RAILS+b);
             unsigned start=sa_draw.y,stop=start+sa_draw.groups*SA_TILE;
             assert(start%SA_TILE==0 && start<stop && stop<=200);
             assert(sa_draw.x==left && sa_draw.w && sa_draw.w%SA_TILE==0);
-            assert(sa_draw.w*(stop-start)<=SA_PIXELS && sa_draw.w/(SA_TILE/2)<32);
+            assert(sa_draw.w*(stop-start)+SA_COLUMN<=SA_PIXELS);
             left+=sa_draw.w;
             for(unsigned k=0;k<sa_draw.w;k++) {
                 unsigned x=sa_draw.x-sa_place_x(SG_TRAIN)+k;
@@ -409,7 +417,8 @@ static void interrupt_draws(void)
             if(sa_draw.make && sg.strip)held=sa_picture;
             if(sa_flight.pixels && sg.strip)++overlap;
             assert(sa_push-sa_pop<=SA_SLOTS && !sa_draw.failed);
-            if(sa_timing.count!=count)assert(sa_timing.done==sa_landed);
+            /* The next picture may have departed in the same turn. */
+            if(sa_timing.count!=count && !sa_flight.pixels)assert(sa_timing.done==sa_queue[(sa_flight.due-1)&(SA_SLOTS-1)].landed);
         }
         if(i%4)interrupted+=!!sg.strip;
         else {
@@ -430,6 +439,92 @@ static void interrupt_draws(void)
     assert(interrupted && overlap && resumed && sa_push<UINT32_MAX-430);
 }
 
+static void check_spacing(void)
+{
+    /* A score update must not split a 17 ms gap into two short ones.
+     * Make the first complete scene land exactly at timer rollover. */
+    __typeof__(sa_flight) flight=sa_flight;
+    __typeof__(sa_run) run=sa_run;
+    __typeof__(sa_rooms) rooms=sa_rooms,report=sa_room_report;
+    unsigned now=fm1_ms;
+    memset(&sa_run,0,sizeof sa_run);
+    memset(&sa_rooms,0,sizeof sa_rooms);
+    sa_flight.force=0; sa_flight.room=1;
+    fm1_ms=400;
+    sa_trial_frame(0u-3600000u);
+    sa_trial_frame(0u-3300000u);
+    sa_trial_frame(0u-3000000u);
+    fm1_ms=550;
+    sa_trial_frame(0);
+    sa_flight.room=0;
+    sa_trial_frame(180000);
+    sa_flight.room=1;
+    sa_trial_frame(408000);
+    sa_trial_frame(808000);
+    /* Ask through the actual command handler. A working display
+     * counter is no help if the instrument rejects the index. */
+    uint8_t index=73,b[4],reply[120];
+    assert(sg_display_trial(0,0,reply)==sizeof reply);
+    /* A frame lands before the first read. All three answers must
+     * still describe the instant we sampled the frame count. */
+    sa_trial_frame(1288000);
+    jcp_handle(0,1,0x6e,&index,1);
+    assert(jcp_out[4]==9 && jcp_out[6]==JCP_OK);
+    assert(jcp_r32(jcp_out+7)==0 && jcp_r32(jcp_out+11)==408000);
+    ++index;
+    jcp_handle(0,2,0x6e,&index,1);
+    assert(jcp_out[4]==9 && jcp_out[6]==JCP_OK);
+    assert(jcp_r32(jcp_out+7)==2 && jcp_r32(jcp_out+11)==1);
+    /* An unchanged exposure remains visible during a 50 ms gap. The
+     * gap still counts, but not as continuous motion. */
+    ++sa_rooms.still;
+    sa_trial_frame(2488000);
+    ++index;
+    jcp_handle(0,3,0x6e,&index,1);
+    assert(jcp_out[4]==9 && jcp_out[6]==JCP_OK);
+    assert(jcp_r32(jcp_out+7)==(2|(1<<16)) && jcp_r32(jcp_out+11)==408000);
+    ++index;
+    jcp_handle(0,4,0x6e,&index,1);
+    assert(jcp_out[4]==1 && jcp_out[6]==JCP_BAD_ARGUMENT);
+    sa_flight.force=1;
+    sa_trial_frame(2880000);
+    sa_flight.force=0;
+    sa_trial_frame(4800000);
+    sa_trial_frame(7200000);
+    assert(sg_display_trial(0,0,reply)==sizeof reply);
+    assert(sg_display_read(73,b)==1200000 && b[0]==1);
+    assert(sg_display_read(74,b)==3 && b[0]==4);
+    assert(sg_display_read(75,b)==480000 && jcp_r32(b)==(3|(2<<16)));
+    fm1_ms=now; sa_run=run; sa_flight=flight; sa_rooms=rooms; sa_room_report=report;
+}
+/* Compare the compact score painter to the general ellipse and wash.
+ * Include the clipped ends, where a held key meets the edge of the LCD. */
+static void check_score_ink(void)
+{
+    static uint16_t paper[SA_PIXELS],expected[SA_PIXELS];
+    unsigned w=cv_w,h=cv_h,roll=sa.ink[SI_ROLL],light=sa.ink[SI_PAPER];
+    int ox=cv_ox,oy=cv_oy;
+    cv_w=240; cv_h=SA_ROWS; cv_ox=0; cv_oy=-200;
+    for(unsigned i=0;i<SA_PIXELS;i++)paper[i]=dx_rand(i+7);
+    for(unsigned k=0;k<128;k++) {
+        int x=k<8?5+k:k<16?237-(k-8):5+(k*61)%233;
+        int y=206+k%26,head=6+(k*31)%228,a=166-5*(k%32);
+        sa.ink[SI_ROLL]=dx_rand(k+87);
+        sa.ink[SI_PAPER]=dx_rand(k+3);
+        memcpy(cv_px,paper,sizeof paper);
+        sa_glow(x,y,9,6,SI_ROLL,100);
+        sa_wash(head,202,1,32,SI_PAPER,a);
+        sa_tile(head-1,201,3,2,SI_PAPER);
+        memcpy(expected,cv_px,sizeof expected);
+        memcpy(cv_px,paper,sizeof paper);
+        sa_note_glow(x,y,SI_ROLL);
+        sa_cursor(head,a);
+        sa_score_box(head-1,201,3,2,SI_PAPER);
+        assert(!memcmp(expected,cv_px,sizeof expected));
+    }
+    sa.ink[SI_ROLL]=roll; sa.ink[SI_PAPER]=light;
+    cv_w=w; cv_h=h; cv_ox=ox; cv_oy=oy;
+}
 static void check_shading(void)
 {
     /* Check the LCD's byte order against three independent channels,
@@ -516,6 +611,8 @@ static void check_shading(void)
     dx_canvas=saved;
     dx_x0=dx_y0=0; dx_x1=dx_y1=240;
     hd_src_t ink=hd_src(SG_INK);
+    unsigned names=sa.names;
+    sa.names=1;
     for(unsigned filter=0;filter<128;filter+=5)
     for(unsigned start=0;start<65536;start+=4800) {
         for(unsigned i=0;i<4800;i++) {
@@ -528,11 +625,42 @@ static void check_shading(void)
             uint16_t c=dx_blend(swap16(start+i),dx_ink(dx_filter_ink(filter)),
                                 dx_filter_depth(filter));
             hd__pp(&c,&ink,183);
-            assert(cv_px[j]==c);
+            /* The darker half begins at the spine between the bars. */
+            if(i%120<119) assert(cv_px[j]==c);
             hd__pp(&c,&ink,85);
+            if(i%120==119) assert(cv_px[j]==c);
             assert(cv_px[j+120]==c);
         }
     }
+    /* A player change can leave the filter and scenery untouched.
+     * Try every original color in each half of the score and check
+     * the two edges of each lane against the three separate blends. */
+    unsigned player=sa.player;
+    sa.names=0;
+    for(unsigned p=0;p<3;p++) {
+        sa.player=p;
+        uint16_t old=sa.ink[SI_ROLL+p];
+        sa.ink[SI_ROLL+p]=swap16(dx_ink(dx_lane[p]));
+        hd_src_t light=hd_src(sa.ink[SI_ROLL+p]);
+        for(unsigned filter=0;filter<128;filter+=31)
+        for(unsigned start=0;start<65536;start+=119*SA_TALL) {
+            unsigned top=sa_row(p)-200;
+            for(unsigned y=0;y<SA_ROWS;y++) for(unsigned x=0;x<240;x++)
+                cv_px[240*y+x]=swap16(start+(y+SA_TALL-top)%SA_TALL*119+x%119);
+            sa_under_notes(filter);
+            for(unsigned y=0;y<SA_ROWS;y++) for(unsigned x=0;x<240;x++) {
+                uint16_t raw=swap16(start+(y+SA_TALL-top)%SA_TALL*119+x%119);
+                uint16_t c=dx_blend(raw,dx_ink(dx_filter_ink(filter)),dx_filter_depth(filter));
+                hd__pp(&c,&ink,183);
+                if(x>=119)hd__pp(&c,&ink,85);
+                if(y>=top && y<top+SA_TALL)hd__pp(&c,&light,18);
+                assert(cv_px[240*y+x]==c);
+            }
+        }
+        sa.ink[SI_ROLL+p]=old;
+    }
+    sa.player=player;
+    sa.names=names;
 }
 static void check_meter(unsigned knob,int delta,int position)
 {
@@ -558,6 +686,22 @@ static void check_meter(unsigned knob,int delta,int position)
 static void check_shutter_mount(void)
 {
     dx_canvas=cv_px;
+    /* MIDI and LFO use the same knob without a retained FX plate.
+     * Check the face and the graduation marks as well as the pointer. */
+    for(int id=0;id<2;id++)for(int value=0;value<128;value+=7) {
+        Dx dial={.focus=-1};
+        int part=id?PS_DRIVE:PS_FILTER,r=id?11:16;
+        dial.v[part]=value;
+        static uint16_t full[SA_PIXELS];
+        for(int pass=DX_ALL;pass<=DX_ACTION;pass++) {
+            dial.pass=pass;
+            dx_strip(&dial,140,SA_ROWS);
+            if(pass!=DX_ACTION)memset(cv_px,0x55,SA_PIXELS*sizeof *cv_px);
+            ps_dial(&dial,part,63,159,r,0);
+            if(pass==DX_ALL)memcpy(full,cv_px,sizeof full);
+        }
+        assert(!memcmp(full,cv_px,sizeof full));
+    }
     for(int cedar=0;cedar<2;cedar++)for(int y=0;y<240;y+=SA_ROWS) {
         dx_strip(&sa_picture,y,SA_ROWS);
         memset(cv_px,0,SA_PIXELS*sizeof *cv_px);
@@ -654,6 +798,7 @@ static void check_deck(void)
         if(page==SG_MIDI)continue;
         sg_scene((int)scene-(int)sg.dial.scene);
         sg_home();
+        sg.names=0;
         sg.page=page;
         sg_repaint();
         if(!br_playing && page!=SG_MIX)sg_count_in(1);
@@ -800,6 +945,11 @@ static void check_home_key(void)
         press(BTN_FX,30); assert(sg.page==SG_FX);
         press(BTN_HOME,30); assert(!sg.page && sa_timing.full>full);
         settle(); check_picture(1);
+        /* The knob names stand over the moving street, fire and train
+         * and leave the floor as it was. */
+        press(BTN_FX,30); press(BTN_HOME,30);
+        advance_audio(1500,1); assert(sa.names);
+        advance_audio(700,1); assert(!sa.names);
     }
     puts("HOME pressed again and again keeps its picture.");
 }
@@ -1074,7 +1224,7 @@ static void check_traffic(void)
  * moving by one tick. Keep the real lower tiles when the sky clears. */
 static void check_lamps(void)
 {
-    uint16_t frame[2][SA_PIXELS];
+    uint16_t frame[3][SA_PIXELS];
     uint8_t request[]={'S','G',SG_PORTER,SG_HOME},reply[120];
     assert(sg_display_trial(request,4,reply)==sizeof reply && reply[0]==JCP_OK);
     sg.dial.drift=127;
@@ -1086,25 +1236,27 @@ static void check_lamps(void)
     assert(!sa_draw.make && !sa_draw.dials && !sa.browse && sa_draw.valid);
     assert(sa_plate_limit==SA_CAPACITY-2*SA_LAMPS);
     unsigned crops=0,skips=0;
-    for(int t=0;t<2048;t++){
-        sa_picture.t=t;
+    for(int t=0;t<4096;t++){
+        /* Then take every pose out of order, including a loud chirp. */
+        sa_picture.t=t<2048?t:(t*439)&2047;
+        sa_picture.hit=t<2048?0:127;
         for(int j=0;j<4;j++)sa_picture.meter[j]=dx_rand(4*(t/3)+j)&127;
         sa_draw.dials=!t;
-        for(int j=0;j<2;j++){
-            unsigned y=(j+1)*SA_ROWS;
+        for(int j=0;j<3;j++){
+            unsigned y=j*SA_ROWS;
             cv_oy=-(int)y;
             sa_open_band(y);
             if(sa_draw.w<240)++crops;
             if(!sa_draw.groups)++skips;
             for(unsigned k=0;k<sa_draw.groups*SA_TILE;k++)
                 memcpy(frame[j]+(sa_draw.y-y+k)*240,cv_px+sa_draw.origin+k*sa_row_stride(),sa_draw.w*2);
-            sa_restore_band(j+1,cv_px);
+            sa_restore_band(j,cv_px);
             sa_picture.pass=DX_ACTION;
             dx_layers(SG_PORTER,DX_HOME,&sa_picture,cv_px,y,SA_ROWS);
             assert(!memcmp(frame[j],cv_px,SA_PIXELS*2));
         }
     }
-    assert(crops>500 && skips>1200);
+    assert(crops>1800 && skips>7000);
     /* Change the wash and bring the count and score in and out.
      * Compare the cached pavement with an independent full strip.
      * Include an extra score update during an unfinished exposure. */
@@ -1142,24 +1294,97 @@ static void check_lamps(void)
     assert(sg_display_trial((uint8_t[]){0},1,reply)==sizeof reply);
     sg_repaint();
 }
-/* Both halves of a clean tile change independently. */
-static void check_train_halves(void)
+/* Every column of a black strip changes in pieces of eight rows. Touch one
+ * pixel, then put it back. The LCD gets no more than that piece. */
+static void check_train_pieces(unsigned strip)
 {
+    memset(cv_px,0,2*SA_PIXELS);
+    sa_open_rail(strip);
     sa_damage();
     assert(!sa_draw.ready);
-    for(unsigned k=0;k<sa_draw.w/4;k++) {
-        unsigned j=k&1?sa_draw.groups-1:0;
-        unsigned i=(j*SA_TILE+7)*sa_draw.w+k*4+3;
+    for(unsigned k=0;k<sa_draw.w;k++)for(unsigned j=k%3;j<sa_draw.groups;j+=3) {
+        unsigned i=(j*SA_TILE+(k+j)%SA_TILE)*sa_draw.w+k;
         for(unsigned edit=0;edit<2;edit++) {
             cv_px[i]^=0x0821;
             sa_damage();
             assert(sa_draw.ready);
-            for(unsigned row=0;row<sa_draw.groups;row++)
-                assert(sa_draw.rows[row]==(row==j?1u<<k:0));
+            for(unsigned x=0;x<sa_draw.w;x++)assert(sa_cols[x]==(x==k?1u<<j:0));
+            unsigned at=sa_push;
+            assert(sa_send() && sa_push==at+1 && !sa_draw.ready);
+            const sa_window *p=&sa_queue[at&(SA_SLOTS-1)];
+            unsigned x=sa_draw.x+k,y=sa_draw.y+j*SA_TILE;
+            assert(p->bytes==2*SA_TILE && p->axis[0]==((x<<8)|(x<<24)));
+            assert(p->axis[1]==((y<<8)|((y+SA_TILE-1)<<24)));
+            for(unsigned r=0;r<SA_TILE;r++)
+                assert(sa_wire[p->start+r]==cv_px[(j*SA_TILE+r)*sa_draw.w+k]);
+            sa_pop=sa_acked=sa_push;
         }
     }
     sa_damage();
     assert(!sa_draw.ready);
+}
+/* Two consecutive exposures of the far door on HOME at 12 ms. A change
+ * at the end of one pair of rows used to cancel the next pair's change. */
+static void check_train_door(void)
+{
+    static const uint16_t edge[]={0x25cb,0x04a2,0x12ff,0x0dfe,0x2ca4,0xc520,0xa410,0x248a};
+    sa_open_rail(3);
+    unsigned x=169-sa_draw.x,y=112-sa_draw.y,w=sa_draw.w;
+    memset(cv_px,0,2*SA_PIXELS);
+    for(unsigned i=0;i<SA_TILE;i++)cv_px[(y+i)*w+x]=edge[i];
+    sa_damage();
+    cv_px[(y+3)*w+x]=0x2dfe;
+    cv_px[(y+4)*w+x]=0x2c94;
+    sa_damage();
+    assert(sa_cols[x]==(1u<<(y/SA_TILE)));
+    assert(sa_send() && !sa_draw.ready);
+    sa_lcd_tick();
+    assert(fb[115*240+169]==swap16(0x2dfe) && fb[116*240+169]==swap16(0x2c94));
+}
+/* Many scattered changes. Every one is sent, no window leaves the strip,
+ * and no window carries more still pieces than the cut allows. */
+static void check_train_cuts(unsigned strip)
+{
+    static uint8_t due[56][200/SA_TILE];
+    sa_open_rail(strip);
+    unsigned w=sa_draw.w,windows=0;
+    for(unsigned n=0;n<240;n++) {
+        memset(due,0,sizeof due);
+        unsigned marks=1+dx_rand(n+strip*977)%(n<120?40:400);
+        for(unsigned m=0;m<marks;m++) {
+            unsigned r=dx_rand(n*1009+m*31+strip),k=r%w,j=(r>>8)%sa_draw.groups;
+            unsigned tall=1+(r>>16)%6,wide=1+(r>>20)%4;
+            for(unsigned x=k;x<w && x<k+wide;x++)for(unsigned i=j;i<sa_draw.groups && i<j+tall;i++)
+                if(!due[x][i]) { due[x][i]=1; cv_px[(i*SA_TILE+(r>>24)%SA_TILE)*w+x]^=0x0821; }
+        }
+        sa_damage();
+        assert(sa_draw.ready);
+        while(sa_draw.ready) {
+            unsigned at=sa_push;
+            if(!sa_send()) { assert(sa_push!=sa_pop); sa_pop=sa_acked=sa_pop+1; continue; }
+            const sa_window *p=&sa_queue[at&(SA_SLOTS-1)];
+            unsigned x=((p->axis[0]>>8)&255)-sa_draw.x,e=(p->axis[0]>>24)-sa_draw.x;
+            unsigned y=((p->axis[1]>>8)&255)-sa_draw.y,b=(p->axis[1]>>24)-sa_draw.y+1;
+            assert(x<=e && e<w && !(y%SA_TILE) && !(b%SA_TILE) && b<=sa_draw.groups*SA_TILE);
+            assert(p->bytes==2*(e-x+1)*(b-y) && p->bytes<=SA_WIRE);
+            assert(due[x][y/SA_TILE] && due[x][b/SA_TILE-1]);
+            for(unsigned c=x;c<=e;c++) {
+                unsigned still=0,run=0;
+                for(unsigned i=y/SA_TILE;i<b/SA_TILE;i++) {
+                    if(!due[c][i]) { ++still; assert(c>x || ++run<=1); }
+                    else run=0;
+                    due[c][i]=0;
+                }
+                assert(c==x || (still<=1 && still<(b-y)/SA_TILE));
+            }
+            for(unsigned r=y;r<b;r++)for(unsigned c=x;c<=e;c++)
+                assert(sa_wire[p->start+(r-y)*(e-x+1)+c-x]==cv_px[r*w+c]);
+            ++windows;
+        }
+        for(unsigned k=0;k<w;k++)for(unsigned j=0;j<sa_draw.groups;j++)assert(!due[k][j]);
+        sa_pop=sa_acked=sa_push;
+    }
+    assert(windows>240);
 }
 
 /* Check the inverse projection against the painter one column at a
@@ -1190,8 +1415,20 @@ static void check_platform(void)
               y<(unsigned)ht_y(ht_column_at(x),267))++x;
         assert(sa_wall_start(y)==x);
     }
-    /* A full-width plate seeds both keys. Touch each four-pixel
-     * half at the narrowest edge and then erase the same pixel. */
+    /* Each strip has its own run of keys, between the plate and the end. */
+    unsigned keys=SA_HOME_RAIL;
+    for(unsigned b=0;b<sizeof sa_rail/sizeof *sa_rail;b++) {
+        if(b==SA_RAILS) { assert(keys==SA_CAPACITY/2); keys=SA_CORNERS; }
+        assert(sa_rail[b].keys==keys && sa_rail[b].w<=sizeof sa_cols/sizeof *sa_cols);
+        assert(sa_rail[b].w*(sa_rail[b].bottom-sa_rail[b].top)+SA_COLUMN<=SA_PIXELS);
+        keys+=2*sa_rail[b].w*((sa_rail[b].bottom-sa_rail[b].top)/SA_TILE);
+    }
+    assert(keys==SA_CORNERS+2*SA_ENV_KEYS && keys<=SA_SHEET);
+    /* A full-width plate seeds the keys of the upright strips. A changed
+     * pixel then marks its whole tile once more, even in a tile whose own
+     * key comes from an earlier plate. */
+    unsigned push=sa_push,pop=sa_pop,acked=sa_acked;
+    sa_push=sa_pop=sa_acked=0;
     memset(cv_px,0,2*SA_PIXELS);
     sa_draw.platform=sa_draw.make=sa_draw.force=1;
     sa_draw.w=240;
@@ -1202,42 +1439,186 @@ static void check_platform(void)
         for(unsigned j=0;j<sa_draw.groups;j++)assert(sa_draw.rows[j]==(1u<<SA_COLS)-1);
     }
     sa_draw.make=sa_draw.force=0;
-    for(unsigned b=0;b<4;b++) {
-        sa_draw.x=sa_rail[b].x;
-        sa_draw.y=sa_rail[b].top;
-        sa_draw.w=sa_rail[b].w;
-        sa_draw.groups=(sa_rail[b].bottom-sa_rail[b].top)/SA_TILE;
-        check_train_halves();
+    /* A worker can finish writing the keys and stop before acknowledging
+     * them. Replaying that half must still send its pixels, just once. */
+    sa_damage();
+    assert(!sa_draw.ready);
+    sa_damage_half(NULL,SA_RESEND);
+    for(unsigned j=0;j<SA_GROUPS;j++)
+        assert(sa_draw.rows[j]==((j&1)?(1u<<SA_COLS)-1:0));
+    sa_damage();
+    assert(!sa_draw.ready);
+    sa_rail_key saved[4]={0};
+    sa_cells cells={DX_JOB_CELLS,cv_px,saved,4,1,1};
+    sa_cells_half(&cells,1);
+    sa_cells_half(&cells,SA_RESEND);
+    assert(sa_cols[2]==1 && sa_cols[3]==1);
+    sa_cells_half(&cells,1);
+    assert(!sa_cols[2] && !sa_cols[3]);
+    for(unsigned b=0;b<SA_RAILS;b++) {
+        check_train_pieces(b);
+        check_train_cuts(b);
     }
-    /* On ENV the glass is at the right of three slivers. Use all
-     * 25 tile rows, including those above the HOME title. */
+    check_train_door();
+    sa_open_rail(1);
+    memset(cv_px,0,2*SA_PIXELS);
+    cv_px[(9*SA_TILE)*sa_draw.w+17]=1;
+    sa_damage();
+    /* The LCD has that pixel now. Level strips must take it off again. */
+    sa_draw.rail=sa_draw.x=0;
+    sa_draw.make=1;
+    sa_draw.w=240;
+    sa_draw.groups=SA_GROUPS;
+    memset(cv_px,0,2*SA_PIXELS);
+    sa_draw.y=SA_PLATFORM_TOP+40;
+    sa_damage();
+    assert(sa_draw.rows[4]&(1u<<((56+17)/SA_TILE)));
+    /* On ENV the glass is at the right of three slivers. */
     unsigned scene=sa.scene,browse=sa.browse;
     sa.scene=SG_TRAIN;
     sa.browse=SG_TRAIN+1;
     sa_draw.platform=0;
     sa_draw.make=sa_draw.force=1;
     sa_draw.x=sa_place_x(sa.scene);
+    assert(sa_draw.x==SA_ENV_X);
     sa_draw.w=SA_WINDOW;
     sa_draw.groups=SA_GROUPS;
     memset(sa_backing,0xa5,sizeof sa_backing);
+    memset(cv_px,0,2*SA_PIXELS);
     for(unsigned y=0;y<200;y+=SA_ROWS) {
         sa_draw.y=y;
         sa_damage();
-        for(unsigned j=0;j<sa_draw.groups;j++)assert(sa_draw.rows[j]==(1u<<SA_ENV_COLS)-1);
+        for(unsigned j=0;j<sa_draw.groups;j++)assert(sa_draw.rows[j]==(1u<<SA_WINDOW/SA_TILE)-1);
     }
     sa_draw.make=sa_draw.force=0;
-    sa_draw.y=0;
-    sa_draw.groups=200/SA_TILE;
     for(unsigned k=0;k<SA_STRIPS;k++) {
-        sa_draw.x=sa_place_x(sa.scene)+sa_train_edge[k];
-        sa_draw.w=sa_train_edge[k+1]-sa_train_edge[k];
-        assert(sa_draw.w*200<=SA_PIXELS);
-        check_train_halves();
+        check_train_pieces(SA_RAILS+k);
+        check_train_cuts(SA_RAILS+k);
     }
+    sa_push=push; sa_pop=pop; sa_acked=acked;
     for(unsigned i=0;i<SA_CAPACITY/2;i++)
         if(i<SA_CORNERS || i>=SA_SHEET)assert(sa_backing[i]==0xa5a5);
     sa.scene=scene;
     sa.browse=browse;
+    memset(&sa_draw,0,sizeof sa_draw);
+    memset(sa_seen,0,sizeof sa_seen);
+}
+/* One pixel in each piece of eight by two, on HOME and in ENV's window.
+ * Exactly that piece is due, then nothing. A key shared by two pieces or
+ * one that reached into the plate would show here. */
+static void check_fine(void)
+{
+    unsigned scene=sa.scene,page=sa.page,browse=sa.browse;
+    unsigned push=sa_push,pop=sa_pop,acked=sa_acked;
+    sa.scene=SG_SURF;
+    /* Downshore keeps a coarse sky. The other views use thin
+     * tiles for the score alone. Cross the boundary with a one-row
+     * change, then prove the two grids left the plate intact. */
+    sa.browse=0;
+    for(unsigned i=0;i<4;i++) {
+        sa.scene=i==0?SG_SURF:i==1?SG_PORTER:SG_WOODS;
+        sa.page=i==3?SG_LFO:SG_HOME;
+        unsigned first=i?200:SA_ROWS;
+        memset(&sa_draw,0,sizeof sa_draw);
+        sa_draw.w=sa_draw.stride=240;
+        sa_draw.groups=SA_GROUPS;
+        sa_draw.fine=sa_fine_bands();
+        unsigned edge=2*sa_fine_keys(sa_draw.fine);
+        assert(2*edge==(i?1800:9000));
+        sa_backing[edge]=0xae31;
+        for(unsigned pass=0;pass<4;pass++)for(unsigned y=0;y<240;y+=SA_ROWS) {
+            memset(cv_px,y,2*SA_PIXELS);
+            if(pass>=2 && y==first)cv_px[240*39+239]^=1;
+            sa_draw.y=y;
+            sa_draw.force=!pass;
+            sa_damage();
+            assert(sa_draw.tall==(y>=first?2:8));
+            if(pass==2 && y==first) {
+                assert(sa_draw.ready==20 && sa_draw.rows[19]==1u<<29);
+            } else assert(!!sa_draw.ready==!pass);
+            assert(sa_backing[edge]==0xae31);
+        }
+    }
+    sa.scene=SG_SURF;
+    for(unsigned env=0;env<2;env++) {
+        sa.page=env?SG_HOME:SG_MIX;
+        sa.browse=env?SG_SURF+1:0;
+        unsigned w=env?SA_WINDOW:240,bottom=env?200:240,keys=sa_fine_keys(sa_fine_bands());
+        assert(keys==3*(bottom/8)*(w/8));
+        memset(&sa_draw,0,sizeof sa_draw);
+        memset(sa_backing,0xa5,sizeof sa_backing);
+        memset(cv_px,0,2*SA_PIXELS);
+        sa_draw.fine=sa_fine_bands(); sa_draw.force=1;
+        sa_draw.x=env?sa_place_x(sa.scene):0;
+        sa_draw.w=w;
+        sa_draw.stride=240;
+        sa_draw.groups=SA_GROUPS;
+        for(unsigned y=0;y<bottom;y+=SA_ROWS) {
+            sa_draw.y=y;
+            sa_damage();
+            for(unsigned j=0;j<SA_ROWS/2;j++)assert(sa_draw.rows[j]==(1u<<(w/8))-1);
+        }
+        sa_draw.force=0;
+        for(unsigned i=0;i<bottom/2*(w/8);i++) {
+            unsigned line=i/(w/8),k=i%(w/8),j=line%(SA_ROWS/2);
+            uint16_t *p=cv_px+(2*j+(i&1))*240+8*k+(i*5&7);
+            for(unsigned on=0;on<2;on++) {
+                *p=on?0:0x0821;
+                sa_draw.y=line/(SA_ROWS/2)*SA_ROWS;
+                sa_damage();
+                assert(sa_draw.ready==j+1 && sa_draw.rows[j]==1u<<k);
+                sa_push=sa_pop=sa_acked=0;
+                assert(sa_send() && !sa_draw.ready && sa_push==1);
+                unsigned x=sa_draw.x+8*k;
+                assert(sa_queue[0].bytes==32 && sa_queue[0].axis[0]==((x<<8)|((x+7)<<24)));
+                assert(sa_queue[0].axis[1]==((2*line<<8)|((2*line+1)<<24)));
+                assert(!memcmp(sa_wire+sa_queue[0].start,cv_px+2*j*240+8*k,16));
+                assert(!memcmp(sa_wire+sa_queue[0].start+8,cv_px+(2*j+1)*240+8*k,16));
+            }
+        }
+        for(unsigned y=0;y<bottom;y+=SA_ROWS) {
+            sa_draw.y=y;
+            sa_damage();
+            assert(!sa_draw.ready);
+        }
+        /* A worker that never answered owes its half once more. */
+        sa_damage_half(NULL,SA_RESEND);
+        for(unsigned j=0;j<SA_ROWS/2;j++)
+            assert(sa_draw.rows[j]==((j&1)?(1u<<(w/8))-1:0));
+        for(unsigned i=2*keys;i<SA_CAPACITY/2;i++)assert(sa_backing[i]==0xa5a5);
+        /* Random marks. All of them go out, with at most one still piece
+         * in a line, or a still line between two that are due. */
+        sa_draw.y=0;
+        for(unsigned r=0;r<400;r++) {
+            static uint8_t due[SA_ROWS/2][30];
+            memset(due,0,sizeof due);
+            unsigned left=0;
+            for(unsigned i=0;i<1+r%90;i++) {
+                unsigned v=dx_rand(r*97+i),k=v%(w/8),j=(v>>8)%(SA_ROWS/2);
+                if(due[j][k])continue;
+                due[j][k]=1; ++left;
+                cv_px[2*j*240+8*k+3]^=0x0821;
+            }
+            sa_damage();
+            while(sa_draw.ready) {
+                sa_push=sa_pop=sa_acked=0;
+                assert(sa_send());
+                const sa_window *q=&sa_queue[0];
+                unsigned x=(((q->axis[0]>>8)&255)-sa_draw.x)/8,e=((q->axis[0]>>24)-sa_draw.x)/8;
+                unsigned y=((q->axis[1]>>8)&255)/2,b=(q->axis[1]>>24)/2,before=1;
+                assert(b<SA_ROWS/2 && q->bytes==32*(e-x+1)*(b-y+1));
+                for(unsigned j=y;j<=b;j++) {
+                    unsigned n=0;
+                    for(unsigned k=x;k<=e;k++)if(due[j][k]) { due[j][k]=0; --left; ++n; }
+                    assert(n?n+1>=e-x+1:before && j<b);
+                    before=n;
+                }
+            }
+            assert(!left);
+        }
+    }
+    sa_push=push; sa_pop=pop; sa_acked=acked;
+    sa.scene=scene; sa.page=page; sa.browse=browse;
     memset(&sa_draw,0,sizeof sa_draw);
     memset(sa_seen,0,sizeof sa_seen);
 }
@@ -1320,6 +1701,41 @@ static void check_plate_words(void)
         }
         assert(!sa_pack(packed,end-1,source+left,SA_WINDOW));
     }
+    /* A raw prefix ends in the same stream as escaped 0xffff ink.
+     * Test both alignments and both strides, including the jump to
+     * the other core's first row and the last word of a tight strip. */
+    for(int crop=0;crop<2;crop++)for(unsigned shift=0;shift<2;shift++){
+        int width=crop?SA_WINDOW:240;
+        unsigned left=crop?sa_window_from[SG_SURF]:0;
+        for(unsigned i=0;i<SA_PIXELS;i++)
+            source[i]=i%7?dx_rand(i):0xffff;
+        uint16_t *next=packed+shift;
+        memset(cv_px,0x55,sizeof source);
+        for(unsigned half=0;half<2;half++) {
+            unsigned at=half*SA_PIXELS/2+left;
+            uint16_t *start=next;
+            next=sa_pack_rows(start,packed+2*SA_PIXELS,source+at,width,SA_ROWS/2,crop?6:9);
+            assert(next);
+            sa_unpack_rows(start,cv_px+at,width,SA_ROWS/2);
+            assert(!sa_pack_rows(start,next-1,source+at,width,SA_ROWS/2,crop?6:9));
+        }
+        for(unsigned i=0;i<SA_PIXELS;i++) {
+            unsigned x=i%240;
+            assert(cv_px[i]==(x>=left && x<left+width?source[i]:0x5555));
+        }
+    }
+    /* Zero can be named before a literal. Exercise all 65,536
+     * colours, dictionary collisions and a reset on an odd byte. */
+    for(unsigned base=0;base<65536;base+=SA_PIXELS/2-1) {
+        source[0]=0;
+        for(unsigned i=1;i<SA_PIXELS/2;i++)source[i]=base+i-1;
+        uint8_t *begin=sa_background+1;
+        uint8_t *end=sa_pack_bytes(begin,source,SA_PIXELS/2);
+        assert(end && *begin==sa_bucket(0));
+        memset(cv_px,0x55,sizeof source);
+        sa_unpack_bytes(begin,cv_px,SA_PIXELS/2);
+        assert(!memcmp(source,cv_px,SA_PIXELS) && cv_px[SA_PIXELS/2]==0x5555);
+    }
     /* A flat row takes three words at either width. Five equal strips
      * fit in ENV. Reserving a sixth on HOME needs the compact fallback. */
     for(unsigned i=0;i<SA_PIXELS;i++)source[i]=1+i/240;
@@ -1331,6 +1747,26 @@ static void check_plate_words(void)
     for(unsigned i=0;i<5;i++)assert(sa_store_words(i,source));
     assert(sa_plate_offset[5]==sa_word_limit);
     sa.browse=0;
+    /* A plain score must fit after rounding its start to a word.
+     * Tighten the limit by one byte and the old raw flag must clear.
+     * Then make room again, including for inks the packer escapes. */
+    unsigned page=sa.page;
+    sa.page=SG_LFO;
+    sa_plate_offset[5]=3;
+    for(unsigned i=0;i<3;i++) {
+        sa_word_limit=4+2*SA_PIXELS-(i==1);
+        if(i==2)for(unsigned j=0;j<SA_PIXELS;j++)source[j]=0xfe00+(j&511);
+        sa_backing[2+SA_PIXELS]=0x521f;
+        assert(sa_store_band(5,source));
+        assert(!!(sa_raw&32)==(i!=1) && sa_plate_offset[6]<=sa_word_limit);
+        assert(sa_backing[2+SA_PIXELS]==0x521f);
+        memset(cv_px,0,2*SA_PIXELS);
+        sa_restore_band(5,cv_px);
+        assert(!memcmp(cv_px,source,2*SA_PIXELS));
+    }
+    sa.page=page;
+    sa_raw=0;
+    sa_word_mask=0;
     sa_word_limit=limit;
     memset(sa_plate_offset,0,sizeof sa_plate_offset);
 }
@@ -1347,6 +1783,57 @@ static void check_shorebreak(void)
         unsigned shade=4*j<=n?0:2*j<=n?1:4*j<=3*n?2:3;
         assert(((hdsea_face[n]>>(2*j))&3u)==shade);
     }
+}
+/* The deer passes behind the same blades of grass. Removing the spare
+ * mask space must give the same result, including a hard left pan and
+ * moving light on the grass. Leave the trunk its complete scratch area. */
+static void check_reeds(void)
+{
+    static uint16_t bg[2][SA_PIXELS],plain[SA_PIXELS],cached[SA_PIXELS];
+    unsigned limit=sa_plate_limit,edge=sa_edge_pixels;
+    uint16_t *canvas=dx_canvas;
+    sa_plate_limit=SA_CAPACITY-2*HU_MASK;
+    for(int filter=0;filter<=127;filter+=127) {
+        Dx d={.v={69,92,64,64,filter},.pass=DX_PLATE};
+        sa_edge_pixels=HU_MASK;
+        for(int j=0;j<2;j++) {
+            dx_layers(SG_WOODS,DX_FX,&d,bg[j],80+40*j,40);
+            assert(DX_MASK[HU_EDGE+j*HU_HIGH]);
+        }
+        d.pass=DX_ACTION;
+        for(int i=0;i<24;i++) {
+            d.t=i*37; d.hit=(i*19)&127;
+            d.deer=(i%3)-1; d.stride=(i*11)&127;
+            for(int j=0;j<2;j++) {
+                memcpy(plain,bg[j],sizeof plain);
+                memcpy(cached,bg[j],sizeof cached);
+                sa_edge_pixels=HU_MASK;
+                dx_layers(SG_WOODS,DX_FX,&d,cached,80+40*j,40);
+                sa_edge_pixels=HU_EDGE;
+                dx_layers(SG_WOODS,DX_FX,&d,plain,80+40*j,40);
+                assert(!memcmp(cached,plain,sizeof plain));
+            }
+        }
+    }
+    sa_plate_limit=limit; sa_edge_pixels=edge;
+    dx_canvas=canvas;
+}
+
+/* On a narrow preview strip below the driftwood, the temporary bottom
+ * edge used to precede the top. Guard both sides of the requested rows. */
+static void check_dune(void)
+{
+    static uint16_t image[240*240];
+    uint16_t *canvas=dx_canvas;
+    Dx d={.t=408,.pass=DX_ALL};
+    for(unsigned y=209;y<240;y++) {
+        unsigned end=y+23<240?y+23:240;
+        memset(image,0,sizeof image);
+        dx_layers(SG_SURF,DX_HOME,&d,image+y*240,y,end-y);
+        for(unsigned i=0;i<y*240;i++)assert(!image[i]);
+        for(unsigned i=end*240;i<240*240;i++)assert(!image[i]);
+    }
+    dx_canvas=canvas;
 }
 int main(int argc,char **argv)
 {
@@ -1372,9 +1859,13 @@ int main(int argc,char **argv)
     }
     check_cottage();
     check_platform();
+    check_fine();
     check_plate_words();
     check_shading();
+    check_score_ink();
     check_shorebreak();
+    check_dune();
+    check_reeds();
     memset(host_project_flash,0xff,sizeof host_project_flash);
     memset(sg_flash,0xff,sizeof sg_flash);
     assert(host_init_resources());
@@ -1403,6 +1894,7 @@ int main(int argc,char **argv)
     }
     check_traffic();
     check_lamps();
+    check_spacing();
     for(unsigned scene=0;scene<4;scene++)for(unsigned page=0;page<3;page++) {
         uint8_t request[]={'S','G',scene,page};
         assert(sg_display_trial(request,4,out)==sizeof out && out[0]==JCP_OK && sg_audition);
@@ -1433,7 +1925,7 @@ int main(int argc,char **argv)
                 sg.hidden=!(k&1);
                 sg.dirty=1;
                 advance_audio(148,1);
-                assert(sa_draw.paving==!sg.hidden && !sa_draw.make);
+                assert(!!sa_draw.paving==!sg.hidden && !sa_draw.make);
             }
         }
         if(scene==SG_WOODS && page==SG_HOME) {
@@ -1459,8 +1951,6 @@ int main(int argc,char **argv)
             while(sa_draw.resume)advance_audio(1,1);
             cv_oy=-200;
             sa_draw.resume=4;
-            unsigned char held_notes[sizeof sa_float];
-            memcpy(held_notes,sa_float,sizeof held_notes);
             sa_open_band(200);
             unsigned mode=sa_plate_offset[SA_BANDS]+2*SA_PIXELS<=sa_word_limit?2:1;
             if(scene==SG_SURF)assert(mode==2);
@@ -1471,7 +1961,6 @@ int main(int argc,char **argv)
                 if(i!=(int)mode)sa_draw.foreground=0;
                 if(i==1 && mode==2)sa_word_limit=sa_plate_offset[SA_BANDS]+2*SA_PIXELS-2;
                 if(!i)sa_word_limit=sa_plate_offset[SA_BANDS];
-                memcpy(sa_float,held_notes,sizeof held_notes);
                 sa_open_band(200);
                 assert(sa_draw.foreground==i);
                 assert(!memcmp(first,cv_px,sizeof first));

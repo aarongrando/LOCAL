@@ -19,7 +19,7 @@ static void track_start(unsigned scene)
     sg_recall();
     assert(sg_prepare());
     sg.tempo=164;
-    sg_mix(); sg_home();
+    sg_mix(); sg_home(); sg.names=0;
 }
 static unsigned track_mask(unsigned p,unsigned block)
 {
@@ -227,11 +227,13 @@ static void check_hands(void)
         reach(32);
         assert(track_mask(2,2)==mask && (track_mask(0,2)&0x280)==0x280);
         tap(BTN_PLAY);
-        assert(!sg.undo && !br_playing);
+        assert(sg.song==SG_KEPT && !br_playing);
+        clear_stopped();
         /* A new live take can overwrite the working tracks. STOP and
          * REC still recall the full previous arrangement on both parts. */
         track_key(0,13,46); track_key(3,14,52);
         tap(BTN_PLAY);
+        clear_stopped();
         assert(sg_commit());
         memset(&sg_archive,0,sizeof sg_archive);
         sg_memory_boot(); play_ms(30); assert(!sg_store.blocked);
@@ -413,8 +415,8 @@ static void check_punch(void)
     fm1_in.notes=0; play_ms(8);
     assert(sg_monitor[2]==SG_REJOIN);
     tap(BTN_PLAY);
-    assert(!br_playing && t->locked && !sg_monitor[2]);
-    tap(BTN_PLAY);
+    assert(!br_playing && t->locked && !sg_monitor[2] && sg.song==SG_KEPT);
+    tap_clean();
     assert_count_only();
     tap(BTN_SAVE);
     assert(!sg_tracks[0].locked && t->locked);
@@ -561,6 +563,140 @@ static void count_down(const char *part)
     fm1_in.buttons=0;host_released=1u<<BTN_SEQ;
     play_ms(15); assert(sg.hidden==hidden);
 }
+/* STOP keeps the line, the other parts and the locks. SEQ clears them all
+ * while the clock stands still, and ARP brings them back until the next PLAY. */
+static void check_song(void)
+{
+    static sg_track before[3];
+    static unsigned first[2][3];
+    for(unsigned scene=0;scene<4;scene++) {
+        lead_in=1;
+        track_start(scene);
+        assert(!sg.song);
+        paired_run(2);
+        lead_in=0; /* From here a key at rest is only itself. */
+        host_encoder[ENC_PRESETS]=1; play_ms(20); assert(sg_lane()==0);
+        track_key(33,3,56); track_key(36,8,57);
+        reach(16); tap(BTN_SAVE); assert(sg_tracks[0].locked);
+        for(int k=0;k<4;k++) reach((sg.pos+16)&48);
+        assert(sg_tracks[2].count==8 && sg_tracks[0].count);
+        sg_phrase take=sg.take;
+        /* The count is over, so STOP and PLAY lead straight into the song. */
+        for(int again=0;again<3;again++) {
+            reach(again*7+5);
+            tap(BTN_PLAY);
+            assert(!br_playing && sg.song==SG_KEPT && !sg.performing && !sg.pos && sg.ready==2);
+            assert(!memcmp(&take,&sg.take,sizeof take) && sg_tracks[0].locked);
+            memcpy(before,sg_tracks,sizeof before);
+            sg_home(); check_transfer(1); assert(sa.notes==2);
+            for(unsigned b=0;b<2;b++) for(unsigned p=0;p<3;p++) {
+                unsigned mask=track_mask(p,b);
+                assert(p==1 || !sg_tracks[p].count || mask);
+                if(!again) first[b][p]=mask;
+                else assert(mask==first[b][p]);
+            }
+            /* A key at rest still only sounds. */
+            track_key(0,6,40);
+            assert(!memcmp(&take,&sg.take,sizeof take) && !memcmp(before,sg_tracks,sizeof before));
+            tap(BTN_PLAY);
+            assert(br_playing && sg.performing==SG_PLAYING && !sg.song);
+            reach(3); assert(track_mask(2,0)==first[0][2] && track_mask(0,0)==first[0][0]);
+            reach(18); assert(track_mask(2,1)==first[1][2] && track_mask(0,1)==first[1][0]);
+        }
+        /* Drift and the scale can change while the song waits. */
+        tap(BTN_PLAY);
+        host_encoder[ENC_KNOB3]=-60; play_ms(20);
+        assert(!sg.dial.drift && !sg.next.drift && !sg.now.drift && !sg.replan);
+        /* Letting go early keeps it. */
+        hold(BTN_SEQ,2900); assert(sg.song==SG_KEPT);
+        host_pressed=fm1_in.buttons=1u<<BTN_SEQ;
+        for(int left=3;left;left--) {
+            play_ms(left==3?320:1000);
+            assert(sg.cue && !strcmp(sg.cue,"CLEAR SONG") && sg.amount==left);
+        }
+        play_ms(720); assert(sg.song==SG_CLEARED && sg.cue && !strcmp(sg.cue,"SONG CLEARED"));
+        fm1_in.buttons=0; host_released=1u<<BTN_SEQ; play_ms(15);
+        check_transfer(1); assert(!sa.notes && sg_undo_ready());
+        assert(!sg_archive.part[6*scene].count);
+        hold(BTN_SEQ,600); assert(sg.cue && !strcmp(sg.cue,"NO NOTES") && sg.song==SG_CLEARED);
+        tap(BTN_ARP);
+        assert(sg.song==SG_KEPT && sg_archive.part[6*scene].count==before[0].count);
+        assert(!memcmp(&take,&sg.take,sizeof take) && sg_tracks[0].locked);
+        for(unsigned p=0;p<3;p++) assert(sg_tracks[p].count==before[p].count &&
+            !memcmp(sg_tracks[p].note,before[p].note,before[p].count*sizeof(sg_event)));
+        tap(BTN_PLAY); assert(sg.performing==SG_PLAYING); reach(3);
+        assert(track_mask(2,0)==first[0][2] && track_mask(0,0)==first[0][0]);
+        /* The next PLAY after a clear is the count, with nothing under it. */
+        tap(BTN_PLAY); hold(BTN_SEQ,3300); assert(sg.song==SG_CLEARED);
+        tap(BTN_PLAY);
+        assert(br_playing && sg.performing==SG_COUNTING && !sg.song && !sg_layers() && !sg_undo_ready());
+        assert(!sg_tracks[0].locked && !sg.tape.on);
+        track_key(4,5,60); assert(sg.take.count==1 && sg.performing==SG_PLAYING);
+        track_key(8,7,60); track_key(12,9,60);
+        reach(17); tap(BTN_PLAY); assert(sg.song==SG_KEPT);
+        /* An undo at rest changes the waiting bars at once. */
+        unsigned count=sg.take.count;
+        tap(BTN_ARP); assert(sg.take.count<count);
+        tap(BTN_PLAY); if(br_playing) tap(BTN_PLAY);
+    }
+    /* A frozen loop waits for PLAY as well. */
+    lead_in=1; track_start(1); paired_run(2); lead_in=0; reach(34); tap(BTN_REC); assert(sg.cued);
+    reach(5); tap(BTN_PLAY);
+    assert(sg.song==SG_KEPT && sg.cued==1+1%sg_current()->count);
+    tap(BTN_PLAY); assert(sg.performing==SG_PLAYING && sg.cued);
+    tap(BTN_REC); assert(!sg.cued);
+    /* Another machine's Start brings the song back too. */
+    tap(BTN_PLAY); assert(sg.song==SG_KEPT);
+    sg_user.midi[SG_TRANSPORT]=SG_IN; sg_standby();
+    assert(sg.song==SG_KEPT && track_mask(2,0));
+    br_playing=1; play_ms(12);
+    assert(sg.performing==SG_PLAYING && !sg.song && track_mask(2,0));
+    /* Its Stop is a pause. Holding SEQ then clears what was playing. */
+    br_playing=0; play_ms(12); assert(sg.performing==SG_PLAYING);
+    hold(BTN_SEQ,3300); assert(sg.song==SG_CLEARED);
+    tap(BTN_ARP); assert(sg.song==SG_KEPT);
+    hold(BTN_SEQ,3300); assert(sg.song==SG_CLEARED);
+    br_playing=1; play_ms(12);
+    assert(sg.performing==SG_COUNTING && !sg.song && !sg_layers());
+    br_playing=0; sg_user.midi[SG_TRANSPORT]=SG_OFF;
+    lead_in=1; track_start(0);
+    puts("STOP kept the song, SEQ cleared it, ARP and external Start brought it back");
+}
+/* The knobs of HOME, SEL and FX have their names for two seconds. */
+static void check_names(void)
+{
+    track_start(3); paired_run(2); reach(33);
+    for(int n=0;n<3;n++) {
+        tap(!n?BTN_SEL:n==1?BTN_FX:BTN_HOME); check_transfer(1); assert(sa.names && !sa.focus);
+        play_ms(1900); check_transfer(1); assert(sa.names);
+        play_ms(120); check_transfer(1); assert(!sa.names && sa.notes==2);
+        host_encoder[ENC_KNOB2]=2; play_ms(15); check_transfer(1);
+        assert(sa.names==(n<2) && sa.focus==2);
+        play_ms(1950); check_transfer(1); assert(sa.names==(n<2));
+        play_ms(70); check_transfer(1); assert(!sa.names && sa.notes==2);
+    }
+    /* On HOME itself no knob and no button brings them back. */
+    for(int k=0;k<4;k++) {
+        host_encoder[ENC_KNOB1+k]=2; play_ms(15); check_transfer(1); assert(!sa.names);
+    }
+    tap(BTN_HOME); check_transfer(1); assert(!sa.names);
+    /* ENV and a second press of FX also come back to HOME. */
+    tap(BTN_ENV); check_transfer(1); assert(!sa.names);
+    tap(BTN_HOME); check_transfer(1); assert(sa.names && !sa.page);
+    /* The bar under BPM stays in its column at both ends. */
+    for(int d=-200;d<=400;d+=600) {
+        tap(BTN_FX); tap(BTN_FX); assert(!sg.page);
+        host_encoder[ENC_KNOB1]=d; play_ms(15); check_transfer(1);
+        assert(sa.names && sg.tempo==(d<0?60:220));
+        unsigned lit=0;
+        for(unsigned x=0;x<240;x++) lit+=x<60 && fb[235*240+x]==sa.ink[SI_AMBER];
+        assert(lit==(d<0?0:48));
+    }
+    tap(BTN_FX); tap(BTN_PLAY); check_transfer(1); assert(sa.names);
+    play_ms(2100); check_transfer(1); assert(!sa.names);
+    track_start(0);
+    puts("Knob names came and went on HOME, SEL and FX");
+}
 static void check_clear(void)
 {
     track_start(2);
@@ -639,7 +775,7 @@ static void check_ribbon_clock(void)
         assert(sg.pos==((old+1)&63));
         sg_draw();
         assert(!sg.strip && sa.step==(sg.pos&15) && sa.phase/32==sa.step);
-        if(sg.pos<16)assert(note_pixels(0,SI_AMBER));
+        if(sg.pos<16)assert(note_pixels(0,SI_ROLL+sa.player));
     }
     tap(BTN_PLAY);
 }
@@ -687,6 +823,50 @@ static void check_archive(void)
     sg_memory_boot();
     puts("Full locks, sub-step REC, interrupted four-page writes and reset passed");
 }
+/* A retained loop rewinds its notes, not the live call above them.
+ * Test a new, opposite gesture after both PLAY and clear/undo. */
+static void check_rewound_calls(void)
+{
+    for(unsigned lane=0;lane<2;lane++) {
+        lead_in=1; track_start(SG_PORTER);
+        host_encoder[ENC_PRESETS]=lane?-1:1; play_ms(20);
+        assert(sg_lane()==lane);
+        track_key(0,4,41); track_key(2,6,42); track_key(4,8,43);
+        assert(sg_kept()==lane);
+        lead_in=0;
+        for(unsigned again=0;again<=2;again++) {
+            /* Leave an eligible phrase and a real reply in the live bar. */
+            unsigned bar=0;
+            while(!sg.now.ending || (sg.pos&15)) {
+                reach((sg.pos+16)&48);
+                assert(++bar<32);
+            }
+            unsigned at=sg.pos, end=sg_syllable(&sg.now,sg.now.ending)>>4;
+            int k=again==1?-1:1;
+            track_key(at,6-k*2,42);
+            track_key(at+2,6,42);
+            track_key(at+4,6+k*2,42);
+            int wanted=sg_call_direction(&sg.now,lane,end);
+            assert(wanted*k<0);
+            reach(at+end);
+            unsigned i=sg.now.ending;
+            int turn=(int)(sg_syllable(&sg.now,i)&15)-(int)(sg_syllable(&sg.now,i-1)&15);
+            assert(sg.now.answered && turn*wanted>0);
+            tap(BTN_PLAY);
+            assert(!br_playing && sg.song==SG_KEPT);
+            if(again==1) {
+                hold(BTN_SEQ,3300);
+                assert(sg.song==SG_CLEARED);
+                tap(BTN_ARP);
+            }
+            assert(sg.song==SG_KEPT && !sg.size && !sg.now.answered && !sg.now.fresh);
+            if(again<2) { tap(BTN_PLAY); assert(br_playing); }
+        }
+    }
+    lead_in=1;
+    puts("Keys and Bass took new directions after STOP, PLAY and clear/undo");
+}
+
 static void check_tracks(void)
 {
     check_hands();
@@ -697,7 +877,7 @@ static void check_tracks(void)
     check_pairs();
     check_late_edit();
     check_overhold();
-    check_clear();
+    check_clear(); check_song(); check_rewound_calls(); check_names();
     check_ribbon_clock();
     check_archive();
 }

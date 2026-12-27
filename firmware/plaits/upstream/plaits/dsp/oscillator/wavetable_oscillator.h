@@ -48,7 +48,7 @@ class Differentiator {
     lp_ = 0.0f;
   }
   
-  float Process(float coefficient, float s) {
+  __attribute__((always_inline)) float Process(float coefficient, float s) {
     ONE_POLE(lp_, s - previous_, coefficient);
     previous_ = s;
     return lp_;
@@ -57,7 +57,6 @@ class Differentiator {
   float lp_;
   float previous_;
 
-  DISALLOW_COPY_AND_ASSIGN(Differentiator);
 };
 
 template<typename T>

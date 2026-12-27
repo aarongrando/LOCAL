@@ -145,6 +145,18 @@ fm1_cpu1_worker_step(fm1_cpu1_worker_mailbox_t *m,
  * callbacks; no SysEx message can supply a function or context address. */
 void fm1_cpu1_worker_init_early(void);
 uint32_t fm1_cpu1_worker_available(void);
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+/* While C0's foreground draws, C1 may take half of one short drawing job.
+ * The foreground offers it, does its own half and joins before it goes on,
+ * so nothing is left running when a project parks C1. An audio task that
+ * arrives in between waits for the end of that half, about 0.1 ms.
+ * The one function C1 runs is fixed. Give returns 0 when C1 is not ready.
+ * Join returns 0 when C1 stopped with a fault and the half must be done
+ * again. */
+void fm1_cpu1_worker_side(void *job);
+uint32_t fm1_cpu1_worker_side_give(void *job);
+uint32_t fm1_cpu1_worker_side_join(void);
+#endif
 #if defined(FM1_PATTERN_TARGET) && FM1_PATTERN_TARGET
 /* CPU0 foreground only: acquire returns 0 fenced, 1 busy, -1 fault.
  * The caller must independently gate the audio transaction. */

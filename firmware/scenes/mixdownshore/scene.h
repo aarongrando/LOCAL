@@ -206,6 +206,8 @@ static void md_cast(const Dx *s,int hx,int hy,int pull,int reach)
         int x0=wire?tx:hx,y0=wire?ty:hy,x2=wire?fx:tx,y2=wire?fy:ty;
         int x1=wire?tx+(fx-tx)*2/3+m/24:cx;
         int y1=wire?(quiet?(ty+fy)/2+13:ty+(fy-ty)/4-m/9-pull/8):cy;
+        /* The rod itself stays within rows 42 to 99. */
+        if(!wire && !dx_clip(42,58)) continue;
         int lastx=x0,lasty=y0;
         for(int j=1;j<=16;j++) {
             int h=16-j;
@@ -252,7 +254,7 @@ MD_DRAW md_fisher(const Dx *s)
     md_cast(s,hx,hy,pull,reach);
     if(!dx_clip(73,70)) return;
     /* Reflections break across the shallows. */
-    for(int j=0;j<2;j++) {
+    if(dx_clip(104,34)) for(int j=0;j<2;j++) {
         int boot=25+j*14, hip=28+j*8;
         for(int k=0;k<6;k++) {
             int u=boot-k+dx_wave(s->t/4+k*9)/56;
@@ -262,28 +264,28 @@ MD_DRAW md_fisher(const Dx *s)
         dx_quad(hip-4,108,hip+4,108,boot+3,120,boot-3,120,0x393447);
         dx_line(hip+4,107,boot+3,119,quiet?MD_STEEL:0xb26956);
         dx_line(hip+3,110,boot,116,0x66505d);
-        dx_line(boot-3,117,boot+2,119,MD_BLUE);
-        dx_quad(boot-4,118,boot+4,118,boot+3,131,boot-3,131,MD_INK);
-        MD_MARKS(boot-3,0,
-            MD_DAB(1,120,2,8,MD_BLUE), MD_DAB(6,119,1,9,0x6e586a),
-            MD_DAB(1,124,4,1,0x33344e), MD_DAB(0,129,9,3,MD_INK),
-            MD_DAB(0,118,7,1,MD_STEEL));
+        MD_MARKS(boot-4,0,
+            MD_PEN(1,117,6,119,MD_BLUE), DX_QUAD(0,118,8,118,7,131,1,131,MD_INK),
+            MD_DAB(2,120,2,8,MD_BLUE), MD_DAB(7,119,1,9,0x6e586a),
+            MD_DAB(2,124,4,1,0x33344e), MD_DAB(1,129,9,3,MD_INK),
+            MD_DAB(1,118,7,1,MD_STEEL));
         for(int k=0;k<8;k++) {
             int u=dx_wave(k*21+s->t/4)/14;
             dx_box(boot+u,131+k%3,2+k%3,1,k&1?0x8ca2b4:MD_SKY);
         }
     }
+    if(!dx_clip(73,40)) return;
     /* Lean into the line from the planted boots. */
     dx_quad(x-7,y+3,x+7,y+2,42,108,23,110,MD_INK);
     dx_quad(x-6,y+4,x+6,y+3,40,106,24,108,MD_TEAL);
     dx_quad(x-5,y+5,x+1,y+4,32,105,25,106,0x29475b);
     dx_line(x+6,y+4,40,105,0x697176);
-    dx_line(25,108,40,106,0x544350);
-    dx_line(30,104,38,100,0x122538);
-    dx_line(30,102,35,100,0x466073);
-    dx_line(x-6,y+4,x-11,y+13,MD_INK);
-    dx_quad(x-6,y+4,x-9,y+5,x-10,y+15,x-5,y+12,0x253349);
-    dx_line(x-9,y+6,x-10,y+13,MD_INK);
+    MD_MARKS(0,0,
+        MD_PEN(25,108,40,106,0x544350), MD_PEN(30,104,38,100,0x122538),
+        MD_PEN(30,102,35,100,0x466073));
+    MD_MARKS(x-11,y+4,
+        MD_PEN(5,0,0,9,MD_INK), DX_QUAD(5,0,2,1,1,11,6,8,0x253349),
+        MD_PEN(2,2,1,9,MD_INK));
     /* Side-lit cheek, wool hat with a rolled band and a raised hood. */
     dx_oval(x+1,y-3,5,6,MD_INK);
     dx_box(x+3,y-5,4,6,quiet?MD_STEEL:0xb35f47);
@@ -425,11 +427,11 @@ static void md_gull(MdGull g,int dim,int m)
     dx_px(nx,ny-(r>=13),MD_INK);
 }
 
-static void md_flock(const Dx *s)
+/* Collect the birds near this strip, the farthest first. */
+static int md_flock(const Dx *s,MdGull *birds)
 {
-    if(!dx_clip(0,136)) return;
+    if(!dx_clip(0,136)) return 0;
     int m=md_level(s,1),n=0;
-    MdGull birds[4];
     for(int i=0;i<4;i++) {
         if(!s->v[1]&&!s->animal[i]) continue;
         MdGull g=md_flight(s,i,m);
@@ -439,7 +441,7 @@ static void md_flock(const Dx *s)
         while(j&&birds[j-1].z>g.z) {birds[j]=birds[j-1];j--;}
         birds[j]=g;
     }
-    for(int i=0;i<n;i++) md_gull(birds[i],s->mute&2,m);
+    return n;
 }
 
 static void md_smoke(const Dx *s,int m,int dim)
@@ -448,6 +450,7 @@ static void md_smoke(const Dx *s,int m,int dim)
     int h=24+v*97/127;
     int first=dx_clamp(144-s->y1+1,0,h);
     int last=dx_clamp(144-s->y0+1,0,h);
+    DxPixel c=dim?dx_ink(0xb69b97):dx_ink(0xddd3d8);
     for(int j=first;j<last;j++) {
         int y=144-j;
         int a=md_wave(j*28-t*5),b=md_wave(j*13-t*3+410);
@@ -455,41 +458,62 @@ static void md_smoke(const Dx *s,int m,int dim)
         int x=197-j/16+curl/651;
         int w=2+j/14+m/29+(b+128)/93;
         int alpha=dx_clamp((h-j)*(130+v/4+m/2)/h+20,8,215);
-        uint32_t c=dim?0xb69b97:0xddd3d8;
-        dx_wash(x-w,y,2*w+1,1,0x9c889f,alpha/2);
-        dx_wash(x-w/2,y,w+1,1,c,alpha/2);
-        dx_wash(x-w/2+a*w/170,y,1+w/3,1,0xffdecb,alpha/3);
-        dx_wash(x+b*w/126,y,1+w/4,1,c,alpha/2);
-        int eddy=md_wave(j*45-t*6)*w/104;
-        dx_wash(x+eddy,y,1+w/4,1,0xffead4,alpha/3);
-        dx_wash(x+eddy-1,y,1,1,0xfff2de,alpha/4);
-        if(j<24) dx_wash(x-2,y,4,1,MD_PEARL,alpha/3);
+        int half=alpha/2,third=alpha/3,wisp=1+w/4;
+        dx_wash_ink(x-w,y,2*w+1,1,dx_ink(0x9c889f),half);
+        dx_wash_ink(x-w/2,y,w+1,1,c,half);
+        dx_wash_ink(x-w/2+a*w/170,y,1+w/3,1,dx_ink(0xffdecb),third);
+        dx_wash_ink(x+b*w/126,y,wisp,1,c,half);
+        int eddy=x+md_wave(j*45-t*6)*w/104;
+        dx_wash_ink(eddy,y,wisp,1,dx_ink(0xffead4),third);
+        dx_wash_ink(eddy-1,y,1,1,dx_ink(0xfff2de),alpha/4);
+        if(j<24) dx_wash(x-2,y,4,1,MD_PEARL,third);
     }
+}
+
+/* A ring of beach stones. Far side, then near side. */
+static __attribute__((noinline)) void md_stones(int pass)
+{
+    for(int i=0;i<9;i++) {
+        int u=32+pass*32+i*4;
+        int x=197+dx_wave(u+16)*28/127;
+        int y=155+dx_wave(u)*8/127;
+        uint32_t k=dx_rand(453+pass*30+i);
+        int r=4+k%4,q=2+(k>>8)%4;
+        if(!dx_clip(y-q-2,2*q+5)) continue;
+        dx_oval(x,y,r,q+2,MD_INK);
+        dx_oval(x-1,y-1,r-1,q,MD_BLUE);
+        dx_oval(x-2,y-2,r/2,q/2,MD_STEEL);
+        dx_box(x-r/2,y-q-1,r/2,1,pass?0xcc856a:MD_FOG);
+        dx_px(x+1,y-2,0x836676);
+    }
+}
+
+/* The fire's hollow in the sand. Nothing that moves passes below it. */
+static void md_hearth(void)
+{
+    if(!dx_clip(138,33)) return;
+    MD_MARKS(0,0,
+        DX_SHADE(189,161,36,9,MD_INK,158), MD_SPOT(197,156,30,9,0x44263b));
+    md_stones(0);
+    dx_oval(197,154,24,6,MD_INK);
 }
 
 MD_DRAW md_fire(const Dx *s)
 {
     int v=s->v[3],m=md_level(s,3),dim=s->mute&8,t=s->t;
     md_smoke(s,m,dim);
-    if(!dx_clip(100,88)) return;
-    dx_shade(189,161,36,9,MD_INK,158);
-    dx_oval(197,156,30,9,0x44263b);
-    /* A ring of beach stones. Far side, driftwood, then near side. */
-    for(int pass=0;pass<2;pass++) {
-        for(int i=0;i<9;i++) {
-            int u=32+pass*32+i*4;
-            int x=197+dx_wave(u+16)*28/127;
-            int y=155+dx_wave(u)*8/127;
-            uint32_t k=dx_rand(453+pass*30+i);
-            int r=4+k%4,q=2+(k>>8)%4;
-            dx_oval(x,y,r,q+2,MD_INK);
-            dx_oval(x-1,y-1,r-1,q,MD_BLUE);
-            dx_oval(x-2,y-2,r/2,q/2,MD_STEEL);
-            dx_box(x-r/2,y-q-1,r/2,1,pass?0xcc856a:MD_FOG);
-            dx_px(x+1,y-2,0x836676);
+    if(!dx_clip(110,61)) return;
+    /* Only sparks climb above the stones and driftwood. */
+    int low=dx_clip(138,33);
+    if(low) {
+        /* The far stones and their bed belong to the plate. Smoke ends at
+         * row 144 and passes behind the tops. Put only those back over it. */
+        if(dx_y0<145) {
+            int end=dx_y1;
+            if(end>145)dx_y1=145;
+            md_stones(0);
+            dx_y1=end;
         }
-        if(pass) break;
-        dx_oval(197,154,24,6,MD_INK);
         if(dim) {
             /* The cold ash stays visible under the plume with the
              * charcoal out. Its pale centre follows the fuel level. */
@@ -497,14 +521,14 @@ MD_DRAW md_fire(const Dx *s)
         } else {
             dx_glow(197,154,32,15,0xff4016,98+v);
             dx_glow(197,153,25,9,0xff7925,103+m);
-            for(int i=0;i<69;i++) {
+            if(dx_clip(150,10)) for(int i=0;i<69;i++) {
                 uint32_t k=dx_rand(380+i);
                 int x=178+k%39,y=150+(k>>7)%9;
                 int a=dx_clamp(39+m+v/2+dx_wave(t/2+i*11)/2,0,255);
                 dx_box(x,y,1+k%4,1+(i&1),dx_mix(0x6e1625,i%3?0xff5212:MD_GOLD,a));
             }
         }
-        for(int j=0;j<3;j++) {
+        if(dx_clip(138,22)) for(int j=0;j<3;j++) {
             int x=j==2?179:180+j*6,y=j==2?140:156;
             int z=j==2?210:214-j*6,w=j==2?155:144-j*4;
             for(int k=-2;k<=3;k++) {
@@ -522,16 +546,17 @@ MD_DRAW md_fire(const Dx *s)
                 dx_px(x+2,y-2,MD_GOLD);
             }
         }
-        if(!dim) {
-            dx_glow(198,151,19+m/13,7+m/23,0xff3917,58+m);
-            for(int j=0;j<1+m/9;j++) {
-                int l=(t/2+19*j)&63;
-                int x=195+dx_wave(j*25+l/5)/10-l/8;
-                int y=150-l*(12+m/5)/64;
-                dx_box(x,y,1,1+(l<20),l<30?MD_GOLD:MD_TANGERINE);
-            }
+        if(!dim) dx_glow(198,151,19+m/13,7+m/23,0xff3917,58+m);
+    }
+    if(!dim) {
+        for(int j=0;j<1+m/9;j++) {
+            int l=(t/2+19*j)&63;
+            int x=195+dx_wave(j*25+l/5)/10-l/8;
+            int y=150-l*(12+m/5)/64;
+            dx_box(x,y,1,1+(l<20),l<30?MD_GOLD:MD_TANGERINE);
         }
     }
+    if(low) md_stones(1);
 }
 
 /* Marram, wind-laid, with a few of the pale panicles still attached. */
@@ -623,8 +648,8 @@ MD_DRAW md_door(const Dx *s)
         }
     }
     if(dx_clip(0,75)) {
-        dx_quad(38,0,52,0,4,73,0,72,0x56293c);
         MD_MARKS(0,0,
+            DX_QUAD(38,0,52,0,4,73,0,72,0x56293c),
             MD_PEN(47,0,1,68,0xcd633a), MD_PEN(44,0,0,61,0x8b4040),
             MD_PEN(31,0,3,55,0x7f4749), MD_PEN(220,0,239,64,0x754041),
             MD_PEN(223,0,239,53,0xa4533f));
@@ -639,9 +664,9 @@ MD_DRAW md_door(const Dx *s)
         /* Peg, knot, cord and long diagonal shadow. */
         MD_MARKS(0,0,
             MD_PEN(3,102,27,162,MD_INK), MD_PEN(4,102,28,162,0xb4724f),
-            MD_PEN(5,102,29,162,MD_GOLD));
-        dx_quad(23,170,28,171,33,155,28,154,MD_PLUM);
-        dx_line(28,154,24,169,0xba6848);
+            MD_PEN(5,102,29,162,MD_GOLD),
+            DX_QUAD(23,170,28,171,33,155,28,154,MD_PLUM),
+            MD_PEN(28,154,24,169,0xba6848));
         for(int i=0;i<4;i++) dx_line(24,159+i,32,161+i,i&1?0x794a48:MD_GOLD);
         /* Zipper slider with a pierced pull and leather tab. */
         MD_MARKS(0,0,
@@ -649,10 +674,10 @@ MD_DRAW md_door(const Dx *s)
             MD_DAB(229,95,5,10,0xf3b763), MD_DAB(230,96,3,7,MD_PLUM),
             MD_DAB(229,95,5,1,MD_PEARL), MD_DAB(230,101,2,4,MD_INK),
             MD_DAB(228,102,4,9,0x934d33), MD_DAB(229,103,2,6,MD_PLUM),
-            MD_PEN(228,103,227,108,0xffb964));
-        dx_quad(228,108,233,109,230,126,225,125,0x49222c);
-        dx_line(229,108,226,124,0xbd6331);
-        dx_line(231,110,229,123,0x8c4130);
+            MD_PEN(228,103,227,108,0xffb964),
+            DX_QUAD(228,108,233,109,230,126,225,125,0x49222c),
+            MD_PEN(229,108,226,124,0xbd6331),
+            MD_PEN(231,110,229,123,0x8c4130));
     }
 }
 
@@ -711,14 +736,15 @@ MD_DRAW md_quilt(void)
     }
 }
 
-static void md_flaps(const Dx *s,int put)
+/* Everything but the birds stays clear of the left flap. */
+static void md_flaps(const Dx *s,int put,int birds)
 {
     int at=0;
     for(int y=s->y0;y<s->y1 && y<188;y++) {
         int a=y<57?66-y*9/10:y<115?15-(y-57)/5:4+(y-115)/6;
         int b=y<99?42-y/3:9+(y-99)/8;
         if(y>=93 && y<127 && b<15)b=15;
-        dx_edge(put,&at,y,0,a);
+        if(birds) dx_edge(put,&at,y,0,a);
         dx_edge(put,&at,y,240-b,b);
     }
 }
@@ -728,17 +754,20 @@ static void dx_mixdownshore(const Dx *s)
         if(dx_clip(0,96)) md_sky(s);
         md_beach(s);
         md_foreground(s);
+        md_hearth();
         md_door(s);
         md_quilt();
     }
     if(!dx_live(s))return;
-    md_flaps(s,0);
+    MdGull birds[4];
+    int n=md_flock(s,birds);
+    md_flaps(s,0,n);
     /* Cast sunlight through the birds and smoke on the live channel. */
     if(!(s->mute&4))dx_glow(148,95-s->v[2]*60/127,22,21,MD_GOLD,s->meter[2]);
-    md_flock(s);
+    for(int i=0;i<n;i++) md_gull(birds[i],s->mute&2,md_level(s,1));
     md_fisher(s);
     md_fire(s);
-    md_flaps(s,1);
+    md_flaps(s,1,n);
 }
 #undef MD_PEN
 #undef MD_DAB

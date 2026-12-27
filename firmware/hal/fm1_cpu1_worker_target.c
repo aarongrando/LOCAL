@@ -336,6 +336,24 @@ uint32_t fm1_cpu1_worker_available(void)
            fm1_cpu1_worker_mailbox.state == FM1_CPU1_WORKER_READY;
 }
 
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+static void *volatile worker_side_job;
+uint32_t fm1_cpu1_worker_side_give(void *job)
+{
+    if (worker_side_job || !fm1_cpu1_worker_available()) return 0u;
+    FM1_CPU1_WORKER_BARRIER();
+    worker_side_job = job;
+    return 1u;
+}
+uint32_t fm1_cpu1_worker_side_join(void)
+{
+    while (worker_side_job)
+        if (fm1_cpu1_worker_fault) { worker_side_job = 0; return 0u; }
+    FM1_CPU1_WORKER_BARRIER();
+    return 1u;
+}
+#endif
+
 __attribute__((section(".ram_audio"), noinline, used, noreturn))
 void fm1_cpu1_worker_main(void)
 {
@@ -344,7 +362,22 @@ void fm1_cpu1_worker_main(void)
     FM1_CPU1_WORKER_BARRIER();
     fm1_cpu1_worker_mailbox.state = id == 1u ? FM1_CPU1_WORKER_READY : FM1_CPU1_WORKER_BAD_CPU;
     FM1_CPU1_WORKER_BARRIER();
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+    /* The drawing is in flash, out of a short call's reach. */
+    void (* volatile side)(void *) = fm1_cpu1_worker_side;
+    for (;;) {
+        fm1_cpu1_worker_step(&fm1_cpu1_worker_mailbox, worker_dispatch_target, 0, &loops);
+        void *job = worker_side_job;
+        if (job) {
+            FM1_CPU1_WORKER_BARRIER();
+            side(job);
+            FM1_CPU1_WORKER_BARRIER();
+            worker_side_job = 0;
+        }
+    }
+#else
     for (;;) fm1_cpu1_worker_step(&fm1_cpu1_worker_mailbox, worker_dispatch_target, 0, &loops);
+#endif
 }
 
 static int worker_context_is_internal(const void *p)

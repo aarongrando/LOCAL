@@ -32,3 +32,4 @@
 
 	FM1_ISR isr_timer5, fm1_timer5_irq
 	FM1_ISR isr_alnk0, fm1_alnk0_irq
+	FM1_ISR isr_spi1, fm1_lcd_irq

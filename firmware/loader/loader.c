@@ -4,7 +4,7 @@
  * an update record, with interrupts off: USB is polled from the main loop.
  * It is a USB-MIDI device "FM-1" (1209:0002) that answers the
  * M-UPGRADE update protocol as "ota-FM-1_904" (hosts look for "ota-"), and
- * writes the app area only (ldr_core.c). The UBOOT soft key works here too.
+ * writes the app area only. LOCAL uses 905 for its bank-first protocol. The UBOOT soft key works here too.
  * SMK-37 Pro: it answers with an SMK-37 Pro identity ("ota-SMK-37 Pro_9260001", USB string
  * "JamesOS-K OTA") and writes the SMK app area. Single compilation unit. */
 #include <stdint.h>
@@ -14,12 +14,21 @@
 #define FELUCCA_OTA 1
 #define FELUCCA_OTA_DRYRUN 0
 #define FELUCCA_USB_PID 0x0002
+#ifdef BR_SIGNE
+#define FELUCCA_ID BR_PRODUCT_LOADER_IDENTITY
+#else
 #define FELUCCA_ID "ota-FM-1_904"
+#endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "fm1_time.h"
 #include "fm1_sys.h"
 /* the loader may write the app area and erase update records; never the head */
+#ifdef BR_SIGNE
+#include "ldr_local_map.h"
+#define FL_RANGE_OK(off, n) LDR_LOCAL_WRITE_OK(off, n)
+#else
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, 0x93000u) || FL_IN(off, n, 0x93000u, 0xFC000u))
+#endif
 #include "fm1_flash.h"
 #include "../src/libc.c"
 #include "../src/usb.c"
@@ -104,6 +113,14 @@ void ldr_main(void)
             int rc;
             usb.ota_req = 0;
             rc = ldr_session();
+#ifdef BR_SIGNE
+            if (rc == LDR_LOCAL_REFUSED) {
+                /* The old app was never changed. No success response was sent. */
+                usb_detach();
+                fm1_delay_ms(30);
+                fm1_reboot();
+            }
+#endif
             if (rc == 0 || rc == LDR_EFLASH) {      /* done, or another flash chip: the old firmware again */
                 fm1_delay_ms(200);                  /* the "success" reply leaves */
                 usb_detach();

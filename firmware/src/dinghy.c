@@ -6,7 +6,8 @@ static void sg_restore_notice(void);
 static void sg_factory_sound(unsigned part);
 static void sg_memory_boot(void);
 #ifdef FM1_DEVICE
-static void sg_amb_boot(void);
+static int sg_amb_boot(void);
+static int sg_read_songs(void);
 #endif
 static void sg_repaint(void);
 static unsigned char sg_cover;
@@ -16,6 +17,8 @@ static unsigned char sg_cover;
 #if BR_SHARED_INLINE_EXTERN
 /* The one external copy of the shared helpers (br_shared_inline.h). */
 extern inline uint32_t br_mod_target_active(uint32_t target);
+/* LOCAL's size settings can leave this range check out of line. */
+extern inline uint32_t br_target_is_arp(uint32_t target);
 extern inline uint32_t br_mod_source_active(uint32_t source);
 extern inline int br_is_kit(uint32_t preset);
 extern inline int br_is_plaits(uint32_t preset);
@@ -970,11 +973,19 @@ static void br_app_tick_inner(void)
 static void br_app_tick(void)
 {
 #if defined(FM1_DEVICE)
+#ifdef BR_SIGNE
+    /* LOCAL draws its own cues. The JamesOS message buffer and CPU
+     * overlay are never drawn here. Leave the fault and USB counters
+     * intact, and tell the player when sound has fallen back to CPU0. */
+    static uint8_t told;
+    if (br_cpu1_lost && !told) { told = 1u; sg_hint("AUDIO LIMITED",-1); }
+#else
     {   /* CPU1 was lost: sound continues on CPU0 (no polyphony), SAVE works. Say so once. */
         static uint8_t told;
         if (br_cpu1_lost && !told) { told = 1u; br_message("SAFE AUDIO: SAVE+RESTART"); }
     }
     br_cpu_warning_poll();
+#endif
 #endif
 #if defined(FM1_DEVICE)
     /* Audio halted for good (a fault that is not contained, a polyphony change that could not be undone):

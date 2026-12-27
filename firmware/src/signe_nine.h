@@ -45,7 +45,7 @@ static int sg_nine_pitch(unsigned row,int key,int hand,int prev,int note,int bea
     return choice;
 }
 
-static void sg_nine_answer(const sg_bar *b,unsigned block,unsigned parts)
+static SG_SCORE_CALL void sg_nine_answer(const sg_bar *b,unsigned block,unsigned parts)
 {
     unsigned cast=b->detail.cast-1,player=cast/27,h=sg_nine_role(cast,player);
     unsigned first=b->scene*9;

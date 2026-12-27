@@ -297,8 +297,12 @@ def validate(raw, app=None, loader=None, expected_identity=None):
         require(entries[2]["reserved"] == 0x81 or clears_vm, "m-bootloader move package would erase the project store (VM option is not 0x81)")
     else:
         clears_vm = False
-    if samples is not None:
-        require(b"SGAW" in expanded, "samples in a package whose loader cannot write them")
+    # Only the bank-first updater can publish a complete LOCAL. App-only
+    # loaders and earlier LOCAL loaders both used the 904 identity.
+    local = b"ota-FM-1_905\x00" in expanded
+    require(local == (samples is not None), "LOCAL requires both the 905 loader and its complete media file")
+    if local:
+        require(not smk37 and not vendor_ota and not clears_vm, "wrong target for LOCAL")
         require(application.find(struct.pack("<I", ident)) >= 0, "samples of another build")
     if smk37 and not vendor_ota:
         require(b"FELUCCA-LOADER-1JAMESOS-K-SMK37!" in expanded[:64], "wrong SMK-37 loader")

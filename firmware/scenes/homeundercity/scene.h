@@ -9,37 +9,47 @@ enum {
     HT_STEEL=0x47536c, HT_FOG=0x85849c, HT_TIN=0x524454, HT_SHADE=0x2d2c3f
 };
 
+/* The passing train is painted again for every picture, so its columns
+ * stay whole beside the small painters (DX_HOT). */
 /* u is the distance along a car, in pixels at the left picture edge.
  * Work down one column at a time so both ends of every rib and sash
  * agree, even where whole windows occupy only two or three pixels. */
-typedef struct { int x; unsigned scale,origin; } HtSlice;
+/* Two cores can paint a column each. Every slice names its own. */
+typedef struct { int x; unsigned scale,origin; DxPixel *to; } HtSlice;
 static HtSlice ht_column_at(int x)
 {
     /* u/194, exact for 0 <= u < 65536. 5405*194 is 2^20-6.
      * Fold the two constants once for every rib in the same column. */
-    return (HtSlice){x,(HT_VX-x)*5405u,(HT_VY*x+HT_VX/2)*5405u+2048u};
+    return (HtSlice){x,(HT_VX-x)*5405u,(HT_VY*x+HT_VX/2)*5405u+2048u,dx_scratch.train};
 }
 static inline __attribute__((always_inline)) int ht_y(HtSlice p,int v)
 {
     return (v*p.scale+p.origin)>>20;
 }
 /* Convert the hundreds of constant swatches at compile time. */
-#define ht_bar(p,a,b,ink) ht_span(&(p),a,b,dx_ink(ink))
-static void ht_span(const HtSlice *p,int top,int bottom,DxPixel color)
+#define ht_bar(p,a,b,ink) ht_span(p,a,b,dx_ink(ink))
+#define ht_pick(p,a,b,when,one,other) ht_span(p,a,b,(when)?dx_ink(one):dx_ink(other))
+DX_HOT static void ht_span(const HtSlice *p,int top,int bottom,DxPixel color)
 {
     int a=ht_y(*p,top),b=ht_y(*p,bottom);
-    while(a<b)dx_scratch.train[a++]=color;
+    if(a<b)dx_fill(p->to+a,b-a,color);
 }
 /* The straight parts of the sash and doors have the same section in
- * every column. Project each colour boundary just once, in order. */
-#define HT_EDGE(stop,ink) stop,DX_COLOUR(ink)
-#define HT_STRIP(p,from,...) do { static const uint8_t edges[]={__VA_ARGS__,0}; \
-    ht_strip(&(p),from,edges); } while(0)
-static void ht_strip(const HtSlice *p,int start,const uint8_t *edge)
+ * every column. Project each colour boundary just once, in order.
+ * A strip keeps its stops relative to its start. HT_TRIM takes them
+ * that way, so a rounded corner can move the whole strip. */
+#define HT_EDGE(stop,ink) (stop)-HT_FROM,DX_COLOUR(ink)
+#define HT_STRIP_AT(p,at,base,...) do { enum { HT_FROM=base }; \
+    static const uint8_t edges[]={__VA_ARGS__,0}; ht_strip(p,at,edges); } while(0)
+#define HT_STRIP(p,from,...) HT_STRIP_AT(p,from,from,__VA_ARGS__)
+#define HT_TRIM(p,at,...) HT_STRIP_AT(p,at,0,__VA_ARGS__)
+DX_HOT static void ht_strip(const HtSlice *p,int start,const uint8_t *edge)
 {
-    int a=ht_y(*p,start);
+    unsigned origin=start*p->scale+p->origin;
+    int a=origin>>20;
+    DxPixel *to=p->to+a;
     while(*edge) {
-        int b=ht_y(*p,*edge);
+        int b=(*edge*p->scale+origin)>>20;
 #ifdef DX_RGB565
         DxPixel c=edge[1]|(edge[2]<<8);
         edge+=3;
@@ -47,10 +57,11 @@ static void ht_strip(const HtSlice *p,int start,const uint8_t *edge)
         DxPixel c=(edge[1]<<16)|(edge[2]<<8)|edge[3];
         edge+=4;
 #endif
-        while(a<b)dx_scratch.train[a++]=c;
+        if(a<b)to=dx_fill(to,b-a,c);
+        a=b;
     }
 }
-static void ht_reflect(const HtSlice *p,int top,int bottom,DxPixel color,int power)
+DX_HOT static void ht_reflect(const HtSlice *p,int top,int bottom,DxPixel color,int power)
 {
     if(power<=0)return;
     int a=ht_y(*p,top),b=ht_y(*p,bottom);
@@ -58,12 +69,23 @@ static void ht_reflect(const HtSlice *p,int top,int bottom,DxPixel color,int pow
     if(power<4)return;
     unsigned w=power>=252?32:(power+4)>>3;
     unsigned base=dx_spread(color)*w+DX_ROUND_565;
-    for(;a<b;a++)dx_scratch.train[a]=dx_pack(dx_spread(dx_scratch.train[a])*(32-w)+base);
+    /* A column is a stack of flat bars. Work out the light once
+     * for each and keep it until the colour changes. */
+    if(a>=b)return;
+    DxPixel *to=p->to+a,*end=p->to+b;
+    for(unsigned next=*to;;) {
+        unsigned old=next,lit=dx_pack(dx_spread(old)*(32-w)+base);
+        do {
+            *to++=lit;
+            if(to==end)return;
+            next=*to;
+        } while(next==old);
+    }
 #else
-    for(;a<b;a++)dx_scratch.train[a]=dx_blend(dx_scratch.train[a],color,power);
+    for(;a<b;a++)p->to[a]=dx_blend(p->to[a],color,power);
 #endif
 }
-static int ht_round(int u,int edge)
+DX_HOT static int ht_round(int u,int edge)
 {
     static const uint8_t quarter[]={9,6,4,3,2,2,1,1,1};
     int d=u<edge-u?u:edge-u;
@@ -75,21 +97,21 @@ static int ht_round(int u,int edge)
  * contours, even in the silhouette of someone half asleep. */
 /* Keep the three interiors out of the column loop. Inlining their
  * drawing commands increases the size of the FM-1 renderer. */
-static __attribute__((noinline)) void ht_reader(HtSlice p,int u,int style,int nod)
+static __attribute__((noinline)) void ht_reader(const HtSlice *p,int u,int style,int nod)
 {
     int face=style&1?-1:1;
     int k=(u-47)*face;
     if(k< -46||k>46) return;
     int e=k+6;
     int top=120+(e*e)/106+(k>23?(k-23)/2:0);
-    uint32_t cloth=style&2?0x233241:0x302332;
+    DxPixel cloth=style&2?dx_ink(0x233241):dx_ink(0x302332);
     if(top<161) {
         ht_bar(p,top,162,HT_WINE);
-        ht_bar(p,top+1,162,k>26?HT_SHADE:HT_INK);
-        ht_bar(p,top+3,top+7,cloth);
+        ht_pick(p,top+1,162,k>26,HT_SHADE,HT_INK);
+        ht_span(p,top+3,top+7,cloth);
         if(k<6) {
             ht_bar(p,top+9,top+13,0x42303a);
-            if(k> -35) ht_bar(p,top+14,top+16,cloth);
+            if(k> -35) ht_span(p,top+14,top+16,cloth);
         }
         if(k>9&&k<35) ht_bar(p,143+(k-9)/2,147+(k-9)/2,0x67433b);
     }
@@ -125,10 +147,10 @@ static __attribute__((noinline)) void ht_reader(HtSlice p,int u,int style,int no
         int a=68+nod+(v+3)*(v+3)/33;
         int b=88+nod+v/6;
         if(a>b-3) a=b-3;
-        uint32_t wool=style&2?0x8f3829:0x352334;
-        ht_bar(p,a,b+5,wool);
-        if(v<13) ht_bar(p,a+2,b,style&2?0x512631:0x221b2b);
-        ht_bar(p,a,a+2,v>8?0xe88d38:0x78402c);
+        DxPixel wool=style&2?dx_ink(0x8f3829):dx_ink(0x352334);
+        ht_span(p,a,b+5,wool);
+        if(v<13) ht_pick(p,a+2,b,style&2,0x512631,0x221b2b);
+        ht_pick(p,a,a+2,v>8,0xe88d38,0x78402c);
         if((v+25)%4==1) ht_bar(p,b-3,b+3,0x191522);
         if(v> -20 && v<17 && v%5==0) ht_bar(p,a+3,b-5,0x432736);
         ht_bar(p,b+4,b+6,HT_INK);
@@ -137,7 +159,7 @@ static __attribute__((noinline)) void ht_reader(HtSlice p,int u,int style,int no
     }
     int c=114+k/5+(k>19?(k-19)/2:0);
     ht_bar(p,c,c+7,0x271b29);
-    ht_bar(p,c+2,c+5,style&2?0x6b3831:0x533032);
+    ht_pick(p,c+2,c+5,style&2,0x6b3831,0x533032);
     if(k> -18&&k<22) {
         ht_bar(p,c+6,c+10,0x8e4330);
         ht_bar(p,c+8,c+10,0x41242e);
@@ -147,18 +169,15 @@ static __attribute__((noinline)) void ht_reader(HtSlice p,int u,int style,int no
 
 /* A lit far wall, luggage rail, loop handles and reflected strips of
  * tube light. Keep a broad dark rubber seal on the glass. */
-static __attribute__((noinline)) void ht_window(HtSlice p,int u,int coach,const Dx *s)
+DX_HOT static __attribute__((noinline)) void ht_window(const HtSlice *p,int u,int coach,const Dx *s)
 {
     int bend=ht_round(u,105),a=33+bend,b=166-bend;
     int margin=u<105-u?u:105-u;
-    ht_bar(p,b,b+3,0x99816a);
-    ht_bar(p,a-2,a,HT_TIN);
+    HT_TRIM(p,a-2,HT_EDGE(2,HT_TIN),HT_EDGE(8,HT_BLACK),HT_EDGE(11,0x763325));
+    HT_TRIM(p,b-6,HT_EDGE(6,HT_BLACK),HT_EDGE(9,0x99816a));
     if(margin<4) { ht_bar(p,a,b,HT_BLACK); return; }
-    ht_bar(p,a,a+6,HT_BLACK);
-    ht_bar(p,b-6,b,HT_BLACK);
     a+=6;b-=6;
     if(margin<6) { ht_bar(p,a,b,HT_COPPER); return; }
-    ht_bar(p,a,a+3,0x763325);
     ht_bar(p,a+3,49,0xc96528);
     HT_STRIP(p,49,HT_EDGE(50,HT_GOLD),HT_EDGE(52,HT_CORE),HT_EDGE(54,HT_GOLD),
         HT_EDGE(55,0xc96528),HT_EDGE(60,0xa04322),HT_EDGE(64,HT_MILK),
@@ -191,24 +210,23 @@ static __attribute__((noinline)) void ht_window(HtSlice p,int u,int coach,const 
     /* A fuller car throws a wider pool of amber through the glass.
      * Keep a reading of Weight even between station stops. */
     int spill=s->v[1]+(u*5%43);
-    ht_reflect(&p,58,82,dx_ink(HT_MILK),spill);
-    ht_reflect(&p,128,155,dx_ink(HT_HONEY),spill/3);
+    ht_reflect(p,58,82,dx_ink(HT_MILK),spill);
+    ht_reflect(p,128,155,dx_ink(HT_HONEY),spill/3);
     if(u>=76&&u<80) {
         ht_bar(p,45,161,0x241d2a);
         if(u==79) ht_bar(p,51,160,0x815044);
     }
-    if(u<13||u>91) ht_reflect(&p,a,b,dx_ink(0x34192a),89);
-    int shine=(p.x*37+33)%97;
-    if(shine<4) ht_reflect(&p,a,b,dx_ink(0xffcb7d),31);
-    int band=(p.x*5+87)%146;
-    ht_reflect(&p,a+band/2,a+band/2+8,dx_ink(HT_MILK),22);
-    ht_bar(p,b,b+2,0x675048);
-    ht_bar(p,b+2,b+4,0x231c29);
+    if(u<13||u>91) ht_reflect(p,a,b,dx_ink(0x34192a),89);
+    int shine=(p->x*37+33)%97;
+    if(shine<4) ht_reflect(p,a,b,dx_ink(0xffcb7d),31);
+    int band=(p->x*5+87)%146;
+    ht_reflect(p,a+band/2,a+band/2+8,dx_ink(HT_MILK),22);
+    HT_TRIM(p,b,HT_EDGE(2,0x675048),HT_EDGE(4,0x231c29));
 }
 
 /* Twin leaves slide behind the jambs. Looking through the gap one can
  * see another bench and the fixed brass stanchion down the aisle. */
-static __attribute__((noinline)) void ht_doors(HtSlice p,int u,int opening,uint32_t metal)
+DX_HOT static __attribute__((noinline)) void ht_doors(const HtSlice *p,int u,int opening,DxPixel metal)
 {
     int k=u-59,d=k<0?-k:k,edge=59-d,round=ht_round(u,118);
     int gap=opening/178;
@@ -216,7 +234,7 @@ static __attribute__((noinline)) void ht_doors(HtSlice p,int u,int opening,uint3
     ht_bar(p,23+round,(jamb?26:30)+round,HT_INK);
     ht_bar(p,jamb?245:d<gap?234:237,246,HT_INK);
     if(jamb) {
-        ht_bar(p,26+round,245,edge==1?0x847377:HT_BLACK);
+        ht_pick(p,26+round,245,edge==1,0x847377,HT_BLACK);
         return;
     }
     if(d<gap) {
@@ -233,7 +251,7 @@ static __attribute__((noinline)) void ht_doors(HtSlice p,int u,int opening,uint3
         int yy=203+d/4;
         ht_bar(p,yy,yy+2,HT_COPPER);
         if(d>17&&d<21)ht_bar(p,74,188,0xae4833);
-        if(k> -12 && k< -6)ht_bar(p,35,205,k==-9?HT_MILK:0x6f362b);
+        if(k> -12 && k< -6)ht_pick(p,35,205,k==-9,HT_MILK,0x6f362b);
     } else {
         int j=d-gap;
         ht_bar(p,30+round,j<3?237:32+round,0x282233);
@@ -242,21 +260,21 @@ static __attribute__((noinline)) void ht_doors(HtSlice p,int u,int opening,uint3
             /* The last sliver of window light falls between pixel
              * columns. Carry its coverage into the rubber seal. */
             int edgeLight=(opening%178)*255/178;
-            ht_reflect(&p,34,83,dx_ink(HT_MILK),edgeLight);
-            ht_reflect(&p,83,185,dx_ink(HT_BRICK),edgeLight);
-            ht_reflect(&p,185,222,dx_ink(HT_HONEY),edgeLight);
+            ht_reflect(p,34,83,dx_ink(HT_MILK),edgeLight);
+            ht_reflect(p,83,185,dx_ink(HT_BRICK),edgeLight);
+            ht_reflect(p,185,222,dx_ink(HT_HONEY),edgeLight);
             return;
         }
         if(j<3) return;
         /* The seals and the window cover the centre of each leaf.
          * Stop the metal at their inside edges, even at full zoom. */
         int side=j<7||j>50,glass=j>=10&&j<=45;
-        ht_bar(p,32+round,side?35:glass?58:236,metal);
+        ht_span(p,32+round,side?35:glass?58:236,metal);
         ht_bar(p,33+round,35+round,0x867376);
-        if(side || glass) ht_bar(p,side?233:139,236,metal);
+        if(side || glass) ht_span(p,side?233:139,236,metal);
         ht_bar(p,233,234,0x896f6a);
         if(side) {
-            ht_bar(p,35,233,j==4||j==51?0xa48670:0x372d39);
+            ht_pick(p,35,233,j==4||j==51,0xa48670,0x372d39);
             return;
         }
         ht_bar(p,225,226,0x94796b);
@@ -275,8 +293,8 @@ static __attribute__((noinline)) void ht_doors(HtSlice p,int u,int opening,uint3
                     HT_EDGE(89,HT_HONEY),HT_EDGE(94,0x54252c),HT_EDGE(120,0x241f31),
                     HT_EDGE(125,0x54252c),HT_EDGE(137,HT_HONEY));
                 ht_bar(p,137,b-4,0xaa4923);
-                if(j%19<4)ht_bar(p,a+8,b-4,j%19==1?HT_GOLD:0x683029);
-                if(j<17||j>38)ht_reflect(&p,a+4,b-4,dx_ink(0x321e26),127);
+                if(j%19<4)ht_pick(p,a+8,b-4,j%19==1,HT_GOLD,0x683029);
+                if(j<17||j>38)ht_reflect(p,a+4,b-4,dx_ink(0x321e26),127);
                 ht_bar(p,b-3,b-2,0x674230);
             }
         }
@@ -286,17 +304,17 @@ static __attribute__((noinline)) void ht_doors(HtSlice p,int u,int opening,uint3
             ht_bar(p,154,157,0xd09c69);
             if(j%3)ht_bar(p,159,161,HT_INDIGO);
         }
-        if(j==32||j==33)ht_reflect(&p,164,224,dx_ink(HT_CORE),21);
+        if(j==32||j==33)ht_reflect(p,164,224,dx_ink(HT_CORE),21);
     }
 }
-static int ht_light(int x,int c,int w)
+DX_HOT static int ht_light(int x,int c,int w)
 {
     int d=x>c?x-c:c-x;
     return d>=w?0:((w-d)*127/w);
 }
-static void ht_slice(const Dx *s,HtSlice p,int travel,int doors)
+DX_HOT static void ht_slice(const Dx *s,const HtSlice *p,int travel,int doors)
 {
-        int x=p.x;
+        int x=p->x;
         int w=x*HT_VX/(HT_VX-x)+travel+1024;
         int u=w&255,coach=(w>>8)&3;
         unsigned n=dx_rand(w&1023);
@@ -308,37 +326,40 @@ static void ht_slice(const Dx *s,HtSlice p,int travel,int doors)
         /* The ribbed shade reflected in the steel is on the platform.
          * Keep that grain still while rivets, chips and doors pass. */
         int bounce=beam/2+((dx_rand(x)>>7)&31);
-        uint32_t steel=dx_mix(0x494050,0xebb168,bounce);
-        uint32_t rim=dx_mix(0x7a716d,HT_MILK,beam+28);
+        DxPixel steel=dx_ink(dx_mix(0x494050,0xebb168,bounce));
+        DxPixel rim=dx_ink(dx_mix(0x7a716d,HT_MILK,beam+28));
         HT_STRIP(p,0,HT_EDGE(3,HT_BLACK),HT_EDGE(8,HT_SHADE));
-        ht_bar(p,249,267,HT_BLACK);
+        HT_STRIP(p,249,HT_EDGE(251,HT_BLACK),HT_EDGE(256,HT_TIN),
+            HT_EDGE(257,HT_BLACK),HT_EDGE(258,0x635258),HT_EDGE(267,HT_BLACK));
         /* Every window covers rows 42..156, even in the rounded
          * corners. Leave that steel and the doorway unpainted. */
         int bay=u<115 || u>=239;
-        ht_bar(p,8,u<106?42:bay?247:32,steel);
-        if(u<106 || !bay)ht_bar(p,u<106?157:245,247,steel);
+        ht_span(p,8,u<106?42:bay?247:32,steel);
+        if(u<106 || !bay)ht_span(p,u<106?157:245,247,steel);
         ht_bar(p,10,11,HT_FOG);
         HT_STRIP(p,12,HT_EDGE(18,HT_TIN),HT_EDGE(22,HT_INK));
-        ht_bar(p,22,23,rim);
+        ht_span(p,22,23,rim);
         ht_bar(p,24,28,HT_SHADE);
         if(u%8==3)ht_bar(p,11,13,HT_BLACK);
         if(bay) {
-            ht_bar(p,174,193,HT_WINE);
-            ht_bar(p,177,191,dx_mix(0x843020,0xff9739,beam+s->v[1]));
-            ht_bar(p,177,179,0xf68832);
-            ht_bar(p,192,193,rim);
-            /* Scale never exceeds one pixel per row. Walk the six
-             * ribs together and skip edges that collapse at distance. */
-            DxPixel band[8]={dx_ink(HT_SHADE),dx_ink(HT_SHADE),dx_ink(HT_SHADE),
-                             dx_ink(rim),dx_ink(steel),dx_ink(HT_TIN),dx_ink(HT_TIN),dx_ink(steel)};
-            unsigned edge=198*p.scale+p.origin;
-            for(unsigned j=0;j<48;j++) {
-                unsigned y=edge>>20;
-                edge+=p.scale;
-                if(y<(edge>>20))dx_scratch.train[y]=band[j&7];
+            HT_STRIP(p,174,HT_EDGE(177,HT_WINE),HT_EDGE(179,0xf68832),HT_EDGE(193,HT_WINE));
+            ht_bar(p,179,191,dx_mix(0x843020,0xff9739,beam+s->v[1]));
+            ht_span(p,192,193,rim);
+            /* Scale never exceeds one pixel per row. Walk the six ribs
+             * together. Where edges collapse at distance the last one
+             * stays. The row below the ribs keeps its steel. */
+            DxPixel shade=dx_ink(HT_SHADE),tin=dx_ink(HT_TIN);
+            DxPixel *to=p->to,*foot=to+ht_y(*p,246),keep=*foot;
+            unsigned scale=p->scale,edge=198*scale+p->origin;
+#define HT_RIB(ink) to[edge>>20]=ink; edge+=scale
+            for(int j=6;j;j--) {
+                HT_RIB(shade); HT_RIB(shade); HT_RIB(shade); HT_RIB(rim);
+                HT_RIB(steel); HT_RIB(tin); HT_RIB(tin); HT_RIB(steel);
             }
+#undef HT_RIB
+            *foot=keep;
             if(u<106) ht_window(p,u,coach,s);
-            if(u>=107&&u<114&&u%3==0) ht_bar(p,29,246,u==108?HT_SHADE:rim);
+            if(u>=107&&u<114&&u%3==0) ht_span(p,29,246,u==108?dx_ink(HT_SHADE):rim);
             if(u>=245&&u<252) {
                 ht_bar(p,99,137,HT_INK);
                 for(int j=0;j<7;j++)ht_bar(p,101+j*5,103+j*5,HT_FOG);
@@ -346,24 +367,22 @@ static void ht_slice(const Dx *s,HtSlice p,int travel,int doors)
             if(u==254)ht_bar(p,9,246,HT_BLACK);
             if((n&15)==0) ht_bar(p,171,174,HT_INK);
         } else if(u>=118&&u<=236) ht_doors(p,u-118,doors,steel);
-        else ht_bar(p,23,245,u==116||u==238?rim:HT_SHADE);
-        ht_bar(p,247,249,rim);
-        ht_bar(p,251,256,HT_TIN);
-        ht_bar(p,257,258,0x635258);
+        else ht_span(p,23,245,u==116||u==238?rim:dx_ink(HT_SHADE));
+        ht_span(p,247,249,rim);
         if(beam>62) {
-            ht_reflect(&p,7,28,dx_ink(HT_GOLD),beam-24);
-            ht_reflect(&p,27,167,dx_ink(HT_HONEY),beam/3);
-            ht_reflect(&p,168,249,dx_ink(HT_HONEY),beam-56);
+            ht_reflect(p,7,28,dx_ink(HT_GOLD),beam-24);
+            ht_reflect(p,27,167,dx_ink(HT_HONEY),beam/3);
+            ht_reflect(p,168,249,dx_ink(HT_HONEY),beam-56);
         }
         if(beam>91||s->hit>80) {
             int spec=dx_clamp(beam-88,0,39);
-            ht_reflect(&p,8,17,dx_ink(HT_CORE),4*spec);
-            ht_reflect(&p,174,243,dx_ink(HT_GOLD),(spec*(64+s->v[3]))/62);
-            if(s->hit>80) ht_reflect(&p,61,95,dx_ink(HT_MILK),(s->hit-80)/2);
+            ht_reflect(p,8,17,dx_ink(HT_CORE),4*spec);
+            ht_reflect(p,174,243,dx_ink(HT_GOLD),(spec*(64+s->v[3]))/62);
+            if(s->hit>80) ht_reflect(p,61,95,dx_ink(HT_MILK),(s->hit-80)/2);
         }
         if(n%3==1) {
             int h=(n>>8)%79+166;
-            ht_bar(p,h,h+1+(n&1),n&16?rim:HT_SHADE);
+            ht_span(p,h,h+1+(n&1),n&16?rim:dx_ink(HT_SHADE));
         }
 }
 
@@ -378,7 +397,7 @@ static void ht_car(const Dx *s,int travel,int doors)
         if(b<=dx_y0)continue;
         int start=a>dx_y0?a:dx_y0;
         int bottom=b<dx_y1?b:dx_y1;
-        ht_slice(s,p,travel,doors);
+        ht_slice(s,&p,travel,doors);
         DxPixel *src=dx_scratch.train+start;
         for(int y=start;y<bottom;y++) dx_row(y)[x]=*src++;
     }
@@ -389,7 +408,8 @@ static void ht_car(const Dx *s,int travel,int doors)
 static void ht_platform(const Dx *s,int travel)
 {
     if(!dx_clip(HT_VY,240-HT_VY)) return;
-    dx_grad(0,HT_VY,240,118,0x16131f,0x3b3343);
+    DX_PAINT(0,HT_VY,
+        DX_GRAD(0,0,240,118,0x16131f,0x3b3343));
     for(int y=dx_clamp(dx_y0,HT_VY,240);y<dx_y1;y++) {
         int d=y-HT_VY;
         int x=HT_VX-d*10/7;
@@ -453,7 +473,8 @@ static void ht_platform(const Dx *s,int travel)
 static void ht_ceiling(const Dx *s)
 {
     if(!dx_clip(0,123))return;
-    dx_grad(0,0,240,123,0x161423,0x090b17);
+    DX_PAINT(0,0,
+        DX_GRAD(0,0,240,123,0x161423,0x090b17));
     static const uint8_t girder[]={4,39,63,78,89,97,103,107,111,114,116,118};
     for(int i=0;i<12;i++) {
         int y=girder[i],h=1+(120-y)/9;
@@ -510,12 +531,14 @@ static void ht_ceiling(const Dx *s)
  * fixed to the platform side, catching the copper of the painted web. */
 static void ht_column(void)
 {
-    dx_grad(215,0,25,240,0x221e2b,0x744141);
+    if(!dx_near(207,36))return;
+    DX_PAINT(0,0,
+        DX_GRAD(215,0,25,240,0x221e2b,0x744141));
     for(int x=215;x<240;x++) {
         int z=x-HT_VX;
         int a=HT_VY-z*5/2,b=HT_VY+z*5/3;
-        dx_box(x,a-5,1,5,HT_INK);
-        dx_box(x,a-2,1,2,0x84442f);
+        DX_PAINT(x,a-5,
+            DX_BOX(0,0,1,5,HT_INK),DX_BOX(0,3,1,2,0x84442f));
         dx_box(x,a,1,b-a,dx_mix(0x5c3738,0xffd490,(x-214)*8));
         dx_box(x,HT_VY-z/2,1,z/3,HT_INDIGO);
         dx_box(x,b,1,5,HT_BLACK);
@@ -530,20 +553,17 @@ static void ht_column(void)
         int x=j&1?232:224;
         dx_line(x,HT_VY+n*(x-194)/45,x,HT_VY+(n+18)*(x-194)/45,0x754143);
     }
-    dx_box(178,0,39,226,HT_BLACK);
     DX_PAINT(0,0,
-        DX_BOX(179,0,35,223,0x472537),DX_BOX(181,0,32,216,0x833527),
-        DX_BOX(181,0,4,216,0xb24422),DX_BOX(182,0,1,216,0xf18b3a));
-    dx_box(186,0,2,215,HT_WINE);
-    DX_PAINT(0,0,
+        DX_BOX(178,0,39,226,HT_BLACK),DX_BOX(179,0,35,223,0x472537),
+        DX_BOX(181,0,32,216,0x833527),DX_BOX(181,0,4,216,0xb24422),
+        DX_BOX(182,0,1,216,0xf18b3a),DX_BOX(186,0,2,215,HT_WINE),
         DX_BOX(188,0,17,215,0xa13c22),DX_BOX(206,0,3,215,0x632029),
         DX_BOX(210,0,2,215,0x2b1b2b),DX_BOX(213,0,1,215,0x95472a));
     for(int j=0;j<2;j++) {
         int y=101+14*j;
-        dx_box(181,y,32,9,0xe5a461);
-        dx_box(187,y,18,8,0xffda94);
-        dx_box(206,y,5,9,0x9f6247);
-        dx_box(181,y,6,1,HT_MILK);
+        DX_PAINT(0,y,
+            DX_BOX(181,0,32,9,0xe5a461),DX_BOX(187,0,18,8,0xffda94),
+            DX_BOX(206,0,5,9,0x9f6247),DX_BOX(181,0,6,1,HT_MILK));
     }
     for(int i=0;i<254;i++) {
         unsigned n=dx_rand(i+9140);
@@ -554,21 +574,16 @@ static void ht_column(void)
     for(int j=0;j<8;j++) for(int i=0;i<2;i++) {
         int x=i?203:190,y=9+27*j;
         if(y>95&&y<128)continue;
-        dx_disc(x+1,y+1,2,0x471e22);
-        dx_disc(x,y,2,0x733023);
-        dx_box(x-1,y-1,2,1,0xe98b3c);
-        dx_px(x-1,y,HT_COPPER);
+        DX_PAINT(x-1,y-1,
+            DX_DISC(2,2,2,0x471e22),DX_DISC(1,1,2,0x733023),DX_BOX(0,0,2,1,0xe98b3c),
+            DX_PX(0,1,HT_COPPER));
     }
-    dx_wash(178,0,39,38,HT_INK,112);
-    dx_wash(177,184,40,30,HT_BLACK,76);
-    dx_box(178,204,38,8,HT_WINE);
-    dx_box(180,205,32,2,0xa24a2a);
-    dx_box(177,212,41,11,0x2f1d2c);
-    dx_box(177,213,35,2,0x78312c);
-    dx_box(174,222,46,7,HT_BLACK);
-    dx_box(174,222,42,1,0x763628);
-    dx_line(174,229,209,237,0x693538);
-    dx_wash(181,229,36,11,0x8e3328,73);
+    DX_PAINT(0,0,
+        DX_WASH(178,0,39,38,HT_INK,112),DX_WASH(177,184,40,30,HT_BLACK,76),
+        DX_BOX(178,204,38,8,HT_WINE),DX_BOX(180,205,32,2,0xa24a2a),
+        DX_BOX(177,212,41,11,0x2f1d2c),DX_BOX(177,213,35,2,0x78312c),
+        DX_BOX(174,222,46,7,HT_BLACK),DX_BOX(174,222,42,1,0x763628),
+        DX_LINE(174,229,209,237,0x693538),DX_WASH(181,229,36,11,0x8e3328,73));
 }
 
 static int ht_motion(const Dx *s,int *doors)
@@ -592,7 +607,7 @@ static void dx_homeundercity(const Dx *s)
         ht_platform(s,travel);
         ht_column();
         /* A solid backing under the carriage costs one run per row. */
-        for(int x=0;x<178;x++) {
+        for(int x=dx_clamp(dx_x0,0,178);x<178&&x<dx_x1;x++) {
             HtSlice column=ht_column_at(x);
             int top=ht_y(column,0);
             dx_box(x,top,1,ht_y(column,267)-top,HT_BLACK);
@@ -602,6 +617,9 @@ static void dx_homeundercity(const Dx *s)
     ht_car(s,travel,doors);
     dx_glow(188,59,26,55,0xf5752a,31+s->meter[3]/3);
 }
+#undef HT_TRIM
+#undef HT_STRIP_AT
+#undef ht_pick
 #undef HT_EDGE
 #undef HT_STRIP
 #undef ht_bar

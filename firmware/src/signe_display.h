@@ -6,34 +6,33 @@
 #include "signe_lcd.h"
 #endif
 enum { SA_TILE=8, SA_COLS=240/SA_TILE, SA_GROUPS=SA_ROWS/SA_TILE,
-       SA_LAMPS=40*48, SA_TICKS=235200 };
+       SA_TICKS=235200, SA_FINE=2 };
 static uint32_t sa_seen[240/SA_TILE][SA_COLS]
 #ifdef FM1_DEVICE
     __attribute__((section(".pool"),aligned(4)))
 #endif
     ;
 static struct {
-    unsigned rows[200/SA_TILE];
+    unsigned rows[SA_ROWS/SA_FINE];
     uint32_t cost[4],bulbs;
     uint16_t origin;
     uint8_t x,y,w,groups,platform,stride;
-    uint8_t valid,make,force,ready,failed,tint;
+    uint8_t valid,make,force,ready,failed,tint; /* ready: first dirty row or column, plus one */
     uint8_t scene,page,values[5],mute,midi_cue;
     uint8_t dials,focus,resume,foreground,patches,paving,flight,scored;
     /* Places still owed to this strip, then to every strip of this
      * picture. Bit 4 is the highlighted window, painted last. */
     uint8_t slivers,todo,cursor,street,empty;
+    uint8_t sun,bridge;
+    int8_t sway;
+    uint8_t rail; /* One of the carriage's upright strips, from 1. */
+    uint8_t fine,tall; /* Number of fine strips at the foot of this view
+                        * and the number of rows per key in this strip. */
 } sa_draw;
-static unsigned sa_row_stride(void) { return sa_draw.stride?sa_draw.stride:sa_draw.w; }
+static inline __attribute__((always_inline)) unsigned sa_row_stride(void) { return sa_draw.stride?sa_draw.stride:sa_draw.w; }
 #include "signe_platform.h"
 #include "signe_cuts.h"
 #include "signe_deck.h"
-/* The queue owns its copy of every pixel. The next strip may be drawn
- * as soon as the last window has been published. Its first window must
- * wait until the previous picture has actually arrived on the LCD. */
-static struct {
-    unsigned start,peak,ticks,pixels,bursts,force,cost[4],room;
-} sa_flight;
 static void sa_trial_frame(unsigned now);
 
 #ifdef FM1_DEVICE
@@ -41,9 +40,51 @@ static void sa_trial_frame(unsigned now);
 #else
 #define SA_TIME() (fm1_ms*24000u)
 #endif
+/* The foreground's own time, without the audio blocks that interrupted
+ * it. A block can end between the two readings, so read the pair again. */
+static unsigned sa_own(void)
+{
+#ifdef FM1_DEVICE
+    unsigned spent,now;
+    do { spent=fm1_audio_spent; now=fm1_ticks(); } while(spent!=fm1_audio_spent);
+    return now-spent;
+#else
+    return SA_TIME();
+#endif
+}
+/* What every strip lately cost, in sixteenths of a millisecond of the
+ * foreground's own time. A picture takes on another strip of scenery
+ * when it and the score fit, allowing 3.5 ms to send the last pixels.
+ * Finish a room that fits in 16 ms even if the score will be a little
+ * late. Splitting it would cost another score and delay the next room. */
+enum { SA_PACE=1500, SA_FRAME=316800, SA_WHOLE=384000 };
+static uint8_t sa_pace[SA_BANDS];
+static void sa_keep_pace(unsigned b,unsigned own)
+{
+    unsigned now=own/SA_PACE+1,was=sa_pace[b];
+    if(now>255)now=255;
+    sa_pace[b]=now>=was?now:was-((was-now+3)>>2);
+}
+static int sa_no_room(unsigned b)
+{
+    unsigned need=(sa_pace[b]+sa_pace[SA_BANDS-1])*SA_PACE,now=SA_TIME(),rest=0;
+    for(unsigned k=b;k<SA_BANDS;k++)rest+=sa_pace[k]*SA_PACE;
+    unsigned drawn=now-sa_timing.start,gone=now-sa_timing.done;
+    if(sa_flight.pixels)gone=0;
+    else if(gone>drawn)gone=drawn;
+#ifdef FM1_DEVICE
+    /* The audio takes its share of the wall clock meanwhile. */
+    unsigned load=(fm1_audio_metrics.load_q6>>FM1_AUDIO_LOAD_SHIFT)>>10,half=FM1_AUDIO_HALF_TICKS>>10;
+    if(load>half-16)load=half-16;
+    need=need/(half-load)*half;
+    rest=rest/(half-load)*half;
+#endif
+    return drawn>=36000u && gone+need>SA_FRAME && gone+rest>SA_WHOLE;
+}
 static int sa_waiting(void)
 {
 #ifdef FM1_DEVICE
+    if(sa_pop!=sa_push)sa_lcd_hurry();
     if(sa_pop!=sa_push) {
         if((int32_t)(fm1_ms-sa_ack)<24)return 1;
         /* The longest DMA is under 6 ms. Recover through the LCD's
@@ -59,7 +100,7 @@ static int sa_waiting(void)
     return sa_pop!=sa_push;
 }
 
-/* The pot needs at most 3514 pixels of edge storage per strip. The
+/* The pot needs at most 3522 pixels of edge storage per strip. The
  * remaining space holds opaque runs of wood. Build them in the same
  * scratch strip before restoring the plate, once per spoon angle. */
 enum { SA_RIM=3600, SA_WOOD=3072 };
@@ -114,7 +155,7 @@ enum { SA_REFLECTION=HP_ROAD_END-200 };
 static __attribute__((noinline)) unsigned sa_store_foot(Dx *p,int page,int street)
 {
     static unsigned shade;
-    unsigned key=sa.notes==2 && !sg.guide?p->v[4]+1:0;
+    unsigned key=sa.notes==2 && !sg.guide?(sa_score_light()<<8)|(p->v[4]+1):0;
     if(sg.cue && key!=shade)key=0;
     if(sa_draw.make)sa_foot=*p;
     if(!sa_draw.make && (!shade || shade==key)) {
@@ -125,7 +166,7 @@ static __attribute__((noinline)) unsigned sa_store_foot(Dx *p,int page,int stree
         sa_foot.pass=street?DX_PLATE:DX_ALL;
         dx_layers(sa.scene,page,&sa_foot,cv_px,200,SA_ROWS);
     }
-    if(key)sa_shade_rows(key-1,street?SA_REFLECTION:0,SA_ROWS);
+    if(key)sa_shade_rows(p->v[4],street?SA_REFLECTION:0,SA_ROWS);
     shade=key;
     /* A new encoded length also moves the beginning of the cuts. */
     memset(sa_cut,0,sizeof sa_cut);
@@ -186,7 +227,7 @@ static void sa_edit_band(unsigned y)
  * less room than a whole picture. A sliver that does not fit is painted
  * again, as before. */
 enum { SA_HEARTH=24*24, SA_COTTAGE=SA_HEARTH+40*64, SA_SLIVERS=14*1024,
-       SA_SHEET=SA_CAPACITY/2-SA_HEARTH-SA_SLIVERS };
+       SA_SHEET=SA_CAPACITY/2-SA_SLIVERS };
 static struct { uint16_t at[SG_SCENES*SA_STRIPS],end,tempo; uint8_t here; } sa_sheet;
 static void sa_kept_sliver(unsigned place,unsigned y)
 {
@@ -203,18 +244,8 @@ static void sa_kept_sliver(unsigned place,unsigned y)
     *at=sa_sheet.end;
     sa_sheet.end=end-sa_backing;
 }
-/* The ENV window only shows columns 17..159 of UNDERCITY. The
- * carriage covers the gap between the ceiling and the paving, and
- * the pulsing lamp lies entirely outside the crop. Keep the two
- * exposed corners when first painting each horizontal strip. */
-enum { SA_ROOF=100, SA_FLOOR=148, SA_PAVING=SA_WINDOW/2,
-       SA_CORNERS=SA_WINDOW*SA_ROOF+(200-SA_FLOOR)*SA_PAVING,
-       SA_ENV_X=240-SA_WINDOW, SA_ENV_COLS=SA_WINDOW/SA_TILE,
-       SA_ENV_KEYS=SA_ENV_COLS*(200/SA_TILE) };
-/* At the far edge of the crop the train still covers rows 100..147.
- * Store the second set of tile keys between the paving and the slivers. */
 _Static_assert(SA_CORNERS+2*SA_ENV_KEYS<=SA_SHEET,"Keep the ENV slivers");
-_Static_assert(SA_CORNERS%2==0,"Align the ENV tile keys");
+_Static_assert(SA_CORNERS%2==0 && SA_HOME_RAIL%2==0,"Align the keys");
 static void sa_keep_corners(unsigned y)
 {
     for(unsigned j=0;j<SA_ROWS;j++) {
@@ -226,44 +257,12 @@ static void sa_keep_corners(unsigned y)
     }
     sa_plate_offset[SA_STRIPS]=2*SA_CORNERS;
 }
-/* The nearest columns are the tallest. Send a short leading
- * strip so the LCD can start while the next windows are drawn. */
-static const uint8_t sa_train_edge[SA_STRIPS+1]={0,16,48,88,120,SA_WINDOW};
-/* Paint each passenger column once, instead of drawing the same
- * carriage up to five times and discarding all but forty rows. */
-static void sa_train_window(unsigned b)
+/* A filter is constant over a picture. Check the original ink before
+ * applying it. Only pixels going to the wire need a blend. */
+static void sa_tint(void)
 {
-    unsigned first=sa_train_edge[b],w=sa_train_edge[b+1]-first;
-    sa_draw.x=sa_place_x(sa.scene)+first;
-    sa_draw.w=w;
-    /* Both edges converge towards the right. The first column covers
-     * the greatest height of this strip. Round out to complete LCD
-     * tiles. The first picture and any new tint repaint the full crop. */
-    HtSlice near=ht_column_at(sa_window_from[SG_TRAIN]+first);
-    unsigned begin=ht_y(near,0)/SA_TILE*SA_TILE;
-    unsigned end=(ht_y(near,267)+SA_TILE-1)/SA_TILE*SA_TILE;
-    if(end>200)end=200;
-    sa_draw.y=begin;
-    sa_draw.groups=(end-begin)/SA_TILE;
-    Dx *p=&sa_picture;
-    unsigned filter=p->v[4],weight=(dx_filter_depth(filter)+4)>>3;
+    unsigned filter=sa_picture.v[4],weight=(dx_filter_depth(filter)+4)>>3;
     if(weight)sa_draw.tint=weight|(filter<63?8:0);
-    int doors,travel=ht_motion(p,&doors);
-    for(unsigned k=0;k<w;k++) {
-        unsigned x=first+k;
-        if(x==SA_WINDOW-1) {
-            for(unsigned y=begin;y<end;y++)cv_px[(y-begin)*w+k]=swap16(SG_INK);
-            continue;
-        }
-        HtSlice slice=ht_column_at(sa_window_from[SG_TRAIN]+x);
-        unsigned top=ht_y(slice,0),bottom=ht_y(slice,267);
-        if(bottom>200)bottom=200;
-        ht_slice(p,slice,travel,doors);
-        unsigned y=begin;
-        for(;y<top;y++)cv_px[(y-begin)*w+k]=sa_backing[SA_WINDOW*y+x];
-        for(;y<bottom;y++)cv_px[(y-begin)*w+k]=dx_scratch.train[y];
-        for(;y<end;y++)cv_px[(y-begin)*w+k]=sa_backing[SA_CORNERS-(200-y)*SA_PAVING+x-SA_PAVING];
-    }
 }
 /* The clean tiles under the Hudson chimney, sill and hearth, then
  * both rows of Porter lamps. A longer plate takes precedence. */
@@ -272,15 +271,28 @@ static const struct { uint8_t x,from,w,h; uint16_t back; } sa_patch[]={
     {40,0,40,16,SA_HEARTH+40*16}, {128,0,24,24,SA_HEARTH},
     {0,32,40,8,SA_LAMPS}, {0,0,40,40,40*40}
 };
-/* The intervals in which the sparrow can leave these tiles on the
- * way out and back. The host checks the entire flight against them. */
+/* The sparrow can cross the edges of a tile on the way out and
+ * back. The host compares both complete flights to an uncropped draw. */
 static int sa_crossing(unsigned b,unsigned t)
 {
-    static const uint16_t path[4][4]={
-        {466,600,909,910}, {423,502,898,995}, {420,423,958,998}, {0,0,0,0}
+    static const uint16_t path[][4]={
+        {466,600,909,910}, {423,502,898,995}, {420,423,958,998}, {0,0,0,0},
+        /* Porter. Each strip must erase the last position once. */
+        {688,800,1024,1184}, {640,792,1160,1224}, {616,672,1200,1584}
     };
     const uint16_t *at=path[b];
     return (t>=at[0] && t<at[1]) || (t>=at[2] && t<at[3]);
+}
+/* The beach on ENV. Making the fourth strip takes 27 whole rows beside
+ * the plate, to tell the camp from the sand. What stays is the camp's own
+ * pixels at the near end. The last strip of the plate goes after them. */
+static void sa_after_camp(void)
+{
+    const uint16_t *run=DX_MASK+HDSEA_RUNS;
+    unsigned at=sa_plate_limit/2+2*HDSEA_RUNS+HDSEA_CAB;
+    for(;*run;run+=2)at+=*run;
+    sa_plate_offset[4]=2*at;
+    sa_word_limit=2*SA_SHEET;
 }
 static void sa_open_band(unsigned y)
 {
@@ -290,7 +302,7 @@ static void sa_open_band(unsigned y)
     sa_draw.y=y;
     sa_draw.w=240;
     sa_draw.groups=SA_GROUPS;
-    sa_draw.tint=0;
+    sa_draw.tint=sa_draw.rail=0;
     unsigned b=y/SA_ROWS;
     if(sa.browse) {
         /* The LCD keeps each sliver. Send one narrow window per place,
@@ -314,7 +326,9 @@ static void sa_open_band(unsigned y)
         sa_draw.slivers=0;
         if(sa.scene==SG_TRAIN && !sa_draw.make) {
             unsigned started=SA_TIME();
-            sa_train_window(b);
+            sa_open_rail(SA_RAILS+b);
+            sa_tint();
+            sa_paint_cars(&sa_picture);
             sa_draw.cost[1]+=SA_TIME()-started;
             return;
         }
@@ -344,21 +358,40 @@ static void sa_open_band(unsigned y)
      * whole strip once when it leaves, including its old position. */
     int porter=sa.page==SG_HOME && sa.scene==SG_PORTER;
     unsigned wing=sa_picture.t&2047;
-    int flying=porter && ((wing>=608 && wing<800) || (wing>=1024 && wing<1248));
+    int flying=porter && !b && sa_crossing(4,wing);
     int lamps=porter && (b==1 || b==2);
-    if(lamps && b==1) {
+    int desk=sa.page==SG_MIX && sa.scene==SG_PORTER;
+    if((lamps && b==1) || (desk && !b)) {
         unsigned lit=0;
         for(int i=0;i<4;i++)lit=(lit<<8)|sa_picture.meter[i];
-        int clear=!flying && !(wing>=1248 && wing<1600);
-        sa_draw.street=0;
-        if(clear && !sa_draw.make && !sa_draw.dials && sa_draw.bulbs!=~0u) {
-            /* ENV's window begins beyond the lamps. */
-            if(sa.browse || sa_draw.bulbs==lit)sa_draw.street=2;
-            else if(sa_plate_limit==SA_CAPACITY-2*SA_LAMPS)sa_draw.street=1;
+        if(desk) {
+            /* The plant moves every eight ticks and the reflection in
+             * the meters every sixteen. The needles and their lamps
+             * respond independently. Only a turn affects rows 160..199. */
+            int sway=mp_sway(sa_picture.t);
+            uint8_t sun=sa_picture.t>>4;
+            sa_draw.bridge=(sway!=sa_draw.sway?15:0)|(sun!=sa_draw.sun?6:0)|(lit!=sa_draw.bulbs?14:0);
+            sa_draw.sway=sway;
+            sa_draw.sun=sun;
+            sa_draw.bulbs=lit;
+        } else {
+            sa_draw.street=0;
+            if(!sa_draw.make && !sa_draw.dials) {
+                /* ENV's window begins beyond the lamps. */
+                if(sa.browse || sa_draw.bulbs==lit)sa_draw.street=2;
+                else if(sa_plate_limit==SA_CAPACITY-2*SA_LAMPS)sa_draw.street=1;
+            }
+            sa_draw.bulbs=lit;
         }
-        sa_draw.bulbs=clear?lit:~0u;
     }
-    int quiet=0;
+    int lamp_mode=0;
+    if(lamps) {
+        unsigned bit=1u<<b;
+        int crossing=sa_crossing(4+b,wing);
+        if(!crossing && !(sa_draw.flight&bit))lamp_mode=sa_draw.street;
+        sa_draw.flight=(sa_draw.flight&~bit)|(crossing?bit:0);
+    }
+    int quiet=desk && b<5 && !(sa_draw.bridge&(1u<<b)) && (b || (!sg.cue && !sa_draw.midi_cue));
     if(porter && b==4) {
         int empty=sa_picture.playing && !sa_picture.road;
         quiet=empty && sa_draw.empty;
@@ -366,7 +399,7 @@ static void sa_open_band(unsigned y)
     }
     if(!sa_draw.make && !sa_draw.dials) {
         int wheel=sa.page==SG_LFO;
-        if((lamps && sa_draw.street==2) || quiet ||
+        if(lamp_mode==2 || quiet ||
            (y==160 && (wheel || (sa.page==SG_HOME && sa.scene==SG_WOODS))) ||
            (!y && !sg.cue && !sa_draw.midi_cue &&
             (wheel || (porter && !flying) || (sa.page==SG_HOME && sa.scene==SG_SURF)))) {
@@ -394,7 +427,7 @@ static void sa_open_band(unsigned y)
      * count. Remember 0 for bare scenery, 1..4 for the lit beat and
      * 5 for a moving score. A shelf can owe us the entire lower edge. */
     if(fixed || (b==5 && sa_draw.platform)) {
-        unsigned mark=sa.notes==1?1+((sg.pos>>2)&3):sa.notes?5:0;
+        unsigned mark=sa.names?5:sa.notes==1?1+((sg.pos>>2)&3):sa.notes?5:0;
         int held=mark<5 && sa_draw.scored==mark;
         sa_draw.scored=mark;
         if(held && !sa_deck.owed && !sa_draw.make && !sa_draw.dials) {
@@ -417,7 +450,7 @@ static void sa_open_band(unsigned y)
      * intact when its dithered sand leaves room for a raw strip. */
     uint16_t *exposure=sa_backing+sa_plate_limit/2-SA_PIXELS;
     int woods=sa.page==SG_HOME && sa.scene==SG_WOODS && !sa.browse && b<4;
-    int crop=lamps && sa_draw.street==1;
+    int crop=lamp_mode==1;
     if(woods) {
         /* Clear the old silhouette even when the clock jumps ahead. */
         unsigned bit=1u<<b;
@@ -447,6 +480,7 @@ static void sa_open_band(unsigned y)
             sa_draw.failed=1;
             ++sa_timing.failed;
         }
+        if(sa.browse && sa.scene==SG_SURF && b==3)sa_after_camp();
     } else if(!vertical) {
         sa_restore_band(b,pixels);
     }
@@ -487,9 +521,7 @@ static void sa_open_band(unsigned y)
             shaded=1;
         }
     }
-    /* A filter is constant over a picture. Check the original ink
-     * before applying it. Only pixels going to the wire need a blend.
-     * Feedback and the guide go over the wash. The ribbon can combine
+    /* Feedback and the guide go over the filter's wash. The ribbon can combine
      * its two shades with the wash in its component tables instead. */
     unsigned filter=p->v[4],ribbon=64;
     /* The filter is a dependency of the platform plate. Keep the
@@ -498,21 +530,18 @@ static void sa_open_band(unsigned y)
         if(!sa_draw.paving) {
             sa_under_notes(filter);
             memcpy(sa_backing+SA_PIXELS,cv_px,2*SA_PIXELS);
-            sa_draw.paving=1;
+            sa_draw.paving=sa_score_light();
         }
         shaded=1;
     }
-    if(sg.guide || (sg.cue && !y) || (y==200 && sa.notes==1)) {
+    if(sg.guide || (sg.cue && !y) || (y==200 && sa.notes!=2 && (sa.notes || sa.names))) {
         /* A strip that came from the plate has not aimed the canvas. */
         dx_canvas=pixels;
         dx_strip(p,y,SA_ROWS);
         dx_wash(0,y,240,SA_ROWS,dx_filter_ink(filter),dx_filter_depth(filter));
     } else {
         if(y==200 && sa.notes==2)ribbon=shaded?SA_SHADED:filter;
-        else {
-            unsigned weight=(dx_filter_depth(filter)+4)>>3;
-            if(weight)sa_draw.tint=weight|(filter<63?8:0);
-        }
+        else sa_tint();
     }
     p->pass=DX_ALL;
     ds_carved=0;
@@ -538,6 +567,33 @@ static void sa_open_band(unsigned y)
     sa_draw.cost[2]+=SA_TIME()-then;
 }
 
+/* Thin changes need only two rows of a tile. Start at the foot so the
+ * sky or a whole scene can keep its usual eight. At a score turn the
+ * finer grid saves sending clean rows between the two new bars.
+ * Extra keys sit before the plate. On ENV only the moving window
+ * needs them. The carriage and the food use the room themselves. */
+static unsigned sa_fine_bands(void)
+{
+    if(sa.browse)return sa.scene==SG_SURF?SA_STRIPS:0;
+    if(sg.guide)return 0;
+    if(sa.page==SG_MIX && sa.scene!=SG_PORTER)return SA_BANDS;
+    if(sa.page==SG_LFO)return 1;
+    if(sa.page!=SG_HOME)return 0;
+    if(sa.scene==SG_SURF)return SA_BANDS-1;
+    return sa.scene==SG_PORTER || sa.scene==SG_WOODS;
+}
+static unsigned sa_fine_keys(unsigned bands)
+{
+    return bands*(SA_ROWS/SA_FINE-SA_GROUPS)*(sa.browse?SA_WINDOW/SA_TILE:SA_COLS);
+}
+static sa_rail_key *sa_line_keys(unsigned line)
+{
+    unsigned x=sa_draw.x/SA_TILE,top=240/SA_TILE,across=SA_COLS;
+    if(sa.browse)top=200/SA_TILE;
+    if(sa_draw.tall==SA_TILE || line<top)return sa_seen[line]+x;
+    if(sa.browse) { across=SA_WINDOW/SA_TILE; x=0; }
+    return (sa_rail_key *)(void *)(sa_backing+2*((line-top)*across+x));
+}
 /* Eight adjacent pixels fit four aligned words. Mix the high and low
  * halves every round, including on the last row. */
 static inline __attribute__((always_inline)) unsigned sa_hash(unsigned h,unsigned v)
@@ -551,102 +607,173 @@ static inline __attribute__((always_inline)) unsigned sa_hash(unsigned h,unsigne
 #endif
     return (h<<7)|(h>>25);
 }
-static unsigned sa_tile_key(const uint16_t *p,unsigned stride)
+static inline __attribute__((always_inline)) unsigned sa_tile_key(const uint16_t *p,unsigned stride,unsigned n)
 {
     typedef uint32_t pair __attribute__((may_alias));
     const pair *q=(const pair *)(const void *)p;
     unsigned h=0x811c9dc5u;
-    for(unsigned j=0;j<8;j++) {
+    for(;;) {
         h=sa_hash(h,q[0]); h=sa_hash(h,q[1]);
         h=sa_hash(h,q[2]); h=sa_hash(h,q[3]);
-        if(j<7) q+=stride/2;
+        if(!--n)return h;
+        q+=stride/2;
     }
-    return h;
 }
 
-static int sa_carriage(void)
+/* What changed in a strip of the carriage: a word for each of its pixel
+ * columns, a bit for every eight rows. Two columns share each load. */
+static unsigned sa_cols[56];
+/* A busy strip can take over a hundred windows. Resume at the first
+ * unfinished line instead of rescanning the strip for every window. */
+static inline __attribute__((always_inline)) unsigned sa_next_line(const unsigned *due,unsigned start,unsigned end)
 {
-    /* The last place opens to the right of three still slivers. */
-    return sa_draw.y<SA_PLATFORM_BOTTOM &&
-           ((sa_draw.platform && sa_draw.y>=SA_PLATFORM_TOP) ||
-            (sa.browse==SG_TRAIN+1 && sa_draw.x>=SA_ENV_X));
+    while(start<end && !due[start])++start;
+    return start==end?0:start+1;
 }
-/* A passing door often moves just one edge of a tile. Hash both
- * four-pixel halves in the same pass. The wide initial picture uses
- * one bit per whole tile but primes the same keys as the narrow pass. */
-static unsigned sa_car_damage(unsigned *prev,const uint16_t *p,unsigned stride,unsigned row)
+/* On a lost worker acknowledgement, refresh its half even if the keys
+ * already match. The low bit still selects the second half. */
+enum { SA_RESEND=3 };
+typedef struct { unsigned kind; const uint16_t *p; sa_rail_key *keys; unsigned w,n,span; } sa_cells;
+DX_SHARED static __attribute__((noinline)) void sa_cells_half(const sa_cells *c,unsigned half)
 {
     typedef uint32_t pair __attribute__((may_alias));
-    unsigned mask=0,ink=0x85ebca6bu*sa_draw.tint;
-    sa_rail_key *other;
-    if(sa.browse) {
-        other=(sa_rail_key *)(void *)(sa_backing+SA_CORNERS);
-        other+=row*SA_ENV_COLS+(sa_draw.x-SA_ENV_X)/SA_TILE;
-    } else other=sa_rail_keys()+(row-SA_PLATFORM_TOP/SA_TILE)*SA_COLS+sa_draw.x/SA_TILE;
-    for(unsigned k=0;k<sa_draw.w/SA_TILE;k++) {
-        const pair *q=(const pair *)(const void *)(p+k*SA_TILE);
-        unsigned a=0x811c9dc5u,b=a;
-        for(unsigned j=0;j<8;j++) {
-            a=sa_hash(a,q[0]); b=sa_hash(b,q[2]);
-            a=sa_hash(a,q[1]); b=sa_hash(b,q[3]);
-            if(j<7)q+=stride/2;
+    unsigned stride=sa_row_stride()/2,ink=0x85ebca6bu*sa_draw.tint;
+    unsigned force=half==SA_RESEND?(1u<<c->n)-1:0;
+    for(unsigned k=2*(half&1);k<c->w;k+=4) {
+        const pair *q=(const pair *)(const void *)(c->p+k);
+        sa_rail_key *left=c->keys+k*c->span,*right=left+c->span;
+        unsigned l=force,r=force,at=0;
+        for(unsigned j=0;j<c->n;j++) {
+            unsigned a=0x811c9dc5u^ink,b=a;
+            for(unsigned i=4;i;i--) {
+                unsigned u=q[at],v=q[at+stride];
+                at+=2*stride;
+                /* Fold the lower row into both halves. Otherwise a small
+                 * colour step can cancel one at the next pair of rows. */
+                u^=v;
+                a=sa_hash(a,(u&0xffffu)|(v<<16));
+                b=sa_hash(b,(u>>16)|(v&0xffff0000u));
+            }
+            if(a!=left[j]) { left[j]=a; l|=1u<<j; }
+            if(b!=right[j]) { right[j]=b; r|=1u<<j; }
         }
-        a^=ink; b^=ink;
-        unsigned change=(a!=prev[k]) | ((b!=other[k])<<1);
-        prev[k]=a;
-        other[k]=b;
-        if(sa_draw.make)mask|=(unsigned)(sa_draw.force || change)<<k;
-        else mask|=change<<(2*k);
+        sa_cols[k]=l;
+        sa_cols[k+1]=r;
     }
-    return mask;
+}
+/* Compare rows of one upright strip in the canvas with those on the LCD. */
+static unsigned sa_look(unsigned i,unsigned top,unsigned bottom)
+{
+    unsigned from=sa_rail[i].top;
+    sa_cells job={DX_JOB_CELLS,
+        cv_px+sa_draw.origin+(top-sa_draw.y)*sa_row_stride()+(sa_rail[i].x-sa_draw.x),
+        (sa_rail_key *)(void *)(sa_backing+sa_rail[i].keys)+(top-from)/SA_TILE,
+        sa_rail[i].w,(bottom-top)/SA_TILE,(sa_rail[i].bottom-from)/SA_TILE};
+    DX_SHARE_RETRY(&job,sa_cells_half,SA_RESEND);
+    return sa_next_line(sa_cols,0,job.w);
+}
+/* The first exposure goes out in level strips and whole tiles. Prime the
+ * same keys as the upright ones. A tile with a changed piece is due. */
+static void sa_prime(void)
+{
+    unsigned y=sa_draw.y;
+    for(unsigned i=sa.browse?SA_RAILS:0;i<(sa.browse?sizeof sa_rail/sizeof *sa_rail:SA_RAILS);i++) {
+        unsigned top=sa_rail[i].top,bottom=sa_rail[i].bottom;
+        if(top<y)top=y;
+        if(bottom>y+SA_ROWS)bottom=y+SA_ROWS;
+        if(top>=bottom || !sa_look(i,top,bottom))continue;
+        for(unsigned k=0;k<sa_rail[i].w;k++)
+            for(unsigned m=sa_cols[k];m;m&=m-1)
+                sa_draw.rows[(top-y)/SA_TILE+__builtin_ctz(m)]|=1u<<((sa_rail[i].x-sa_draw.x+k)/SA_TILE);
+    }
 }
 /* Keep the two queue passes out of the foreground MIDI and button
  * loop. Both operate on a finished strip and reuse the same stack. */
-static __attribute__((noinline)) void sa_damage(void)
+DX_SHARED static __attribute__((noinline)) void sa_damage_half(const unsigned *job,unsigned half)
 {
-    unsigned dirty=0;
+    (void)job;
     unsigned stride=sa_row_stride();
-    for(unsigned j=0;j<sa_draw.groups;j++) {
-        unsigned *prev=sa_seen[sa_draw.y/SA_TILE+j]+sa_draw.x/SA_TILE;
+    unsigned force=sa_draw.force || half==SA_RESEND;
+    unsigned tall=sa_draw.tall,lines=sa_draw.groups*(tall==SA_FINE?SA_TILE/SA_FINE:1);
+    unsigned row=sa_draw.y/tall;
+    if(tall==SA_FINE && !sa.browse)
+        row-=(SA_BANDS-sa_draw.fine)*(SA_ROWS/SA_FINE-SA_GROUPS);
+    for(unsigned j=half&1;j<lines;j+=2) {
+        sa_rail_key *prev=sa_line_keys(row+j);
         unsigned mask=0;
-        const uint16_t *p=cv_px+sa_draw.origin+j*SA_TILE*stride;
-        if(sa_carriage())mask=sa_car_damage(prev,p,stride,sa_draw.y/SA_TILE+j);
-        else for(unsigned k=0;k<sa_draw.w/SA_TILE;k++) {
-            unsigned key=sa_tile_key(p+k*SA_TILE,stride)^(0x85ebca6bu*sa_draw.tint);
-            if(sa_draw.force || key!=prev[k]) mask|=1u<<k;
+        const uint16_t *p=cv_px+sa_draw.origin+j*tall*stride;
+        for(unsigned k=0;k<sa_draw.w/SA_TILE;k++) {
+            unsigned key=sa_tile_key(p+k*SA_TILE,stride,tall)^(0x85ebca6bu*sa_draw.tint);
+            if(force || key!=prev[k]) mask|=1u<<k;
             prev[k]=key;
         }
         /* The top of the shelf stands on the last three rows of tiles
          * while it is up. They are owed the room's picture afterwards. */
-        if(sa_draw.y+j*SA_TILE>=SA_DECK) {
+        if(sa_draw.y+j*tall>=SA_DECK) {
             if(sa_deck.up)mask=0;
             else if(sa_deck.owed)mask=(1u<<(sa_draw.w/SA_TILE))-1;
         }
         sa_draw.rows[j]=mask;
-        dirty|=mask;
     }
+}
+static void sa_damage(void)
+{
+    if(!sa_draw.groups)return;
+    int thin=sa.browse?sa_draw.fine && sa_draw.w==SA_WINDOW:
+             sa_draw.y>=(SA_BANDS-sa_draw.fine)*SA_ROWS;
+    sa_draw.tall=thin?SA_FINE:SA_TILE;
+    if(sa_draw.rail) {
+        sa_draw.ready=sa_look(sa_draw.rail-1,sa_draw.y,sa_draw.y+sa_draw.groups*SA_TILE);
+        return;
+    }
+    const unsigned job=DX_JOB_DAMAGE;
+    DX_SHARE_RETRY(&job,sa_damage_half,SA_RESEND);
+    /* The last place on ENV opens to the right of three still slivers. */
+    if(sa_draw.make && (sa_draw.platform || (sa.browse==SG_TRAIN+1 && sa_draw.x==SA_ENV_X)))sa_prime();
     if(!sa_deck.up && sa_draw.y+sa_draw.groups*SA_TILE==240)sa_deck.owed=0;
-    sa_draw.ready=!!dirty;
+    sa_draw.ready=sa_next_line(sa_draw.rows,0,sa_draw.groups*(sa_draw.tall==SA_FINE?SA_TILE/SA_FINE:1));
 }
 
 /* Pack the changed spans into the queue as long as there is room. */
-static __attribute__((noinline)) int sa_send(void)
+DX_SHARED static __attribute__((noinline)) int sa_send(void)
 {
-    unsigned j=0;
-    while(!sa_draw.rows[j]) ++j;
-    unsigned first=__builtin_ctz(sa_draw.rows[j]);
-    unsigned width=__builtin_ctz(~(sa_draw.rows[j]>>first));
-    unsigned mask=((1u<<width)-1)<<first;
-    unsigned last=j+1,unit=sa_carriage() && !sa_draw.make?SA_TILE/2:SA_TILE;
-    while(last<sa_draw.groups && (sa_draw.rows[last]&mask)==mask &&
-          (last+1-j)*width*unit*SA_TILE<=SA_WIRE/2) ++last;
-    unsigned x=first*unit,w=width*unit,h=(last-j)*SA_TILE;
+    unsigned tall=sa_draw.rail?SA_TILE:sa_draw.tall;
+    unsigned lines=sa_draw.groups*(tall==SA_FINE?SA_TILE/SA_FINE:1);
+    unsigned rail=sa_draw.rail,first=sa_draw.ready-1,x,j,w=1,n=1,mask;
+    unsigned *due=rail?sa_cols:sa_draw.rows;
+    if(rail) {
+        /* Join across one unchanged piece (eight pixels) vertically or
+         * in the next column. A solitary gap costs about one setup. */
+        x=first;
+        j=__builtin_ctz(due[x]);
+        unsigned rest=due[x]>>j;
+        n=__builtin_ctz(~(rest|((rest<<1)&(rest>>1))));
+        mask=((1u<<n)-1)<<j;
+        for(;x+w<sa_draw.w && (w+1)*n*SA_TILE<=SA_WIRE/2;w++) {
+            unsigned still=mask&~due[x+w];
+            if(still==mask || (still&(still-1)))break;
+        }
+    } else {
+        j=first;
+        x=__builtin_ctz(due[j]);
+        w=__builtin_ctz(~(due[j]>>x));
+        mask=((1u<<w)-1)<<x;
+        /* Between thin pieces take in a still one, or a whole line of
+         * them if the next is due. A new window costs about as much. */
+        for(;j+n<lines && (n+1)*w*SA_TILE*tall<=SA_WIRE/2;n++) {
+            unsigned still=mask&~due[j+n];
+            if(still && (tall==SA_TILE || (still&(still-1)) ||
+               (still==mask && (j+n+1==lines || (mask&~due[j+n+1])))))break;
+        }
+    }
+    unsigned last=first+(rail?w:n),h=n*tall;
+    if(!rail) { x*=SA_TILE; w*=SA_TILE; }
     sa_window *slot=sa_reserve(w*h);
     if(!slot)return 0;
-    for(unsigned k=j;k<last;k++) sa_draw.rows[k]&=~mask;
+    for(unsigned k=first;k<last;k++)due[k]&=~mask;
     uint16_t *dst=sa_wire+slot->start;
     unsigned stride=sa_row_stride();
-    const uint16_t *src=cv_px+sa_draw.origin+j*stride*SA_TILE+x;
+    const uint16_t *src=cv_px+sa_draw.origin+j*stride*tall+x;
     if(sa_draw.tint) {
         unsigned weight=sa_draw.tint&7;
         uint16_t ink=dx_ink(dx_filter_ink((sa_draw.tint&8)?0:127));
@@ -656,9 +783,19 @@ static __attribute__((noinline)) int sa_send(void)
                 *dst++=dx_pack(dx_spread(src[i])*(32-weight)+base);
             if(r+1<h)src+=stride;
         }
-    } else if(w==stride) memcpy(dst,src,w*h*2);
-    else for(unsigned r=0;r<h;r++) memcpy(dst+w*r,src+stride*r,w*2);
-    unsigned top=sa_draw.y+j*SA_TILE;
+    } else if(rail) {
+        for(unsigned r=h;r;r--,src+=stride)
+            for(unsigned i=0;i<w;i++)*dst++=src[i];
+    } else for(unsigned r=h;r;r--,src+=stride) {
+        /* Whole tiles on even pixels. A call for every row costs more
+         * than the row. */
+        typedef uint32_t pair __attribute__((may_alias));
+        const pair *p=(const pair *)(const void *)src;
+        pair *q=(pair *)(void *)dst;
+        for(unsigned i=w/8;i;i--,p+=4,q+=4) { q[0]=p[0]; q[1]=p[1]; q[2]=p[2]; q[3]=p[3]; }
+        dst+=w;
+    }
+    unsigned top=sa_draw.y+j*tall;
     x+=sa_draw.x;
     slot->axis[0]=(x<<8)|((x+w-1)<<24);
     slot->axis[1]=(top<<8)|((top+h-1)<<24);
@@ -666,9 +803,7 @@ static __attribute__((noinline)) int sa_send(void)
     ++sa_push;
     sa_timing.transmitted+=w*h;
     ++sa_timing.windows;
-    unsigned pending=0;
-    for(unsigned k=j;k<sa_draw.groups;k++)pending|=sa_draw.rows[k];
-    sa_draw.ready=!!pending;
+    sa_draw.ready=sa_next_line(due,first,rail?sa_draw.w:lines);
     return 1;
 }
 
@@ -676,7 +811,11 @@ static void sa_depart(void)
 {
     if(sa_draw.make && !sa_draw.failed)sa_draw.valid=1;
     sg.strip=0;
-    if(!sa_timing.transmitted)return;
+    if(!sa_timing.transmitted) {
+        if(sg_audition && !sa_draw.resume)++sa_rooms.still;
+        return;
+    }
+    sa_flight.due=sa_push;
     sa_flight.start=sa_timing.start;
     sa_flight.peak=sa_timing.peak;
     sa_flight.ticks=sa_timing.draw_ticks;
@@ -686,16 +825,23 @@ static void sa_depart(void)
     sa_flight.room=!sa_draw.resume;
     memcpy(sa_flight.cost,sa_draw.cost,sizeof sa_flight.cost);
 }
+/* Keep feeding SPI during playback. Let the shelf and a room at rest
+ * drain the queue before the first window of the next picture. */
+static int sa_follow(void) { return sa.browse || (br_playing && !sa_deck.up); }
+static int sa_arrived(void)
+{
+    return sa_follow()?(int)(sa_pop-sa_flight.due)>=0:sa_pop==sa_push;
+}
 static void sa_complete(void)
 {
     /* Only count a changed picture after the final DMA acknowledged.
      * Idle shelves and a second pass over identical art do not count. */
     RING_PUBLISH();
-    if(sa_acked!=sa_push) {
+    if((int)(sa_acked-sa_flight.due)<0) {
         /* A synchronous LCD takeover revoked outstanding work. */
         sg_repaint();
     } else {
-        unsigned now=sa_landed;
+        unsigned now=sa_queue[(sa_flight.due-1)&(SA_SLOTS-1)].landed;
         unsigned gap=now-sa_timing.done;
         if(sa_flight.force) {
             ++sa_timing.full;
@@ -713,6 +859,7 @@ static void sa_complete(void)
         sa_timing.last=now-sa_flight.start;
         sa_timing.strip=sa_flight.peak;
         ++sa_timing.count;
+        SA_MARK(0x44);
         if(sg_audition)sa_trial_frame(now);
     }
     sa_flight.pixels=0;
@@ -721,7 +868,9 @@ static void sa_complete(void)
 static int sa_begin_picture(void)
 {
     unsigned now=SA_TIME();
-    if(sg.partial && now-sa_timing.start<SA_TICKS)return 0;
+    /* This is still the same picture. The start cap protects the
+     * next exposure, not the return from drawing a live score. */
+    if(sg.partial && !sa_draw.resume && now-sa_timing.start<SA_TICKS)return 0;
     int stale=!sg.partial;
     int force=stale || sa.scene!=sg_view() || sa.page!=sg.page || sa.browse!=sg.browse;
     /* Keep the world on a single exposure while the score follows
@@ -731,7 +880,6 @@ static int sa_begin_picture(void)
         sa_draw.resume=0;
         goto begin;
     }
-    sa_draw.resume=0;
     if(!sa_begin_draw())return 0;
     sa_draw.foreground=0;
     Dx *p=&sa_picture;
@@ -741,7 +889,10 @@ static int sa_begin_picture(void)
         {0x0f,0,0},{0x0a,0x24,0x04},{0x0f,0,0x1e},{0x1d,0x20,0x12}
     };
     unsigned dependencies=sa.page==SG_LFO?0:sa.page==SG_MIDI?0x0f:sa.page==SG_EDIT?3:fixed[sa.scene][sa.page];
-    sa_draw.dials=sa_draw.focus!=sa.focus;
+    /* An abandoned picture may already have sampled new meters
+     * without transmitting the lower half of the desk. */
+    sa_draw.dials=sa_draw.resume || sa_draw.focus!=sa.focus || sa_draw.mute!=p->mute;
+    sa_draw.resume=0;
     int refresh=0;
     sa_draw.focus=sa.focus;
     int make=force || !sa_draw.valid || sa_draw.scene!=sa.scene || sa_draw.page!=sa.page;
@@ -760,6 +911,11 @@ static int sa_begin_picture(void)
     sa_draw.force=force;
     int platform=sa.scene==SG_TRAIN && sa.page==SG_HOME && !sg.guide && !sa.browse;
     sa_draw.make=make || platform!=sa_draw.platform;
+    /* A new view writes every key again. */
+    if(force) {
+        sa_draw.fine=sa_fine_bands();
+        sa_plate_offset[0]=sizeof(uint32_t)*sa_fine_keys(sa_draw.fine);
+    }
     /* Only a sliver between the old and the new highlight has moved. */
     sa_draw.todo=0;
     if(sa.browse) {
@@ -780,9 +936,8 @@ static int sa_begin_picture(void)
     sa_draw.cursor=sa.browse;
     sa_draw.slivers=sa_draw.todo;
     sa_draw.platform=platform;
-    int mask=(sa.scene==SG_SURF && (sa.page==SG_FX || sa.page==SG_MIX)) ||
-        (sa.scene==SG_WOODS && sa.page==SG_FX);
-    sa_edge_pixels=mask?6000:0;
+    sa_edge_pixels=sa.scene==SG_WOODS && sa.page==SG_FX?HU_MASK:0;
+    if(sa.scene==SG_SURF && sa.page==SG_MIX)sa_edge_pixels=6000;
     if(sa.scene==SG_SURF && sa.page==SG_HOME)sa_edge_pixels=HDSEA_MASK;
     sa_plate_limit=SA_CAPACITY-2*sa_edge_pixels;
     if(sa.scene==SG_SURF && sa.page==SG_FX) {
@@ -806,24 +961,25 @@ static int sa_begin_picture(void)
 begin:
     sa_deck.turn=1;
     sa_timing.start=now;
+    SA_MARK(0x10|(sa_draw.make?1:0)|(sa_draw.force?2:0));
     memset(sa_draw.cost,0,sizeof sa_draw.cost);
     sa_timing.peak=sa_timing.transmitted=sa_timing.draw_ticks=sa_timing.windows=0;
     return 1;
 }
 
 #include "signe_cover.h"
-static void sg_draw(void)
+static void sa_draw_strip(void)
 {
     if(sg.cue && (int32_t)(fm1_ms-sg.until)>=0) { sg.cue=0; sg.dirty=1; }
     if(sa_cover())return;
     sa_lift();
     int busy=sa_waiting();
-    if(sa_flight.pixels && !busy)sa_complete();
+    if(sa_flight.pixels && sa_arrived())sa_complete();
     if(!sa_deck_send())return;
     if(!sg.strip && ((busy && !sg.partial) || !sa_begin_picture()))return;
     unsigned y=(sg.strip-1)*SA_ROWS;
     if(y==sa_update.bottom) {
-        if(!sa_flight.pixels)sa_depart();
+        if(!sa_flight.pixels) { sa_depart(); SA_MARK(0x43); }
         return;
     }
     /* On ENV the names answer a turn before the scenery does. */
@@ -833,36 +989,57 @@ static void sg_draw(void)
         unsigned now=SA_TIME();
         cv_w=240; cv_h=SA_ROWS; cv_background=SG_INK;
         cv_ox=0; cv_oy=-(int)y;
+        SA_MARK(0x20+y/SA_ROWS);
+        unsigned own=sa_own();
         sa_open_band(y);
         cv_w=240; cv_ox=0;
         cv_oy=0;
         unsigned mark=SA_TIME();
+        SA_MARK(0x28);
         sa_damage();
+        SA_MARK(0x30);
+        if(!sa_draw.make)sa_keep_pace(y/SA_ROWS,sa_own()-own);
         sa_draw.cost[3]+=SA_TIME()-mark;
         unsigned dt=SA_TIME()-now;
         sa_timing.draw_ticks+=dt;
         if(dt>sa_timing.peak)sa_timing.peak=dt;
     }
     if(sa_flight.pixels && sa_draw.ready) {
-        if(sa_waiting())return;
-        sa_complete();
-        if(!sg.strip)return;
+        sa_waiting();
+        if(sa_arrived()) {
+            sa_complete();
+            if(!sg.strip)return;
+        } else if(!sa_follow())return;
     }
-    while(sa_draw.ready && sa_send()){}
+    while(sa_draw.ready && DX_CALL(sa_send))sa_lcd_hurry();
     if(!sa_draw.ready && !sa_draw.slivers) {
+        SA_MARK(0x42);
         ++sg.strip;
         sa_draw.slivers=sa_draw.todo;
         /* Do not let an expensive room starve a note or a release.
          * Reserve time for the score and last transfer. Resume at the
          * next untouched strip. Never split a plate build, a page
          * transition or the score itself. */
-        /* Leave a score update between the open water, the shore
-         * and the fire. All three use the same sampled tide. */
-        if(sg.strip<=5 && sa.notes==2 && sa.page<SG_MIDI && !sa_draw.make &&
-           (sa.scene==SG_SURF && sa.page==SG_HOME ? sg.strip>=3 :
-            SA_TIME()-sa_timing.start>=(sa.page==SG_HOME?170400u:187200u))) {
+        if(sg.strip<=5 && sa.notes==2 && (sa.page<SG_MIDI || sa.page==SG_LFO) && !sa_draw.make &&
+           sa_no_room(sg.strip-1)) {
             sa_draw.resume=sg.strip;
             sg.strip=6;
         }
     }
+}
+/* A trip through the main loop costs a tenth of a millisecond. Half the
+ * strips of ENV cost less than that, so keep its four-millisecond run.
+ * During play take at most one extra strip, and only after a short one.
+ * Return for input between all longer strips and during a shelf change. */
+static void sg_draw(void)
+{
+    unsigned began=SA_TIME(),strip=sg.strip;
+    sa_draw_strip();
+    if(sa.browse) {
+        while(sg.strip>strip && SA_TIME()-began<4*24000) {
+            strip=sg.strip;
+            sa_draw_strip();
+        }
+    } else if(sg.strip>strip && br_playing && !sa_deck.up && !sa_deck.owed &&
+              !sa_draw.make && SA_TIME()-began<12000u)sa_draw_strip();
 }

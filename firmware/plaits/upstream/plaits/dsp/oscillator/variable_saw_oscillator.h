@@ -37,6 +37,8 @@
 
 #include "plaits/dsp/oscillator/oscillator.h"
 
+#include "plaits/dsp/oscillator/linear_run.h"
+
 namespace plaits {
 
 const float kVariableSawNotchDepth = 0.2f;
@@ -75,27 +77,94 @@ class VariableSawOscillator {
     waveshape_ = 0.0f;
   }
   
+  // Render, or add, a scaled block whose controls all hold their stored
+  // values. Returns false, with nothing rendered, if one of them moves.
+  __attribute__((noinline)) bool TryHeld(
+      float frequency, float pw, float waveshape, RunMode mode, float gain,
+      float* out, size_t size) {
+    frequency = FiniteMin(frequency, kMaxFrequency);
+    pw = FiniteClamp(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
+    if (!size || !Holds(frequency_, frequency, size) ||
+        !Holds(pw_, pw, size) || !Holds(waveshape_, waveshape, size)) {
+      return false;
+    }
+    RenderHeld(mode, gain, out, size);
+    return true;
+  }
+
+  // For moving controls.
   void Render(
       float frequency,
       float pw,
       float waveshape,
       float* out,
       size_t size) {
-    if (frequency >= kMaxFrequency) {
-      frequency = kMaxFrequency;
-    }
-    
-    if (frequency >= 0.25f) {
-      pw = 0.5f;
-    } else {
-      CONSTRAIN(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
-    }
+    frequency = FiniteMin(frequency, kMaxFrequency);
+    pw = FiniteClamp(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
 
-    if (size && Holds(frequency_, frequency, size) && Holds(pw_, pw, size) &&
-        Holds(waveshape_, waveshape, size)) {
-      RenderHeld(out, size);
-      return;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+    // If twelve times the target already spans a cycle, the conservative
+    // phase bound below cannot accept either segment.
+    if (size == 12 && frequency < 1.0f / 12.0f) {
+#pragma clang fp reassociate(off)
+      const float max_f = FiniteMax(frequency, frequency_);
+      const float min_pw = FiniteMin(pw, pw_);
+      // On the rising segment the notch is the phase and only the
+      // positive triangle slope contributes. Stay below the minimum width
+      // by a margin for rounding all twelve ramp and phase additions.
+      if (phase_ + 12.0f * max_f + 0.0001f < min_pw) {
+        float phase = phase_, f = frequency_, width = pw_;
+        float shape = waveshape_, next = next_sample_;
+        const float df = (frequency - f) / 12.0f;
+        const float dw = (pw - width) / 12.0f;
+        const float ds = (waveshape - shape) / 12.0f;
+#pragma clang loop unroll_count(3)
+        for (int i = 0; i < 12; ++i) {
+          *out++ = (2.0f * next - 1.0f) / (1.0f + kVariableSawNotchDepth);
+          f += df;
+          width += dw;
+          shape += ds;
+          phase += f;
+          const float triangle = phase * (1.0f / width);
+          const float notch = phase;
+          next = notch * (1.0f - shape) + triangle * shape;
+        }
+        previous_pw_ = pw_ = width;
+        phase_ = phase;
+        frequency_ = f;
+        waveshape_ = shape;
+        next_sample_ = next;
+        return;
+      }
+      // On the falling segment the notch is constant. A moving width
+      // cannot reach this phase and the phase cannot reach wrap.
+      if (high_ && phase_ > FiniteMax(pw_, pw) + 0.0001f &&
+          phase_ + 12.0f * max_f < 0.9999f) {
+        float phase = phase_, f = frequency_, width = pw_;
+        float shape = waveshape_, next = next_sample_;
+        const float df = (frequency - f) / 12.0f;
+        const float dw = (pw - width) / 12.0f;
+        const float ds = (waveshape - shape) / 12.0f;
+#pragma clang loop unroll_count(3)
+        for (int i = 0; i < 12; ++i) {
+          *out++ = (2.0f * next - 1.0f) / (1.0f + kVariableSawNotchDepth);
+          f += df;
+          width += dw;
+          shape += ds;
+          phase += f;
+          const float triangle = 1.0f - (phase - width) * (1.0f / (1.0f - width));
+          const float notch = 1.0f + kVariableSawNotchDepth;
+          next = notch * (1.0f - shape) + triangle * shape;
+        }
+        previous_pw_ = pw_ = width;
+        phase_ = phase;
+        frequency_ = f;
+        waveshape_ = shape;
+        next_sample_ = next;
+        return;
+      }
     }
+#endif
 
     stmlib::ParameterInterpolator fm(&frequency_, frequency, size);
     stmlib::ParameterInterpolator pwm(&pw_, pw, size);
@@ -165,43 +234,56 @@ class VariableSawOscillator {
     return a == b;
   }
 
-  // Render() for a block whose controls all hold their stored values: state in
-  // locals, slopes once, a short path for samples without an edge. Same
-  // operations as the general loop, except the constant output scaling is
-  // a multiply by the reciprocal (rounding level).
-  inline void RenderHeld(float* out, size_t size) {
+  // Straight runs up to the next edge, then single frames across it.
+  inline void RenderHeld(RunMode mode, float gain, float* out, size_t size) {
     const float frequency = frequency_;
     const float pw = pw_;
     const float triangle_amount = waveshape_;
     const float notch_amount = 1.0f - waveshape_;
     const float slope_up = 1.0f / (pw);
     const float slope_down = 1.0f / (1.0f - pw);
-    const float scale = 1.0f / (1.0f + kVariableSawNotchDepth);
+    const float per_frequency = 1.0f / frequency;
+    gain *= 1.0f / (1.0f + kVariableSawNotchDepth);
     float phase = phase_;
     float next_sample = next_sample_;
     float previous_pw = previous_pw_;
     bool high = high_;
 
-    while (size) {
-      const size_t run_start = size;
-      const float threshold = (high || pw >= 1.0f) ? 1.0f : pw;
-      while (size) {
-        const float next_phase = phase + frequency;
-        if (next_phase >= threshold) {
-          break;
+    // Each side of the width is the line (phase - base) * slope + level.
+    const float low_slope = notch_amount + slope_up * triangle_amount;
+    const float high_slope = -slope_down * triangle_amount;
+    const float high_level =
+        (1.0f + kVariableSawNotchDepth) * notch_amount + triangle_amount;
+    const auto blend = [&](float phase) __attribute__((always_inline)) {
+      return phase < pw ? phase * low_slope
+                        : (phase - pw) * high_slope + high_level;
+    };
+
+    do {
+      const float limit = (high || pw >= 1.0f) ? 1.0f : pw;
+      const float steps = FiniteMin(
+          (limit - 0.00001f - phase) * per_frequency,
+          static_cast<float>(static_cast<int32_t>(size)));
+      if (steps >= 2.0f && high == (phase >= pw)) {
+        const size_t n = static_cast<size_t>(static_cast<int32_t>(steps));
+        const float base = high ? pw : 0.0f;
+        const float slope = 2.0f * gain * (high ? high_slope : low_slope);
+        const float level = gain * (high ? 2.0f * high_level - 1.0f : -1.0f);
+        float first = (2.0f * next_sample - 1.0f) * gain;
+        if (mode == RUN_ADD) {
+          first += *out;
+          phase = RenderLine<true>(
+              phase, frequency, base, slope, level, out, n);
+        } else {
+          phase = RenderLine<false>(
+              phase, frequency, base, slope, level, out, n);
         }
-        phase = next_phase;
-        const float quiet_this_sample = next_sample;
-        next_sample = 0.0f + ComputeNaiveSample(
-            phase, pw, slope_up, slope_down, triangle_amount, notch_amount);
-        *out++ = (2.0f * quiet_this_sample - 1.0f) * scale;
-        --size;
-      }
-      if (size != run_start) {
+        *out = first;
+        out += n;
+        next_sample = blend(phase);
         previous_pw = pw;
-      }
-      if (!size) {
-        break;
+        size -= n;
+        continue;
       }
       --size;
 
@@ -209,32 +291,34 @@ class VariableSawOscillator {
       next_sample = 0.0f;
       phase += frequency;
 
-      if (!high && phase >= pw) {
-        const float triangle_step = (slope_up + slope_down) * frequency * triangle_amount;
-        const float notch = (kVariableSawNotchDepth + 1.0f - pw) * notch_amount;
-        const float t = (phase - pw) / (previous_pw - pw + frequency);
+      const bool rising = !high && phase >= pw;
+      if (rising || phase >= 1.0f) {
+        float t;
+        float notch;
+        float triangle_step =
+            (slope_up + slope_down) * frequency * triangle_amount;
+        if (rising) {
+          t = (phase - pw) / (previous_pw - pw + frequency);
+          notch = (kVariableSawNotchDepth + 1.0f - pw) * notch_amount;
+        } else {
+          phase -= 1.0f;
+          t = phase * per_frequency;
+          notch = (kVariableSawNotchDepth + 1.0f) * -notch_amount;
+          triangle_step = -triangle_step;
+        }
         this_sample += notch * stmlib::ThisBlepSample(t);
         next_sample += notch * stmlib::NextBlepSample(t);
         this_sample -= triangle_step * stmlib::ThisIntegratedBlepSample(t);
         next_sample -= triangle_step * stmlib::NextIntegratedBlepSample(t);
-        high = true;
-      } else if (phase >= 1.0f) {
-        phase -= 1.0f;
-        const float triangle_step = (slope_up + slope_down) * frequency * triangle_amount;
-        const float notch = (kVariableSawNotchDepth + 1.0f) * notch_amount;
-        const float t = phase / frequency;
-        this_sample -= notch * stmlib::ThisBlepSample(t);
-        next_sample -= notch * stmlib::NextBlepSample(t);
-        this_sample += triangle_step * stmlib::ThisIntegratedBlepSample(t);
-        next_sample += triangle_step * stmlib::NextIntegratedBlepSample(t);
-        high = false;
+        high = rising;
       }
 
-      next_sample += ComputeNaiveSample(
-          phase, pw, slope_up, slope_down, triangle_amount, notch_amount);
+      next_sample += blend(phase);
       previous_pw = pw;
-      *out++ = (2.0f * this_sample - 1.0f) * scale;
-    }
+      const float sample = (2.0f * this_sample - 1.0f) * gain;
+      *out = mode == RUN_ADD ? *out + sample : sample;
+      ++out;
+    } while (size);
 
     phase_ = phase;
     next_sample_ = next_sample;

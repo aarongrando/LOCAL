@@ -8,6 +8,9 @@ typedef struct {
   * settled pose. Positive runs 1..128 in, negative -1..-128 out. */
  int animal[4],playing,road,pass;
 } Dx;
+/* The four tracks, Bass, Keys, Lead and drums, in the order of the glass
+ * that hangs in Hudson: turquoise, amber, red and lime. */
+static const uint32_t dx_lane[]={0x00bccb,0xffa01e,0xf23c22,0x9acb18};
 /* The complete image is also the two calls PLATE then ACTION. Static
  * detail can be retained while traffic, wildlife and meters advance. */
 enum { DX_ALL, DX_PLATE, DX_ACTION };
@@ -54,7 +57,10 @@ DX_INLINE DxPixel dx_blend(DxPixel old,DxPixel ink,int opacity){
  return dx_pack((x<<5)+(b-x)*a+DX_ROUND_565);
 }
 #undef DX_INLINE
+/* The same as dx_ink, for a table. */
+#define DX_WORD(c) (DxPixel)((((c)>>16)&248)|(((c)>>13)&7)|(((c)<<3)&0xe000)|(((c)<<5)&0x1f00))
 #else
+#define DX_WORD(c) (c)
 /* High precision reference. Only the comparison harness uses this RAM. */
 typedef uint32_t DxPixel;
 static DxPixel dx_pixels[240*240];
@@ -66,7 +72,7 @@ static inline DxPixel dx_ink(uint32_t c) { return c; }
  * operations never nest, so the glow can reuse the column storage. */
 static union {
  DxPixel train[267];
- uint16_t square[240];
+ uint16_t square[241];
 } dx_scratch;
 /* Save the near edge from a clean plate, paint behind it and put the
  * edge back. Only the tent flaps, the lip of the pot and the trunk
@@ -88,7 +94,19 @@ static int dx_clamp(int x,int lo,int hi){return x<lo?lo:(x>hi?hi:x);}
 static int dx_clip(int y,int h){return h>0&&y<dx_y1&&y+h>dx_y0;}
 /* Half extents around a centre that can reach the window. */
 static int dx_near(int x,int rx){return x+rx>=dx_x0&&x-rx<dx_x1;}
-static uint32_t dx_rand(uint32_t x){
+/* A few small painters run tens of thousands of times a page. Their own
+ * section keeps the size pass from sharing pieces of them with the rest
+ * of the program, which costs a call for each piece. */
+#ifndef DX_SHARED
+#define DX_SHARED DX_HOT
+#define DX_CALL(fn,...) fn(__VA_ARGS__)
+#endif
+#ifdef FM1_DEVICE
+#define DX_HOT __attribute__((section(".text.dx")))
+#else
+#define DX_HOT
+#endif
+DX_HOT static uint32_t dx_rand(uint32_t x){
  x=(x^(x>>16))*0x7feb352du;
  x=(x^(x>>15))*0x846ca68bu;
  return x^(x>>16);
@@ -97,7 +115,7 @@ static int dx_wave(int t){
  static const int8_t wave[64]={0,12,25,37,49,60,71,81,90,98,106,112,117,122,125,126,127,126,125,122,117,112,106,98,90,81,71,60,49,37,25,12,0,-12,-25,-37,-49,-60,-71,-81,-90,-98,-106,-112,-117,-122,-125,-126,-127,-126,-125,-122,-117,-112,-106,-98,-90,-81,-71,-60,-49,-37,-25,-12};
  return wave[t&63];
 }
-static uint32_t dx_mix(uint32_t a,uint32_t b,int alpha){
+DX_HOT static uint32_t dx_mix(uint32_t a,uint32_t b,int alpha){
  if(alpha<=0)return a;
  if(alpha>=255)return b;
  unsigned v=alpha,w=255-v;
@@ -113,10 +131,52 @@ static uint32_t dx_mix(uint32_t a,uint32_t b,int alpha){
 #ifndef DX_POLL
 #define DX_POLL()
 #endif
-static void dx_px(int x,int y,uint32_t c){
- if(x>=dx_x0&&x<dx_x1&&y>=dx_y0&&y<dx_y1)dx_row(y)[x]=dx_ink(c);
+#ifdef DX_RGB565
+/* Lay n pixels of a pattern of four, two to a word, four words at a time.
+ * A loop costs more to go round than a word costs to store. */
+DX_HOT static __attribute__((noinline)) void dx_lay(DxPixel *p,int n,uint32_t a,uint32_t b){
+ typedef uint32_t pair __attribute__((may_alias));
+ if(((uintptr_t)p&2) && n>0){
+  uint32_t next=(a>>16)|(b<<16);
+  *p++=(DxPixel)a;
+  b=(b>>16)|(a<<16);
+  a=next;
+  n--;
+ }
+ pair *q=(pair *)(void *)p;
+ for(;n>=8;n-=8,q+=4){q[0]=a;q[1]=b;q[2]=a;q[3]=b;}
+ if(n<1)return;
+ if(n&4){q[0]=a;q[1]=b;q+=2;}
+ if(n&2){*q++=a;a=b;}
+ if(n&1)*(DxPixel *)(void *)q=(DxPixel)a;
 }
-static void dx_wash(int x,int y,int w,int h,uint32_t c,int alpha){
+/* The wide ones apart, so that a small mark saves no registers for them. */
+DX_HOT static __attribute__((noinline)) void dx_slab(DxPixel *p,int n,int rows,uint32_t ink){
+ for(;rows>0;rows--,p+=240)dx_lay(p,n,ink*0x10001u,ink*0x10001u);
+}
+#endif
+/* A taken branch costs as much as four stores on the instrument. Lay
+ * short spans down four at a time. */
+static inline __attribute__((always_inline)) DxPixel *dx_fill(DxPixel *p,int n,DxPixel ink){
+ for(;n>=4;n-=4,p+=4)p[0]=p[1]=p[2]=p[3]=ink;
+ if(n&2){p[0]=p[1]=ink;p+=2;}
+ if(n&1)*p++=ink;
+ return p;
+}
+/* The compiler works out a constant colour, so the painters take the
+ * finished pixel. The few mixed colours go through a second door. */
+#define DX_DOOR(name,given,named,passed) \
+static __attribute__((noinline)) void name##_mixed given{name##_ink passed;} \
+static inline __attribute__((always_inline)) void name given{ \
+ if(__builtin_constant_p(c))name##_ink passed; \
+ else name##_mixed named; \
+}
+DX_HOT static void dx_px_ink(int x,int y,DxPixel ink){
+ if(x>=dx_x0&&x<dx_x1&&y>=dx_y0&&y<dx_y1)dx_row(y)[x]=ink;
+}
+DX_DOOR(dx_px,(int x,int y,uint32_t c),(x,y,c),(x,y,dx_ink(c)))
+static void dx_stamp(int x,int y,int w,int h,DxPixel ink);
+DX_HOT static void dx_wash_ink(int x,int y,int w,int h,DxPixel ink,int alpha){
  DX_POLL();
  int b=y+h,r=x+w;
  if(y<dx_y0)y=dx_y0;
@@ -124,7 +184,6 @@ static void dx_wash(int x,int y,int w,int h,uint32_t c,int alpha){
  if(b>dx_y1)b=dx_y1;
  if(r>dx_x1)r=dx_x1;
  if(r<=x||b<=y||alpha<1)return;
- DxPixel ink=dx_ink(c);
  /* Most spans are opaque. For a veil the ink and its weight are
   * constant over all its rows. Keep them out of the inner loop. */
 #ifdef DX_RGB565
@@ -146,45 +205,41 @@ static void dx_wash(int x,int y,int w,int h,uint32_t c,int alpha){
   return;
  }
 #endif
- for(int j=y;j<b;j++){
-  DxPixel *p=dx_row(j);
-  for(int i=x;i<r;i++)p[i]=ink;
- }
+ dx_stamp(x,y,r-x,b-y,ink);
 }
+DX_DOOR(dx_wash,(int x,int y,int w,int h,uint32_t c,int alpha),(x,y,w,h,c,alpha),(x,y,w,h,dx_ink(c),alpha))
 /* Opaque stamps dominate the scenery. Do not enter the compositing
  * loop for a stroke, an etched mark or a single pixel. */
-static void dx_rect(int x,int y,int w,int h,uint32_t c){
+DX_HOT static void dx_stamp(int x,int y,int w,int h,DxPixel ink){
  int end=y+h,right=x+w;
  if(y<dx_y0)y=dx_y0;
  if(end>dx_y1)end=dx_y1;
  if(x<dx_x0)x=dx_x0;
  if(right>dx_x1)right=dx_x1;
  if(y>=end || x>=right)return;
- DxPixel ink=dx_ink(c);
- for(;y<end;y++){
-  DxPixel *p=dx_row(y);
-  for(int i=x;i<right;i++)p[i]=ink;
- }
+#ifdef DX_RGB565
+ if(right-x>11){dx_slab(dx_row(y)+x,right-x,end-y,ink);return;}
+#endif
+ DxPixel *p=dx_row(y)+x;
+ for(;y<end;y++,p+=240)dx_fill(p,right-x,ink);
 }
+DX_HOT static void dx_rect(int x,int y,int w,int h,uint32_t c){dx_stamp(x,y,w,h,dx_ink(c));}
 /* The short horizontal strokes in the surf and on the platform have
  * a known colour. Pass the LCD word in the fourth argument register. */
-static void dx_dash(int x,int y,int w,DxPixel ink){
+DX_HOT static void dx_dash(int x,int y,int w,DxPixel ink){
  if(y<dx_y0||y>=dx_y1)return;
  int right=x+w;
  if(x<dx_x0)x=dx_x0;
  if(right>dx_x1)right=dx_x1;
- DxPixel *p=dx_row(y);
- for(;x<right;x++)p[x]=ink;
+ if(x<right)dx_fill(dx_row(y)+x,right-x,ink);
 }
 static inline __attribute__((always_inline)) void dx_box(int x,int y,int w,int h,uint32_t c){
  if(__builtin_constant_p(h) && h==1 && __builtin_constant_p(c))dx_dash(x,y,w,dx_ink(c));
+ else if(__builtin_constant_p(c))dx_stamp(x,y,w,h,dx_ink(c));
  else dx_rect(x,y,w,h,c);
 }
-static void dx_line(int x0,int y0,int x1,int y1,uint32_t c){
- if((y0<dx_y0&&y1<dx_y0)||(y0>=dx_y1&&y1>=dx_y1)||
-    (x0<dx_x0&&x1<dx_x0)||(x0>=dx_x1&&x1>=dx_x1))return;
+DX_HOT static __attribute__((noinline)) void dx_stroke(int x0,int y0,int x1,int y1,DxPixel ink){
  int sx=x0<x1?1:-1,sy=y0<y1?1:-1,xx=(x1-x0)*sx,yy=(y0-y1)*sy,e=xx+yy;
- DxPixel ink=dx_ink(c);
 #ifdef DX_RGB565
  /* A stroke wholly inside the strip cannot leave it. Walk the
   * longer axis once, taking a diagonal on the same ties as below.
@@ -216,6 +271,14 @@ static void dx_line(int x0,int y0,int x1,int y1,uint32_t c){
   if(de<=xx){e+=xx;y0+=sy;}
  }
 }
+/* A third of all strokes lie in another strip. Turn those away before
+ * the painter above saves a register. */
+DX_HOT static void dx_line_ink(int x0,int y0,int x1,int y1,DxPixel ink){
+ if((y0<dx_y0&&y1<dx_y0)||(y0>=dx_y1&&y1>=dx_y1)||
+    (x0<dx_x0&&x1<dx_x0)||(x0>=dx_x1&&x1>=dx_x1))return;
+ dx_stroke(x0,y0,x1,y1,ink);
+}
+DX_DOOR(dx_line,(int x0,int y0,int x1,int y1,uint32_t c),(x0,y0,x1,y1,c),(x0,y0,x1,y1,dx_ink(c)))
 static void dx_grad(int x,int y,int w,int h,uint32_t a,uint32_t b){
  if(!dx_clip(y,h)||w<1)return;
  DX_POLL();
@@ -226,9 +289,15 @@ static void dx_grad(int x,int y,int w,int h,uint32_t a,uint32_t b){
  for(int j=dx_clamp(y,dx_y0,dx_y1);j<bottom;j++){
   int f=h>1?(j-y)*255/(h-1):0;
   DxPixel colors[4];
+#ifdef DX_RGB565
+  /* The pattern starts at the first pixel laid, wherever that is. */
+  for(int i=0;i<4;i++)colors[i]=dx_ink(dx_mix(a,b,f+k[(j&3)*4+((x+i)&3)]));
+  dx_lay(dx_row(j)+x,r-x,colors[0]|(uint32_t)colors[1]<<16,colors[2]|(uint32_t)colors[3]<<16);
+#else
   for(int i=0;i<4;i++)colors[i]=dx_ink(dx_mix(a,b,f+k[(j&3)*4+i]));
   DxPixel *p=dx_row(j);
   for(int i=x;i<r;i++)p[i]=colors[i&3];
+#endif
  }
 }
 static int dx_root(unsigned v){
@@ -245,7 +314,7 @@ static int dx_rad(int xr,int yr,int d){
  /* Each radius fits in one byte. The product stays below 2^32. */
  return dx_root((unsigned)xr*xr*(yr*yr-d*d)/(yr*yr));
 }
-static void dx_shade(int x,int y,int rx,int ry,uint32_t c,int alpha){
+DX_HOT static void dx_shade_ink(int x,int y,int rx,int ry,DxPixel ink,int alpha){
  if(rx<0||ry<0||!dx_near(x,rx)||!dx_clip(y-ry,ry*2+1))return;
  /* Starting at the equator, the span can only get narrower.
   * Keep w*w*ry*ry <= rx*rx*(ry*ry-d*d). With byte radii both
@@ -257,12 +326,14 @@ static void dx_shade(int x,int y,int rx,int ry,uint32_t c,int alpha){
  for(int d=a;d<=b;d++){
   unsigned span=xx*(yy-d*d);
   while(w*w*yy>span)w--;
-  if(d<=to)dx_wash(x-w,y+d,2*w+1,1,c,alpha);
-  if(d && d<=from)dx_wash(x-w,y-d,2*w+1,1,c,alpha);
+  if(d<=to)dx_wash_ink(x-w,y+d,2*w+1,1,ink,alpha);
+  if(d && d<=from)dx_wash_ink(x-w,y-d,2*w+1,1,ink,alpha);
  }
 }
-static void dx_oval(int x,int y,int rx,int ry,uint32_t c){dx_shade(x,y,rx,ry,c,255);}
-static void dx_disc(int x,int y,int r,uint32_t c){dx_oval(x,y,r,r,c);}
+DX_DOOR(dx_shade,(int x,int y,int rx,int ry,uint32_t c,int alpha),(x,y,rx,ry,c,alpha),(x,y,rx,ry,dx_ink(c),alpha))
+static void dx_oval_ink(int x,int y,int rx,int ry,DxPixel ink){dx_shade_ink(x,y,rx,ry,ink,255);}
+DX_DOOR(dx_oval,(int x,int y,int rx,int ry,uint32_t c),(x,y,rx,ry,c),(x,y,rx,ry,dx_ink(c)))
+static inline __attribute__((always_inline)) void dx_disc(int x,int y,int r,uint32_t c){dx_oval(x,y,r,r,c);}
 static void dx_ring(int x,int y,int rx,int ry,uint32_t c){
  if(rx<1||ry<1){dx_oval(x,y,rx,ry,c);return;}
  if(!dx_near(x,rx)||!dx_clip(y-ry,ry*2+1))return;
@@ -314,18 +385,66 @@ static void dx_quad(int x1,int y1,int x2,int y2,int x3,int y3,int x4,int y4,uint
 /* Lay out the visible half of the falloff once. A clipped glow
  * can visit the row in either direction, including both ends of
  * a narrow carriage slice. Only walk the occupied part of the row. */
-static __attribute__((noinline)) void dx_glow_span(DxPixel *row,const uint8_t *weight,
+DX_SHARED static __attribute__((noinline)) void dx_glow_span(DxPixel *row,const uint8_t *weight,
                                                    int n,uint32_t ink,int dir){
  /* The glow's colour is constant across the span. Interpolate back
-  * toward each pixel by its remaining weight, in unsigned arithmetic. */
+  * toward each pixel by its remaining weight. The multiply repeats
+  * the 16-bit word as in dx_spread, in one instruction on PI32. */
  uint32_t base=(ink<<5)+DX_ROUND_565;
- for(int i=0;i<n;i++){
-  unsigned v=weight[i*dir],src=dx_spread(row[i]);
-  row[i]=dx_pack(base+(src-ink)*v);
+#define DX_NEXT(i) do{unsigned v=*weight,src=((row[i]*0x10001u)&DX_FIELDS)>>2;weight+=dir;\
+  row[i]=dx_pack(base+(src-ink)*v);}while(0)
+ for(;n>=4;n-=4,row+=4){DX_NEXT(0);DX_NEXT(1);DX_NEXT(2);DX_NEXT(3);}
+ for(;n>0;n--,row++)DX_NEXT(0);
+#undef DX_NEXT
+}
+/* Every other row of a glow, so that two cores can share one. A row and
+ * its mirror image below the centre are always in the same half. */
+#ifndef DX_SHARE
+#define DX_SHARE(job,run) do{run(job,1);run(job,0);}while(0)
+#endif
+enum{DX_JOB_GLOW,DX_JOB_COPY,DX_JOB_DAMAGE,DX_JOB_CARS,DX_JOB_CELLS};
+typedef struct{
+ unsigned kind;
+ int x,y,ry,top,bottom,start,end,first,alpha,stride;
+ uint32_t spread;
+}DxHalo;
+DX_SHARED static __attribute__((noinline)) void dx_halo(const DxHalo *g,unsigned half){
+ int first=g->first,x=g->x,start=g->start,end=g->end,alpha=g->alpha,stride=g->stride;
+ for(int j=g->top+(int)half;j<g->bottom;j+=2){
+  int a=(j-g->y)*256/g->ry;
+  int other=2*g->y-j;
+  if(other>=g->top && other<j)continue;
+  DxPixel *row=dx_row(dx_y0)+(j-dx_y0)*stride;
+  DxPixel *pair=other>j && other<g->bottom?row+(other-j)*stride:0;
+  uint8_t weight[241];
+  /* The distance only grows. Stop when the rounded opacity
+   * first falls to zero. 65791 - d, shifted by eight, gives
+   * 256 - floor(d / 256) before clipping. */
+  int peak=65791-a*a,i=first;
+  for(;;i++){
+   int v=peak-dx_scratch.square[i-first];
+   if(v<0)v=0;
+   unsigned q=(unsigned)alpha*(v>>8)*(v>>8);
+   unsigned w=(q+(4u<<16))>>19;
+   if(!w)break;
+   weight[i-first]=32-(w>32?32:w);
+  }
+  if(i==first)continue;
+  int left=x+1-i>start?x+1-i:start,right=x+i<end?x+i:end;
+  int count=(x<end?x:end)-left;
+  int forward=right-(x+first);
+  /* When the centre is left of the crop there is no falling half.
+   * Form its pointer only when it actually lies in the weight table. */
+  do{
+   if(count>0)dx_glow_span(row+left,weight+(x-left-first),count,g->spread,-1);
+   if(forward>0)dx_glow_span(row+(x+first),weight,forward,g->spread,1);
+   if(row==pair)break;
+   row=pair;
+  }while(row);
  }
 }
 #endif
-static void dx_glow_rows(int x,int y,int rx,int ry,uint32_t c,int alpha,int stride){
+DX_HOT static void dx_glow_rows(int x,int y,int rx,int ry,uint32_t c,int alpha,int stride){
  if(alpha<=0||!dx_clip(y-ry,ry*2+1))return;
  DX_POLL();
  int bottom=dx_clamp(y+ry+1,dx_y0,dx_y1);
@@ -347,39 +466,20 @@ static void dx_glow_rows(int x,int y,int rx,int ry,uint32_t c,int alpha,int stri
   unsigned b=(k*slope)>>20;
   dx_scratch.square[k-first]=b*b;
  }
+ /* One spare slot after at most 240 columns. Even on the middle
+  * row this leaves v >> 8 at one, so the opacity rounds to zero. */
+ dx_scratch.square[last-first]=65535;
 #endif
  int top=dx_clamp(y-ry,dx_y0,dx_y1);
+#ifdef DX_RGB565
+ DxHalo glow={DX_JOB_GLOW,x,y,ry,top,bottom,start,end,first,alpha,stride,dx_spread(ink)};
+ /* The second core is worth asking from about a dozen rows. */
+ if((bottom-top)*(last-first)>=256)DX_SHARE(&glow,dx_halo);
+ else{DX_CALL(dx_halo,&glow,1);DX_CALL(dx_halo,&glow,0);}
+#else
  for(int j=top;j<bottom;j++){
   int a=(j-y)*256/ry;
   DxPixel *row=dx_row(dx_y0)+(j-dx_y0)*stride;
-#ifdef DX_RGB565
-  int other=2*y-j;
-  if(other>=top && other<j)continue;
-  DxPixel *pair=other>j && other<bottom?row+(other-j)*stride:0;
-  uint8_t weight[240];
-  int i=first;
-  for(;i<last;i++){
-   int v=256-((a*a+dx_scratch.square[i-first])>>8);
-   if(v<=0)break;
-   unsigned w=(((unsigned)alpha*v*v>>16)+4)>>3;
-   if(!w)break;
-   weight[i-first]=32-(w>32?32:w);
-  }
-  if(i==first)continue;
-  uint32_t spread=dx_spread(ink);
-  int left=x+1-i>start?x+1-i:start,right=x+i<end?x+i:end;
-  int count=(x<end?x:end)-left;
-  int forward=right-(x+first);
-  if(count>0) {
-   const uint8_t *fall=weight+(x-left-first);
-   dx_glow_span(row+left,fall,count,spread,-1);
-   if(pair)dx_glow_span(pair+left,fall,count,spread,-1);
-  }
-  if(forward>0){
-   dx_glow_span(row+(x+first),weight,forward,spread,1);
-   if(pair)dx_glow_span(pair+(x+first),weight,forward,spread,1);
-  }
-#else
   for(int i=start;i<end;i++){
    int b=((unsigned)(i>=x?i-x:x-i)*slope)>>20;
    int v=256-((a*a+b*b)>>8);
@@ -388,8 +488,8 @@ static void dx_glow_rows(int x,int y,int rx,int ry,uint32_t c,int alpha,int stri
     *p=dx_blend(*p,ink,(unsigned)alpha*v*v>>16);
    }
   }
-#endif
  }
+#endif
 }
 static void dx_glow(int x,int y,int rx,int ry,uint32_t c,int alpha){
  if(rx<1||ry<1)dx_shade(x,y,rx,ry,c,alpha);
@@ -398,7 +498,7 @@ static void dx_glow(int x,int y,int rx,int ry,uint32_t c,int alpha){
 static void dx_clock(Dx *s,int t,int focus){
  s->t=t&4095;s->hit=dx_clamp(127-4*(t&63),0,127);s->focus=focus;
 }
-/* A rectangle's width doubles as its opcode. Reserve the top eight
+/* A rectangle's width doubles as its opcode. Reserve the top nine
  * values for the other strokes. The LCD keeps two bytes per ink,
  * the full-precision renderer keeps three. */
 #ifdef DX_RGB565
@@ -406,26 +506,37 @@ static void dx_clock(Dx *s,int t,int focus){
 #else
 #define DX_COLOUR(c) (c)>>16,((c)>>8)&255,(c)&255
 #endif
+enum { DX_INK_BYTES=sizeof((uint8_t[]){DX_COLOUR(0)}) };
+static uint32_t dx_read(const uint8_t *p)
+{
+#ifdef DX_RGB565
+    unsigned ink=(p[0]<<8)|p[1];
+    return ((ink&0xf800)<<8)|((ink&0x7e0)<<5)|((ink&31)<<3);
+#else
+    return (p[0]<<16)|(p[1]<<8)|p[2];
+#endif
+}
+/* A gradient mixes in full precision before it reaches the LCD word. */
+static uint32_t dx_read24(const uint8_t *p){return (p[0]<<16)|(p[1]<<8)|p[2];}
 static void dx_strokes(int u,int v,const uint8_t *p)
 {
     while(*p){
         int op=*p,x=u+p[1],y=v+p[2],a=op;
         p+=3;
-        if(op>=248) {
+        if(op>=247) {
             a=*p++;
             op-=246;
-        } else op=1;
+        } else op=0;
         int b=*p++;
-#ifdef DX_RGB565
-        unsigned ink=(p[0]<<8)|p[1];
-        uint32_t c=((ink&0xf800)<<8)|((ink&0x7e0)<<5)|((ink&31)<<3);
-        p+=2;
-#else
-        uint32_t c=(p[0]<<16)|(p[1]<<8)|p[2];
-        p+=3;
-#endif
+        uint32_t c=dx_read(p);
+        p+=DX_INK_BYTES;
         switch(op){
-        case 1: dx_box(x,y,a,b,c);break;
+        case 0: dx_box(x,y,a,b,c);break;
+        case 1:
+            p-=DX_INK_BYTES;
+            dx_grad(x,y,a,b,dx_read24(p),dx_read24(p+3));
+            p+=6;
+            break;
         case 2: dx_line(x,y,u+a,v+b,c);break;
         case 3: dx_oval(x,y,a,b,c);break;
         case 4: dx_quad(x,y,u+a,v+b,u+p[0],v+p[1],u+p[2],v+p[3],c);p+=4;break;
@@ -438,8 +549,9 @@ static void dx_strokes(int u,int v,const uint8_t *p)
     }
 }
 #define DX_DATA(t,x,y,a,b,c) 246+(t),x,y,a,b,DX_COLOUR(c)
-#define DX_WIDTH(w) ((w)+0*sizeof(char[(w)>0 && (w)<248?1:-1]))
+#define DX_WIDTH(w) ((w)+0*sizeof(char[(w)>0 && (w)<247?1:-1]))
 #define DX_BOX(x,y,w,h,c) DX_WIDTH(w),x,y,h,DX_COLOUR(c)
+#define DX_GRAD(x,y,w,h,a,b) 247,x,y,w,h,(a)>>16,((a)>>8)&255,(a)&255,(b)>>16,((b)>>8)&255,(b)&255
 #define DX_LINE(x,y,a,b,c) DX_DATA(2,x,y,a,b,c)
 #define DX_OVAL(x,y,w,h,c) DX_DATA(3,x,y,w,h,c)
 #define DX_QUAD(x,y,a,b,u,v,r,s,c) DX_DATA(4,x,y,a,b,c),u,v,r,s

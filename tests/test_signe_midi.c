@@ -323,6 +323,13 @@ static void check_shape(void)
     }
     puts("36 macros, 2340 positions, exact detents, shared drum colour and journal passed");
 }
+static void clear_stopped(void)
+{
+    br_step_metadata_clear();
+    sg_empty();
+}
+/* A restart begins with no song waiting. */
+#define sg_memory_boot() (sg.song=0,sg_memory_boot())
 static void check_output(void)
 {
     for(unsigned i=0;i<4;i++)sg_defaults(i);
@@ -394,6 +401,7 @@ static void check_output(void)
     tap(BTN_PLAY); assert(!br_playing && counts[0xfc]==1);
     knob(SG_TRANSPORT,-1);
     knob(SG_NOTES_OUT,2);knob(SG_KIT_OUT,1);
+    assert(sg.song==SG_KEPT); clear_stopped(); /* The bar below is written by hand. */
     memset(counts,0,sizeof counts);
     for(unsigned p=0;p<3;p++)br_part[p].step[0]=BR_NOTE_STEP(48+7*p,93);
     br_part[3].step[0]=15;sg.performing=SG_PLAYING;br_playing=1;
@@ -465,8 +473,10 @@ static void check_gate_edges(void)
     br_midi_out_frame=br_midi_out_block_count=br_playing=0;
     sg_tx=state;
 }
+/* STOP keeps the song. Most of these cases begin with none waiting. */
 static void check_receive(void)
 {
+    clear_stopped();
     knob(SG_TRANSPORT,-1);assert(!br_playing);
     /* A busy controller on the same cable must not play notes, pick
      * patches, move any dials or alter a held line. */
@@ -577,7 +587,7 @@ static void check_keys_chord(void)
     for(unsigned i=0;i<27;i++) if(!br_black_key(i) && br_key_place(i)<=4 && !(br_key_place(i)&1))
         keys[br_key_place(i)/2]=1u<<i;
     for(unsigned stagger=0;stagger<2;stagger++) {
-        if(!br_playing) sg_count_in(1); /* PLAY goes down with the first key. */
+        if(!br_playing) { clear_stopped(); sg_count_in(1); } /* PLAY goes down with the first key. */
         unsigned before[3];
         for(unsigned i=0;i<3;i++) {
             assert(keys[i]);
@@ -611,7 +621,7 @@ static void check_keys_chord(void)
      * versa. Check the USB deadlines on two full turns, including a
      * roll over an already sounding key and a tie through beat one. */
     for(unsigned mode=0;mode<4;mode++) {
-        if(!br_playing) sg_count_in(1); /* PLAY goes down with the first key. */
+        if(!br_playing) { clear_stopped(); sg_count_in(1); } /* PLAY goes down with the first key. */
         unsigned long_key=mode&1?2:0,short_key=2-long_key;
         unsigned long_note=notes[long_key],short_note=notes[short_key];
         unsigned before=on[1][long_note],short_before=on[1][short_note];

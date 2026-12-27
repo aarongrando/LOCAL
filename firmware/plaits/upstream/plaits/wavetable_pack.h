@@ -21,6 +21,13 @@
 #if FM1_SIX_OP_SINE_SLOPE_TABLE != 0 && FM1_SIX_OP_SINE_SLOPE_TABLE != 1
 #error "FM sine slope selector must be 0 or 1"
 #endif
+/* If enabled with the table, its unit is one shifted phase bit. */
+#ifndef FM1_PLAITS_SCALE_SINE_SLOPES
+#define FM1_PLAITS_SCALE_SINE_SLOPES 0
+#endif
+#if FM1_PLAITS_SCALE_SINE_SLOPES != 0 && FM1_PLAITS_SCALE_SINE_SLOPES != 1
+#error "FM slope scaling selector must be 0 or 1"
+#endif
 #ifndef FM1_SIX_OP_SINE_SLOPE_TEST
 #define FM1_SIX_OP_SINE_SLOPE_TEST 0
 #endif
@@ -37,6 +44,17 @@
  * both products; the SMK-37 had 240 B of data RAM left). */
 #ifndef FM1_PLAITS_PACK_SYX
 #define FM1_PLAITS_PACK_SYX 0
+#endif
+
+/* Indexed factory SysEx records, decoded into the existing per-voice arena. */
+#ifndef FM1_SIX_OP_PACK_BANKS
+#define FM1_SIX_OP_PACK_BANKS 0
+#endif
+#if FM1_SIX_OP_PACK_BANKS != 0 && FM1_SIX_OP_PACK_BANKS != 1
+#error "FM1_SIX_OP_PACK_BANKS must be zero or one"
+#endif
+#if FM1_SIX_OP_PACK_BANKS && FM1_PLAITS_PACK_SYX
+#error "Choose either indexed patches or whole-bank decoding"
 #endif
 
 /* Place only the reconstructed SysEx backing arrays in zeroed .bss. */
@@ -92,8 +110,8 @@
 #endif
 
 #define FM1_PLAITS_WAVE_SAMPLE_COUNT 25344u
-#define FM1_PLAITS_WAVE_BLOCK_SAMPLES 4096u
-#define FM1_PLAITS_WAVE_BLOCK_COUNT 7u
+#define FM1_PLAITS_WAVE_BLOCK_SAMPLES 3840u
+#define FM1_PLAITS_WAVE_BLOCK_COUNT 4u
 
 #if FM1_PLAITS_PACK_WAVES
 /* Call after .pool has been cleared and before CPU1 is started. */
@@ -162,40 +180,89 @@ static inline int16_t bits_to_i16(uint16_t bits) {
   return bits < 0x8000u ? (int16_t)bits : (int16_t)((int32_t)bits - 65536);
 }
 
-/* Decode one block of zigzag-varint deltas into signed 16-bit samples. */
-static inline FM1_PLAITS_RESOURCE_INIT_ATTR bool decode_delta_block(
-    const uint8_t *src, uint32_t src_size,
-    int16_t *dst, uint32_t sample_count) {
-  uint32_t ip = 0;
-  uint16_t previous = 0;
-  if (!src || !dst || sample_count == 0u) return false;
-  for (uint32_t n = 0; n < sample_count; ++n) {
-    uint32_t value = 0;
-    uint32_t shift = 0;
-    bool terminated = false;
-    for (uint32_t byte_index = 0; byte_index < 3u; ++byte_index) {
-      if (ip >= src_size) return false;
-      const uint8_t byte = src[ip++];
-      value |= (uint32_t)(byte & 0x7fu) << shift;
-      if ((byte & 0x80u) == 0u) {
-        terminated = true;
-        break;
-      }
-      shift += 7u;
+// Bits arrive least significant first. Every field is at most 16 bits,
+// so even the final byte refill stays inside the 32-bit shift register.
+struct WaveReader {
+  const uint8_t* src;
+  uint32_t remaining;
+  uint32_t bits;
+  uint32_t have;
+
+  bool Read(uint32_t width, uint32_t* value) {
+    if (width > 16u) return false;
+    while (have < width) {
+      if (!remaining) return false;
+      bits |= static_cast<uint32_t>(*src++) << have;
+      --remaining;
+      have += 8;
     }
-    if (!terminated || value > 65535u) return false;
-    const int32_t signed_value = (value & 1u)
-        ? -(int32_t)((value + 1u) >> 1)
-        : (int32_t)(value >> 1);
-    if (n == 0u) {
-      if (signed_value < -32768 || signed_value > 32767) return false;
-      previous = (uint16_t)signed_value;
-    } else {
-      previous = (uint16_t)(previous + (uint16_t)signed_value);
-    }
-    dst[n] = bits_to_i16(previous);
+    *value = bits & ((1u << width) - 1u);
+    bits >>= width;
+    have -= width;
+    return true;
   }
-  return ip == src_size;
+};
+
+// Restore one run of 64 residuals at a time. The first two codes are
+// literals. The remaining ones have a unary quotient and a Rice remainder,
+// except that five successive ones introduce a full 16-bit literal.
+static inline FM1_PLAITS_RESOURCE_INIT_ATTR bool decode_wave_block(
+    const uint8_t* src, uint32_t src_size,
+    uint8_t* scratch, uint32_t capacity,
+    int16_t* dst, uint32_t sample_count) {
+  if (!src || !scratch || !dst || !sample_count || sample_count % 64u ||
+      sample_count > FM1_PLAITS_WAVE_BLOCK_SAMPLES ||
+      sample_count > capacity / 2u) return false;
+  WaveReader reader = {src, src_size, 0, 0};
+  for (uint32_t start = 0; start < sample_count; start += 64u) {
+    uint32_t width = 0;
+    for (uint32_t i = 0; i < 64u; ++i) {
+      uint32_t q = 5;
+      if (i >= 2) {
+        if ((i == 2 || i == 32) && !reader.Read(4, &width)) return false;
+        for (q = 0; q < 5; ++q) {
+          uint32_t bit;
+          if (!reader.Read(1, &bit)) return false;
+          if (!bit) break;
+        }
+      }
+      uint32_t value;
+      if (!reader.Read(q == 5 ? 16 : width, &value)) return false;
+      if (q != 5) value |= q << width;
+      if (value > 65535u) return false;
+      scratch[start + i] = static_cast<uint8_t>(value);
+      scratch[sample_count + start + i] = static_cast<uint8_t>(value >> 8);
+    }
+
+    // Unpack zigzag residuals from the two byte planes.
+    int16_t* run = dst + start;
+    for (uint32_t i = 0; i < 64u; ++i) {
+      const uint32_t x = scratch[start + i] |
+          (static_cast<uint32_t>(scratch[sample_count + start + i]) << 8);
+      run[i] = bits_to_i16(static_cast<uint16_t>((x >> 1) ^ (0u - (x & 1u))));
+    }
+    uint32_t mode, code = 0;
+    if (!reader.Read(4, &mode)) return false;
+    if ((mode & 8u) && !reader.Read(10, &code)) return false;
+    const uint32_t order = mode & 7u;
+    // Restore the optional second-order prediction before integrating.
+    // With 2*cos(w) in Q8 the product magnitude is at most 2^24.
+    if (mode & 8u) {
+      const int32_t coefficient = static_cast<int32_t>(code) - 512;
+      for (uint32_t i = order + 2; i < 64u; ++i) {
+        const int32_t predicted =
+            ((coefficient * run[i - 1] + 128) >> 8) - run[i - 2];
+        run[i] = bits_to_i16(static_cast<uint16_t>(run[i] + predicted));
+      }
+    }
+    // Undo the difference passes with modular 16-bit addition.
+    for (uint32_t n = order; n > 0; --n) {
+      for (uint32_t i = n; i < 64u; ++i) {
+        run[i] = bits_to_i16(static_cast<uint16_t>(run[i] + run[i - 1]));
+      }
+    }
+  }
+  return !reader.remaining && !reader.bits;
 }
 
 static inline FM1_PLAITS_RESOURCE_INIT_ATTR uint32_t crc32_sample(

@@ -28,7 +28,8 @@ static void ds_arc(int x,int y,int rx,int ry,int tilt,int a,int n,uint32_t c)
     for(int i=a;i<=a+n;i+=2) {
         int u=dx_wave(i+16);
         int p=x+u*rx/127,q=y+(dx_wave(i)*ry+u*tilt)/127;
-        if(i>a) dx_line(px,py,p,q,c);
+        /* A small arc often stays on its last pixel. */
+        if(i==a+2 || (i>a && (p!=px || q!=py))) dx_line(px,py,p,q,c);
         px=p; py=q;
     }
 }
@@ -137,10 +138,9 @@ DS_DRAW ds_shore(int t)
         dx_oval(x,y,w,1+(i&1),x<77?0xe47874:0x976289);
         dx_box(x-w,y+1,w+4,1,x<77?0xff9a63:0xd17b88);
     }
-    dx_glow(48,10,23,13,0xffb945,208);
-    dx_disc(48,10,4,DS_WHITE);
-    dx_box(32,9,28,1,DS_CREAM);
-    dx_box(0,13,154,1,0x523d60);
+    DX_PAINT(0,0,
+        DX_GLOW(48,10,23,13,0xffb945,208),DX_DISC(48,10,4,DS_WHITE),
+        DX_BOX(32,9,28,1,DS_CREAM),DX_BOX(0,13,154,1,0x523d60));
     for(int x=0;x<146;x++) {
         int phase=t/4+x/2;
         int y=29-x/10+dx_wave(phase)/95+dx_wave(t/8)/53;
@@ -181,8 +181,8 @@ DS_DRAW ds_shore(int t)
     /* Old steel flask, reflecting the warm beach in its silver cap. */
     DX_PAINT(0,0,
         DX_BOX(213,29,31,55,0x111e2a),DX_BOX(214,29,11,45,0x3c524b),
-        DX_BOX(215,29,3,40,0xc87843),DX_BOX(221,29,4,40,0x596354));
-    dx_box(215,9,29,19,DS_INK);
+        DX_BOX(215,29,3,40,0xc87843),DX_BOX(221,29,4,40,0x596354),
+        DX_BOX(215,9,29,19,DS_INK));
     for(int i=0;i<9;i++) {
         int x=216+3*i;
         uint32_t m=(uint32_t[]){0xd86c39,0xffb265,0xffda98,0x93555c,0x626181,
@@ -190,12 +190,10 @@ DS_DRAW ds_shore(int t)
         dx_box(x,9,3,15,m);
         dx_line(x,10,x,22,dx_mix(m,DS_INK,70));
     }
-    dx_oval(231,9,15,4,DS_FOG);
-    dx_oval(232,9,12,3,DS_BLUE);
-    dx_oval(233,10,11,2,DS_INK);
-    dx_box(218,10,6,1,DS_WHITE);
-    dx_line(216,22,228,25,DS_CREAM);
-    dx_line(218,26,233,29,0xa36743);
+    DX_PAINT(0,0,
+        DX_OVAL(231,9,15,4,DS_FOG),DX_OVAL(232,9,12,3,DS_BLUE),
+        DX_OVAL(233,10,11,2,DS_INK),DX_BOX(218,10,6,1,DS_WHITE),
+        DX_LINE(216,22,228,25,DS_CREAM),DX_LINE(218,26,233,29,0xa36743));
     for(int i=0;i<28;i++) {
         uint32_t k=dx_rand(i+300);
         dx_px(214+k%26,30+(k>>8)%24,i&1?0xf5b667:DS_BLUE);
@@ -222,8 +220,7 @@ DS_DRAW ds_beach(const Dx *s)
         dx_box(x-d/2,y-d/2,1+d/3,1,(k&256)?0xfab98c:DS_FOG);
     }
     if(!dx_clip(155,85)) return;
-    dx_oval(122,208,103,55,DS_INK);
-    dx_glow(114,226,104,48,0xea3011,222);
+    DX_PAINT(0,0,DX_OVAL(122,208,103,55,DS_INK),DX_GLOW(114,226,104,48,0xea3011,222));
     /* Coals appear and gutter in pockets, staggered by three sixteenths. */
     for(int i=0;i<58;i++) {
         uint32_t k=dx_rand(i+160);
@@ -255,14 +252,13 @@ DS_DRAW ds_beach(const Dx *s)
         dx_oval(x-1,y-2,r-2,r/2,i%3?DS_PLUM:0x412934);
         dx_box(x-r/2,y-r/2-2,r,1,i%4?0x8c4a3f:0xeb7a49);
     }
-    dx_glow(31,201,44,49,0xff4517,105);
-    dx_glow(203,223,34,38,0xff4e20,93);
+    DX_PAINT(0,0,DX_GLOW(31,201,44,49,0xff4517,105),DX_GLOW(203,223,34,38,0xff4e20,93));
     /* Quartz catches both the blue sky and the embers. */
     dx_poly((int[]){5,224,12,214,25,212,34,222,30,228,15,230},6,0x6e5260);
-    dx_quad(10,221,16,214,25,212,20,222,0xd4b1ac);
-    dx_quad(20,222,25,212,34,222,27,225,0xe78761);
-    dx_line(15,215,24,213,DS_CREAM);
-    dx_box(17,216,4,2,DS_FOG);
+    DX_PAINT(0,0,
+        DX_QUAD(10,221,16,214,25,212,20,222,0xd4b1ac),
+        DX_QUAD(20,222,25,212,34,222,27,225,0xe78761),
+        DX_LINE(15,215,24,213,DS_CREAM),DX_BOX(17,216,4,2,DS_FOG));
     for(int i=0;i<60;i++) {
         uint32_t k=dx_rand(i+1051);
         int x=k%82, y=211+x/3+(k>>7)%23;
@@ -652,6 +648,13 @@ static void ds_opaque(int k,int x,int y,int r,int a)
     if(k>=8)ds_ham(x,y,r,a,k-8);
     else ds_leek(x,y,r,a,k%3==1);
 }
+DX_HOT static __attribute__((noinline)) void ds_copy(DxPixel *to,const DxPixel *from,int n)
+{
+    for(;n>=4;n-=4,to+=4,from+=4) {
+        to[0]=from[0]; to[1]=from[1]; to[2]=from[2]; to[3]=from[3];
+    }
+    while(n-->0)*to++=*from++;
+}
 static void ds_ingredient(int k,int x,int y,int r,int a)
 {
     if(!dx_clip(y-r-3,2*r+10))return;
@@ -669,8 +672,7 @@ static void ds_ingredient(int k,int x,int y,int r,int a)
         if(j>=dx_y0) {
             int u=x+(point&255)-DS_CX;
             int first=u<0?-u:0,end=u+n>240?240-u:n;
-            DxPixel *dst=dx_row(j);
-            for(int i=first;i<end;i++)dst[u+i]=p[i];
+            ds_copy(dx_row(j)+u+first,p+first,end-first);
         }
         p+=n;
     }
@@ -732,6 +734,8 @@ static void ds_boil(const Dx *s)
             int y=b+(int)((k>>13)%12)-6;
             int size=j<2?4+v/19-(j&1):1+(int)(k>>18)%3;
             int r=1+dx_clamp(u*size/63,0,size);
+            /* Enough for a full bubble and its highest drop. */
+            if(!dx_clip(y-r-11,2*r+22))continue;
             if(u>101) {
                 if(size<3) continue;
                 int q=u-101;
@@ -804,8 +808,8 @@ DS_DRAW ds_spoon(const Dx *s,int carving)
             const DxPixel *src=ds_carved;
             while(*src) {
                 int n=*src++,offset=*src++;
-                DxPixel *dst=dx_row(dx_y0)+offset;
-                while(n--)*dst++=*src++;
+                ds_copy(dx_row(dx_y0)+offset,src,n);
+                src+=n;
             }
             return;
         }
@@ -842,15 +846,27 @@ DS_DRAW ds_spoon(const Dx *s,int carving)
 
 #ifdef DX_RGB565
 /* A wisp never crosses a scanline. All three of its inks are known at
- * compile time and the outer edge tapers to zero before reaching x=0. */
-static void ds_mist(DxPixel *row,int left,int n,unsigned ink,unsigned alpha)
+ * compile time. */
+DX_HOT static __attribute__((noinline)) void ds_mist(DxPixel *row,int x,int w,int alpha)
 {
-    unsigned w=(alpha+4)>>3;
-    if(!w)return;
-    unsigned base=ink*w+DX_ROUND_565;
-    int end=left+n<240?left+n:240;
-    for(int i=left<0?0:left;i<end;i++)
-        row[i]=dx_pack(dx_spread(row[i])*(32-w)+base);
+    /* The body, its bright middle and the lit left edge. The last two
+     * never meet, so each pixel has at most two layers. Lay both before
+     * packing it. */
+    unsigned a=(alpha/2+4)>>3,b=(alpha/3+4)>>3;
+    if(!a)return;
+    unsigned body=dx_spread(dx_ink(0xffd9be))*a+DX_ROUND_565;
+    unsigned core=dx_spread(dx_ink(0xfff1dd))*b+DX_ROUND_565;
+    unsigned edge=dx_spread(dx_ink(0xfff9e8))*a+DX_ROUND_565;
+    int i=x-w<0?0:x-w,end=x+w<240?x+w+1:240;
+    int stop[4]={x-w+1+w/3,x-w/2,x-w/2+1+w,end};
+    for(int k=0;k<4;k++) {
+        /* A second layer of nothing leaves the first as it is. */
+        unsigned keep=k==0?32-a:k==2?32-b:32,base=k==0?edge:k==2?core:DX_ROUND_565;
+        for(int to=stop[k]<end?stop[k]:end;i<to;i++) {
+            uint32_t v=dx_spread(row[i])*(32-a)+body;
+            row[i]=dx_pack((((v>>3)&DX_FIELDS)>>2)*keep+base);
+        }
+    }
 }
 #endif
 static void ds_steam(const Dx *s)
@@ -872,10 +888,7 @@ static void ds_steam(const Dx *s)
             int alpha=dx_clamp((n-j)*(j+6)*(90+a/4+s->v[2]/3)/(n*n/4),1,128);
             int y=b-j;
 #ifdef DX_RGB565
-            DxPixel *row=dx_row(y);
-            ds_mist(row,x-w,w*2+1,dx_spread(dx_ink(0xffd9be)),alpha/2);
-            ds_mist(row,x-w/2,1+w,dx_spread(dx_ink(0xfff1dd)),alpha/3);
-            ds_mist(row,x-w,1+w/3,dx_spread(dx_ink(0xfff9e8)),alpha/2);
+            ds_mist(dx_row(y),x,w,alpha);
 #else
             dx_wash(x-w,y,w*2+1,1,0xffd9be,alpha/2);
             dx_wash(x-w/2,y,1+w,1,0xfff1dd,alpha/3);
@@ -889,18 +902,18 @@ static void ds_steam(const Dx *s)
  * handle and all of the worn rim can then stay in the clean plate. */
 static void ds_lip(const Dx *s,int put)
 {
-    int at=0;
+    int at=0,lo=0;
     for(int y=s->y0;y<s->y1 && y<177;y++) {
         if(y<37)continue;
         int d=y>98?y-98:98-y;
-        int lo=0,hi=113;
-        while(lo<hi) {
-            int m=(lo+hi)/2;
-            if(ds_inset[m]>=d)lo=m+1;
-            else hi=m;
-        }
+        /* The rim moves a column or two between rows. */
+        while(lo<113 && ds_inset[lo]>=d)lo++;
+        while(lo && ds_inset[lo-1]<d)lo--;
         int left=lo?121-lo:120,right=120+lo;
         dx_edge(put,&at,y,0,left);
+        /* Keep both copies of a row on the same half of a word. One that
+         * is out of step goes byte by byte on the instrument. */
+        at+=(at^right)&1;
         dx_edge(put,&at,y,right,240-right);
     }
 }

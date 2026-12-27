@@ -126,6 +126,12 @@ static void sg_overhear(unsigned pos)
         while(k<26 && sg_pitch(k)<d) ++k;
         if(k<lo) lo=k;
         if(k>hi) hi=k;
+        /* The last generated note can still turn either way. Reserve
+         * its range now so the lit keys stay in one octave mapping. */
+        if(song && i+1==sg.now.ending) {
+            if(k-3<lo) lo=br_clip(k-3,11,25);
+            if(k+3>hi) hi=br_clip(k+3,11,25);
+        }
         if(t==(pos&15)) { j=i; lit=k; }
         if(i<3) {
             a.note[i]=k;

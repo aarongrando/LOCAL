@@ -61,7 +61,7 @@ float LPCSpeechSynth::ExcitationFrequency(float prosody_amount, float pitch_shif
   return f;
 }
 
-void LPCSpeechSynth::RenderSample(float f, float* excitation, float* output) {
+float LPCSpeechSynth::GenerateSample(float f, float* excitation) {
   phase_ += f;
 
   float this_sample = next_sample_;
@@ -103,13 +103,13 @@ void LPCSpeechSynth::RenderSample(float f, float* excitation, float* output) {
     s_[i + 1] = s_[i] + k_[i] * error;
   }
   error -= k_[0] * s_[0];
-  CONSTRAIN(error, -2.0f, 2.0f);
+  error = FiniteClamp(error, -2.0f, 2.0f);
   s_[1] = s_[0] + k_[0] * error;
   s_[0] = error;
 
   *excitation = input;
-  *output = error;
   next_sample_ = next_sample;
+  return error;
 }
 
 void LPCSpeechSynth::PlayFrame(const Frame& f1, const Frame& f2, float blend) {

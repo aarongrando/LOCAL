@@ -1031,7 +1031,7 @@ FM1_TIMER5_RAM_ATTR void fm1_timer5_irq(void)
     void (* volatile input_tick_fn)(void) = fm1_input_tick;
     input_tick_fn();
 #if defined(BR_SIGNE) && BR_PRODUCT_FM1
-    if(sa_push!=sa_pop)sa_lcd_tick();
+    if(sa_push!=sa_pop)fm1_lcd_irq();
 #endif
 #if FM1_RUNTIME_IRQ_PROFILE || FM1_RUNTIME_CHUNK_PROFILE
     if (in_audio) {
@@ -1102,6 +1102,9 @@ FM1_TIMER5_RAM_ATTR void fm1_timer5_irq(void)
     owed = 0;
 }
 extern void isr_timer5(void);
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+extern void isr_spi1(void);
+#endif
 
 /* ---- the sound: ALNK0 I2S, two halves; the app renders, the MASTER knob scales, Q15 -> 24 bit (-6 dBFS ceiling) */
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
@@ -1264,6 +1267,9 @@ typedef struct {
     uint32_t load_q6, overruns_boot;
 } fm1_audio_metrics_t;
 static volatile fm1_audio_metrics_t fm1_audio_metrics;
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+static volatile uint32_t fm1_audio_spent;     /* every block's time so far: the display's own clock skips it */
+#endif
 #define FM1_AUDIO_LOAD_SHIFT 6u
 
 /* CPU0 audio-IRQ-owned diagnostics and the post-drop phase guard. The guard
@@ -1475,6 +1481,9 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
 #else
         render_start = fm1_ticks();
 #endif
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+        SA_MARK(0x50);
+#endif
         half = fm1_audio_free_half();
         if (fm1_audio_late_resync_active) {
             if (half == fm1_audio_late_resync_baseline) {
@@ -1520,8 +1529,14 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         }
         br_engine_pipeline_source_deadline_clear();               /* guard and DSP profiles remain once per half */
         render_ticks = fm1_ticks() - render_start;
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+        SA_MARK(0x51);
+#endif
         {   /* the load counters, every build level (see fm1_audio_metrics_t) */
             uint32_t load = fm1_audio_metrics.load_q6;
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+            fm1_audio_spent += render_ticks;
+#endif
             fm1_audio_metrics.last_ticks = render_ticks;
             if (render_ticks > fm1_audio_metrics.window_max) {
                 fm1_audio_metrics.window_max = render_ticks;
@@ -1726,11 +1741,22 @@ static void platform_poll(void)
         /* Slow, main-loop polling only; ADC work never enters the audio ISR. */
         fm1_battery_sample(&fm1_battery, fm1_adc_read(FM1_ADC_BATT), fm1_ms);
     }
-    /* The volume knob is read once a millisecond, not on every pass of the loop: each
-     * read busy-waits for a conversion. The 8-step average now spans about 8 ms. */
-    if (fm1_ms != knob_last_ms && (a = fm1_adc_read(FM1_ADC_MASTER)) >= 0) {
-        uint32_t k10;
+    /* The volume knob is read once a millisecond, not on every pass of the loop. The
+     * conversion takes about 0.2 ms. On the FM-1 it runs beside the loop, which picks it
+     * up on a later pass; a battery reading in between drops it until the next
+     * millisecond. The 8-step average spans about 8 ms. */
+#if BR_PRODUCT_FM1
+    a = fm1_adc_take();
+    if (fm1_ms != knob_last_ms) {
         knob_last_ms = fm1_ms;
+        fm1_adc_start(FM1_ADC_MASTER);
+    }
+    if (a >= 0) {
+#else
+    if (fm1_ms != knob_last_ms && (a = fm1_adc_read(FM1_ADC_MASTER)) >= 0) {
+        knob_last_ms = fm1_ms;
+#endif
+        uint32_t k10;
         knob_avg += (a * 16 - knob_avg) / 8;
         k10 = (uint32_t)(knob_avg / 16);
         master_q12 = fm1_master_gain_update_live(&master_gain_control,
@@ -2548,11 +2574,30 @@ void fm1_cstart(void)
     }
     if (flash_worker_park() == 0) {
         flash_ok = fl_jedec_known(FL_FAR(fl_jedec_ram)());
-        if (flash_ok) sg_amb_boot();
+#ifdef BR_SIGNE
+        if (flash_ok) flash_ok = (uint8_t)sg_amb_boot();
+        if (flash_worker_resume()) flash_ok = 0u;
+#else
         (void)flash_worker_resume();
+#endif
     } else {
         flash_ok = 0u;
     }
+#ifdef BR_SIGNE
+    /* Never start the audio engine, transport, song store or normal USB
+     * identity with missing sounds or art. Rescue probes the chip again
+     * independently. On failure leave the update staging area alone. */
+    if (!flash_ok) {
+        fm1_start_note.rescue = FM1_START_RESCUE_LOCAL;
+        recovery_main();
+    }
+    /* Stop before normal USB, audio or staging cleanup if we cannot
+     * distinguish the player's songs from a damaged or unknown entry. */
+    if (!sg_read_songs()) {
+        fm1_start_note.rescue = FM1_START_RESCUE_SONGS;
+        recovery_main();
+    }
+#endif
     ota_boot_cleanup();
     fm1_start_note.storage = flash_ok ? FM1_START_STORAGE_OK : FM1_START_STORAGE_NONE;
     lcd_init();
@@ -2565,6 +2610,9 @@ void fm1_cstart(void)
     uart_midi_init();
 #endif
     fm1_timer5_start(isr_timer5, 4);
+#if defined(BR_SIGNE) && BR_PRODUCT_FM1
+    fm1_irq_attach(FM1_IRQ_SPI1, isr_spi1, 4);
+#endif
     fm1_guard_lock_top();
     fm1_irq_enable_all();
     app_main();

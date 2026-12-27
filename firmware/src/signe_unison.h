@@ -127,6 +127,26 @@ static BR_POLY_COLD void sg_layer_render(br_env_t *e,unsigned pitch,
     uint32_t u=unit*v->a+((low*v->a)>>11);
     uint32_t y=unit*v->b+((low*v->b)>>11);
     uint32_t z=unit*v->c+((low*v->c)>>11),f=v->fm*1024u;
+    /* The two fundamentals start at unrelated points of their cycles
+     * and could cancel. The same key then came out up to 10 dB apart
+     * from one strike to the next. Slide this one into step with the
+     * voice through the first 46 ms. Any detuning drifts from there. */
+    if(age<2048.f) {
+        float in=0,on=0;
+        uint32_t q=a;
+        for(unsigned i=0;i<n;i+=4,q+=4*u) {
+            float x=samples[i];
+            in+=x*sg_partial(q);
+            on+=x*sg_partial(q+0x40000000u);
+        }
+        float sum=(in<0?-in:in)+(on<0?-on:on);
+        if(sum>0) {
+            /* Quarter turns, from the corners of a diamond. */
+            float turn=on/sum;
+            if(in<0) turn=(on<0?-2.f:2.f)-turn;
+            u+=(int32_t)(turn*966367641.f)/(int)n;
+        }
+    }
     for(unsigned i=0;i<n;i++) {
         body+=da; late+=db; tap+=dc; trim+=dt;
         float strike=sg_partial(c)*tap;
@@ -142,7 +162,7 @@ static BR_POLY_COLD void sg_layer_render(br_env_t *e,unsigned pitch,
 }
 
 /* The three plucked leads have less body low on the keyboard and a
- * louder pick at the top, especially with Character down. Apply a
+ * louder pick at the top, more so with Character down. Apply a
  * gentle slope to the per-note Q6 calibration. The voice on loan can
  * still be finishing a different model after a change of instrument. */
 static BR_POLY_COLD unsigned sg_string_gain(const br_sound_t *s, const br_env_t *e, unsigned gain)
@@ -152,7 +172,7 @@ static BR_POLY_COLD unsigned sg_string_gain(const br_sound_t *s, const br_env_t 
     int key = (int)e->note + s->tune;
     int bare = s->sg_layer < 32 ? 32 - s->sg_layer : 0;
     int top = key > 67 ? (key > 79 ? 12 : key - 67) : 0;
-    int adjust = (62 - key) * bare * 5 / 32 - top * 5;
+    int adjust = (62 - key) * (bare * 5 + 96) / 32 - top * 5;
     /* 215 in this bank. Keep a full-scale note within the signed
      * multiply even at maximum velocity and channel level. */
     if (adjust > 38) adjust = 38;

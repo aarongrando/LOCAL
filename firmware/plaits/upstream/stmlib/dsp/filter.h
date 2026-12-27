@@ -339,6 +339,126 @@ class Svf {
     }
   }
 
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  // Keep a snare mode in registers between calls to Next. The order
+  // below matches the R3 band-pass recurrence, including both roundings
+  // of the first integrator.
+  struct BandPass {
+    explicit BandPass(const Svf& f)
+        : rg(f.r_ + f.g_), gh(f.g_ * f.h_), g2(f.g_ * 2.0f),
+          s1(f.state_1_), s2(f.state_2_) { }
+    inline float Next(float x) {
+#pragma clang fp reassociate(off)
+      return Integrate(gh * (x - (s2 + rg * s1)));
+    }
+    // With no input, the R3 path already negates the feedback sum.
+    // Negate the invariant gain once and retain both integration roundings.
+    inline float Ring() {
+#pragma clang fp reassociate(off)
+      return Integrate(-gh * (s2 + rg * s1));
+    }
+    inline float Integrate(float d) {
+#pragma clang fp reassociate(off)
+      const float bp = d + s1;
+      s1 = bp + d;
+      s2 += g2 * bp;
+      return bp;
+    }
+    inline void Save(Svf& f) const {
+      f.state_1_ = s1;
+      f.state_2_ = s2;
+    }
+    const float rg, gh, g2;
+    float s1, s2;
+  };
+
+  // The R3 gate uses the original low-pass order. Unlike BandPass,
+  // its second integrator rounds once for lp and again for the state.
+  // Keep both histories local until the end of the block.
+  struct Gate {
+    explicit Gate(const Svf& f)
+        : g(f.g_), rg(f.r_ + f.g_), gh(f.g_ * f.h_),
+          s1(f.state_1_), s2(f.state_2_) { }
+    inline float Next(float x) {
+#pragma clang fp reassociate(off)
+      const float feedback = s2 + rg * s1;
+      const float d = gh * (x - feedback);
+      const float bp = d + s1;
+      s1 = bp + d;
+      const float t = bp * g;
+      const float lp = t + s2;
+      s2 = lp + t;
+      return lp;
+    }
+    inline void Save(Svf& f) const {
+      f.state_1_ = s1;
+      f.state_2_ = s2;
+    }
+    const float g, rg, gh;
+    float s1, s2;
+  };
+
+  // Band-pass mode with excitation leakage. Keep pi32v2's original
+  // operation order while holding a single mode's state in registers.
+  __attribute__((noinline)) void AccumulateBandPass(
+      const float* __restrict in, float* __restrict out, size_t size,
+      float gain, float leak) {
+#pragma clang fp reassociate(off)
+    BandPass bp(*this);
+    // A null input indicates a settled pulse. Even muted modes must
+    // continue to ring through tone changes.
+    if (!in) {
+      // Use one unrolled pass per six frames on the two native
+      // block sizes. Keep the shorter excitation phase scalar.
+      const auto ring = [&](size_t frames) __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+        if (gain == 0.0f) {
+          while (frames--) bp.Ring();
+        } else {
+          while (frames--) *out++ += gain * bp.Ring();
+        }
+      };
+      for (; size >= 6; size -= 6) ring(6);
+      if (__builtin_expect(size != 0, 0)) ring(size);
+    } else if (gain == 0.0f) {
+      while (size--) bp.Next(*in++);
+    } else {
+      while (size--) {
+        const float x = *in++;
+        *out++ += gain * (bp.Next(x) + x * leak);
+      }
+    }
+    bp.Save(*this);
+  }
+#endif
+
+  // The state after `n` (> 0) frames of silence. With I + N for one frame, the
+  // state after n frames is (q I + p N) times the present one, and N * N is
+  // trace * N - determinant * I, so doubling n takes two scalars.
+  __attribute__((noinline)) void RingFor(uint32_t n) {
+    const float gain = 2.0f * g_ * h_;
+    const float damped = gain * (r_ + g_);
+    const float trace = -(damped + g_ * gain);
+    const float determinant = 2.0f * g_ * gain;
+    float q = 1.0f;
+    float p = 0.0f;
+    for (uint32_t bit = 0x80000000u >> __builtin_clz(n); bit; bit >>= 1) {
+      const float p2 = p * p;
+      p = 2.0f * p * q + p2 * trace;
+      q = q * q - p2 * determinant;
+      if (n & bit) {
+        const float last = p;
+        p += q + last * trace;
+        q -= last * determinant;
+      }
+    }
+    const float s1 = state_1_;
+    const float s2 = state_2_;
+    state_1_ = q * s1 - p * (damped * s1 + gain * s2);
+    state_2_ = q * s2 +
+        p * (g_ * (2.0f - damped) * s1 - g_ * gain * s2);
+  }
+
   // Algebraically equivalent band-pass TPT update with repeated terms
   // grouped for the Particle impulse filter. The caller supplies coefficient
   // combinations cached outside its sample loop. This changes floating-point
@@ -418,6 +538,54 @@ class Svf {
     state_2_ = state_2;
   }
   
+  // Low-pass an excitation buffer and add the result to the auxiliary
+  // signal. With no new excitation the previous contents are scratch.
+  // If the last unforced step leaves both integrators bit-identical, the
+  // output is constant until the next excitation or coefficient change.
+  template<bool excited>
+  inline bool ExciteLowPass(
+      float* temp, float* aux, size_t size, float* constant = nullptr) {
+    float s1 = state_1_, s2 = state_2_;
+    const float g = g_, r = r_, h = h_;
+    if (!size) return false;
+    if (!excited && s1 == 0.0f && s2 == 0.0f) {
+      for (size_t j = 0; j < size; ++j) temp[j] = 0.0f;
+      if (constant) *constant = 0.0f;
+      return true;
+    }
+    float lp, prev1, prev2;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+#pragma clang loop unroll_count(2)
+#endif
+    while (size--) {
+      prev1 = s1;
+      prev2 = s2;
+      const float x = excited ? *temp : 0.0f;
+      const float hp = (x - r * s1 - g * s1 - s2) * h;
+      const float bp = g * hp + s1;
+      s1 = g * hp + bp;
+      lp = g * bp + s2;
+      s2 = g * bp + lp;
+      *temp++ = lp;
+      *aux++ += lp;
+    }
+    state_1_ = s1;
+    state_2_ = s2;
+    auto bits = [](float f) {
+      uint32_t word;
+      __builtin_memcpy(&word, &f, sizeof(word));
+      return word;
+    };
+    // Reserve a held zero for the silent branch above. A non-silent
+    // state can emit a rounded zero and still add it to aux.
+    if (excited || lp == 0.0f ||
+        bits(s1) != bits(prev1) || bits(s2) != bits(prev2)) {
+      return false;
+    }
+    if (constant) *constant = lp;
+    return true;
+  }
+
   // The arithmetic of Process(in, out, size), operation for operation, with
   // the three coefficients read once. In Process the compiler must assume a
   // store through out can change g_, r_ and h_ (all are floats) and reloads

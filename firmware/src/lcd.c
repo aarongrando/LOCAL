@@ -53,6 +53,7 @@ static void lcd_window(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
 {
     lcd_sync();
 #if defined(BR_SIGNE) && BR_PRODUCT_FM1 && defined(FM1_DEVICE)
+    sa_known = 0;                  /* the queue must name its window again */
     /* Notices and the updater draw on a screen that stands still. */
     if (sa_lifted) {
         static const uint8_t still[] = {0, SA_DECK, 0, 320 - SA_DECK, 0, 0};

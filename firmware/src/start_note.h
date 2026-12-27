@@ -21,7 +21,9 @@ enum {                                   /* why the USB rescue was entered */
     FM1_START_RESCUE_NONE = 0u,
     FM1_START_RESCUE_POWER = 1u,
     FM1_START_RESCUE_STARTS = 2u,        /* the start failed twice in a row */
-    FM1_START_RESCUE_KEY = 3u            /* OCT- held at power-on */
+    FM1_START_RESCUE_KEY = 3u,           /* OCT- held at power-on */
+    FM1_START_RESCUE_LOCAL = 4u,         /* couldn't verify LOCAL's sounds and art */
+    FM1_START_RESCUE_SONGS = 5u          /* couldn't read LOCAL's saved songs safely */
 };
 enum {                                   /* project and settings storage after the start */
     FM1_START_STORAGE_UNKNOWN = 0u,      /* not reached (rescue, or not yet) */
@@ -129,6 +131,10 @@ static inline void fm1_start_note_lines(const volatile fm1_start_note_t *n,
     }
     p = line1; end = line1 + 39;
     p = fm1_start_note_put(p, end,
+#ifdef BR_SIGNE
+        (n->rescue == FM1_START_RESCUE_LOCAL || n->rescue == FM1_START_RESCUE_SONGS) ?
+            "GET HELP. DO NOT CLEAR STORAGE." :
+#endif
         n->rescue == FM1_START_RESCUE_POWER ? "REASON: POWER STEP" :
         n->rescue == FM1_START_RESCUE_STARTS ? "REASON: START FAILED TWICE" :
         n->rescue == FM1_START_RESCUE_KEY ? "REASON: OCT- HELD" : "REASON: UNKNOWN");

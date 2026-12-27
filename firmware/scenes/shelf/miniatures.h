@@ -146,6 +146,7 @@ static SP_PAINT void sp_stamp(int x,int y,const uint8_t *p)
     }
 }
 #define SP_SET(...) do { static const uint8_t marks[]={__VA_ARGS__,255}; sp_stamp(x,y,marks); } while(0)
+#define SP_SET_AT(a,b,...) do { static const uint8_t marks[]={__VA_ARGS__,255}; sp_stamp(x+(a),y+(b),marks); } while(0)
 #define SP_BAR(a,b,w,h,c) a,b,w,h,c
 #define SP_LINE(a,b,u,v,c) a,b,u,v,128+(c)
 #define SP_DOT(a,b,c) a,b,1,1,c
@@ -227,8 +228,8 @@ static SP_PAINT void sp_mount(int x,int y,unsigned id)
         for(int i=-1;i<=1;i+=2) {
             SP_L(a,34,a+13*i,45,SI);
             SP_L(a+1,34,a+13*i+1,45,SI_SLATE);
-            SP_BOX(a+13*i-3,45,7,3,SI);
-            SP_BOX(a+13*i-2,45,4,1,SI_BLUE);
+            SP_SET_AT(a+13*i-3,0,
+                SP_BAR(0,45,7,3,SI),SP_BAR(1,45,4,1,SI_BLUE));
         }
     }
     if(id==0 || id==6) {
@@ -252,8 +253,8 @@ static SP_PAINT void sp_frets(int x,int y,int u,int v,int hit)
     for(int j=-2;j<=2;j++)SP_L(0,j,w,j-h,j==-2?SI_GOLD+24:j==2?SI_BRICK:SI);
     for(int i=2;i<w-1;i+=4) {
         int b=-(i*h+w/2)/w;
-        SP_L(i-1,b-1,i+1,b+1,SI_BLUE);
-        SP_P(i+1,b+1,SI_FOG);
+        SP_SET_AT(i-1,b-1,
+            SP_LINE(0,0,2,2,SI_BLUE),SP_DOT(2,2,SI_FOG));
     }
     SP_L(0,0,w,-h,SI_FOG);
     if(hit)SP_L(0,1,w/2,-h/2+hit/3,SI_LIGHT);
@@ -270,9 +271,9 @@ static SP_PAINT void sp_porter(int x,int y,int id,int hit)
         SP_BOX(id?25:26,-4,id?15:11,4,SI);
         for(int i=0;i<n;i++) {
             int a=(id?27:28)+2*i,b=27+i*(id?2:3);
-            SP_BOX(a,-2,1,4,SI_SLATE);
-            SP_BOX(a,2,1,13,SI_BLUE);
-            SP_BOX(a,8,1,3,SI_FOG);
+            SP_SET_AT(a,-2,
+                SP_BAR(0,0,1,4,SI_SLATE),SP_BAR(0,4,1,13,SI_BLUE),
+                SP_BAR(0,10,1,3,SI_FOG));
             SP_L(a,15,b,24,SI_FOG);
             SP_BOX(b,24,1,end-24,i%2?SI_FOG:SI_LIGHT);
             if(id)SP_BOX(b,36,1,3,SI_FOG);
@@ -291,8 +292,9 @@ static SP_PAINT void sp_porter(int x,int y,int id,int hit)
             SP_LINE(36,42,43,36,SI_LILAC),SP_LINE(43,41,52,30,SI_SLATE));
         for(int j=0;j<3;j++)for(int i=0;i<4-j;i++) {
             int a=19+i*5+j*2,b=18+j*4;
-            SP_BOX(a-1,b,3,2,SI_ORANGE); SP_BOX(a-1,b+2,3,1,SI_LIGHT);
-            SP_BOX(a-1,b-1,3,2,SI_RUST); SP_P(a,b,SI_BRICK);
+            SP_SET_AT(a-1,b-1,
+                SP_BAR(0,1,3,2,SI_ORANGE),SP_BAR(0,3,3,1,SI_LIGHT),
+                SP_BAR(0,0,3,2,SI_RUST),SP_DOT(1,1,SI_BRICK));
         }
         for(int i=0;i<6;i++) {
             int a=18+i*3,b=13+sp_abs(i-3)/2;
@@ -304,7 +306,8 @@ static SP_PAINT void sp_porter(int x,int y,int id,int hit)
         for(int i=0;i<2;i++) {
             int a=5+50*i;
             SP_GRAD(a,15,4,23,SI_ORANGE,SI_BRICK);
-            SP_BOX(a,15,1,20,SI_GOLD); SP_BOX(a+2,20,1,15,SI_RUST);
+            SP_SET_AT(a,0,
+                SP_BAR(0,15,1,20,SI_GOLD),SP_BAR(2,20,1,15,SI_RUST));
             sp_pin(x+a+1,y+16,SI_LIGHT); sp_pin(x+a+1,y+35,SI_FOG);
         }
         SP_SET(SP_BAR(10,8,44,1,SI_FOG),SP_BAR(11,25,42,1,SI_GOLD),
@@ -313,10 +316,12 @@ static SP_PAINT void sp_porter(int x,int y,int id,int hit)
             SP_BAR(12,23,22,1,SI_SLATE));
         for(int i=0;i<4;i++) {
             SP_BOX(12+i*6,19,4,1,i==1?SI_PINK:SI_FOG);
-            SP_P(14+i*6,14,SI); SP_P(14+i*6,12,SI_PAPER);
+            SP_SET_AT(i*6,0,
+                SP_DOT(14,14,SI),SP_DOT(14,12,SI_PAPER));
         }
         if(hit)SP_BOX(12,22,hit*3,1,SI_GOLD);
-        SP_BOX(37,18,4,1,SI_LIME); SP_BOX(40,14,1,5,SI_LIGHT);
+        SP_SET(
+            SP_BAR(37,18,4,1,SI_LIME),SP_BAR(40,14,1,5,SI_LIGHT));
         SP_BOX(40,14,4+hit,1,SI_LIME); SP_BOX(44+hit,14,1,5,SI_LIGHT);
         SP_BOX(44+hit,18,7-hit,1,SI_LIME);
         SP_GLOW(44,16,12,7,SI_MINT,52+hit*20);
@@ -371,7 +376,8 @@ static SP_PAINT void sp_porter(int x,int y,int id,int hit)
         for(int i=0;i<3;i++)SP_BOX(12,14+i*4,40,1,SI_TEAL);
         for(int i=0;i<40;i++) {
             int t=(i+hit)%10,b=22-t*(7+hit/4)/9;
-            SP_P(i+12,b+1,SI_MINT);SP_P(i+12,b,SI_LIME);
+            SP_SET_AT(i,b,
+                SP_DOT(12,1,SI_MINT),SP_DOT(12,0,SI_LIME));
             if(t==9)SP_BOX(i+12,b,1,23-b,SI_FOG);
         }
         SP_GLOW(18+hit*5,18,11,7,SI_MINT,75+hit*22);
@@ -382,8 +388,10 @@ static SP_PAINT void sp_porter(int x,int y,int id,int hit)
         }
         for(int i=0;i<3;i++) {
             int a=26+5*i,b=29+(i*5+hit)%6;
-            SP_BOX(a-1,28,4,10,SI_SLATE);SP_BOX(a,28,2,9,SI);
-            SP_BOX(a-1,b,4,2,SI_ORANGE);SP_BOX(a-1,b,4,1,SI_LIGHT);
+            SP_SET_AT(a-1,0,
+                SP_BAR(0,28,4,10,SI_SLATE),SP_BAR(1,28,2,9,SI));
+            SP_SET_AT(a-1,b,
+                SP_BAR(0,0,4,2,SI_ORANGE),SP_BAR(0,0,4,1,SI_LIGHT));
         }
         break;
     case 8: /* BARK — two paper cones set in tweed, lit valve head. */
@@ -438,8 +446,8 @@ static SP_PAINT void sp_downshore(int x,int y,int id,int hit)
         SP_R(32,21,18,24,8,SI_PAPER);
         SP_R(32,21,18,7,7,SI_ORANGE);
         SP_R(32,21,16,15,9,SI_LIGHT);
-        SP_BOX(20,21,25,1,SI_TEAL+42);
-        SP_BOX(32,9,1,25,SI_TEAL+42);
+        SP_SET(
+            SP_BAR(20,21,25,1,SI_TEAL+42),SP_BAR(32,9,1,25,SI_TEAL+42));
         for(int i=3;i>=0;i--)
             SP_L(32,21,32+sa_rad(t-i,12),21-sa_rad(t-i+8,12),
                  i>1?SI_TEAL:i?SI_MINT:SI_LIME);
@@ -508,8 +516,8 @@ static SP_PAINT void sp_downshore(int x,int y,int id,int hit)
             int a=20+i*4,b=9+sp_abs(i-2);
             SP_D(a,b-hit/3,2,SI_FOG);
             SP_D(a-1,b-hit/3-1,1,SI_PAPER);
-            SP_P(a-1,b-hit/3+2,SI_LIGHT);
-            SP_P(a+2,b-hit/3+4,SI_FOG);
+            SP_SET_AT(a-1,b-hit/3,
+                SP_DOT(0,2,SI_LIGHT),SP_DOT(3,4,SI_FOG));
         }
         for(int i=0;i<4;i++)SP_BOX(10+i*11+hit,40+i%3,4,1,SI_FOG);
         sp_spray(x+15,y+6,-1,hit);sp_spray(x+41,y+4,1,hit);
@@ -518,10 +526,9 @@ static SP_PAINT void sp_downshore(int x,int y,int id,int hit)
     case 13: /* VELVET — six hand-sewn buttons, gold piping and fringes. */
         for(int j=0;j<2;j++)for(int i=0;i<3;i++) {
             int a=17+i*14,b=19+j*10;
-            SP_L(a-5,b-3,a,b,SI_BRICK);
-            SP_L(a+5,b-3,a,b,SI_BRICK);
-            SP_L(a-3,b+3,a,b,SI_RED);
-            SP_L(a+3,b+3,a,b,SI_RED);
+            SP_SET_AT(a-5,b-3,
+                SP_LINE(0,0,5,3,SI_BRICK),SP_LINE(10,0,5,3,SI_BRICK),
+                SP_LINE(2,6,5,3,SI_RED),SP_LINE(8,6,5,3,SI_RED));
             SP_L(a-4,b-4,a-1,b-2,j?SI_RED:SI_ORANGE);
             SP_L(a+2,b-2,a+4,b-4,SI_RED);
             SP_D(a,b,1,SI_RUST+24);SP_P(a,b-1,SI_GOLD);
@@ -557,7 +564,8 @@ static SP_PAINT void sp_downshore(int x,int y,int id,int hit)
             for(int j=0;j<2;j++)sp_pin(x+7+48*i,y+8+j*27,SI_FOG);
         }
         SP_BOX(26,20,3+hit/3,3,SI_SLATE); SP_BOX(36+hit/4,20,2-hit/4,3,SI_SLATE);
-        SP_BOX(30+hit/3,20,1,3,SI_MINT);SP_P(30+hit/3,20,SI_PAPER);
+        SP_SET_AT(hit/3,0,
+            SP_BAR(30,20,1,3,SI_MINT),SP_DOT(30,20,SI_PAPER));
         break;
     case 15: /* GLASS — etched shoulders, facets, a tilting meniscus. */
         SP_SET(SP_BAR(27,3,9,1,SI_LIGHT),SP_BAR(28,5,3,1,SI_RUST),
@@ -585,9 +593,9 @@ static SP_PAINT void sp_downshore(int x,int y,int id,int hit)
     case 16: /* KALIMBA — maple body with a rosette and plucked tines. */
         for(int i=0;i<7;i++) {
             int a=16+i*5;
-            SP_L(a,19,a-1,25,SI_GOLD); SP_L(a-1,28,a,36,SI_ORANGE);
-            SP_L(a+1,26,a+2,34,SI_RUST);
-            SP_P(a,37,SI_LIGHT);
+            SP_SET_AT(a-1,0,
+                SP_LINE(1,19,0,25,SI_GOLD),SP_LINE(0,28,1,36,SI_ORANGE),
+                SP_LINE(2,26,3,34,SI_RUST),SP_DOT(1,37,SI_LIGHT));
         }
         sp_rosette(x+32,y+30,7);
         for(int i=-5;i<=5;i++) {
@@ -634,20 +642,20 @@ static SP_PAINT void sp_bow(int x,int y,int pair,int hit)
         for(int i=0;i<5;i++)
             SP_L(a+i,43,a+d+i,5,
                  i==1?SI_ORANGE:i==3?SI_PAPER:SI);
-        SP_BOX(a+d,4,5,2,SI);
-        SP_BOX(a+d+1,4,3,1,SI_GOLD);
-        SP_BOX(a-1,36,6,6,SI);
-        SP_BOX(a,37,4,1,SI_GOLD);
-        SP_BOX(a+1,38,2,2,SI_RUST);
-        SP_P(a+1,39,SI_PAPER);
+        SP_SET_AT(a+d,0,
+            SP_BAR(0,4,5,2,SI),SP_BAR(1,4,3,1,SI_GOLD));
+        SP_SET_AT(a-1,0,
+            SP_BAR(0,36,6,6,SI),SP_BAR(1,37,4,1,SI_GOLD),SP_BAR(2,38,2,2,SI_RUST),
+            SP_DOT(2,39,SI_PAPER));
     } else {
         int a=(pair?2:4)+2*hit,b=(pair?48:43)+2*hit;
         SP_L(a,32,b,25,SI);
         SP_L(a,31,b,24,SI_GOLD);
         SP_L(a,30,b,23,SI);
         SP_L(a,33,b,26,SI_PAPER);
-        SP_BOX(a,30,6,4,SI_BRICK);SP_BOX(a,30,5,1,SI_ORANGE);
-        SP_BOX(a+5,30,1,4,SI_FOG);SP_BOX(b,23,2,4,SI_GOLD);
+        SP_SET_AT(a,0,
+            SP_BAR(0,30,6,4,SI_BRICK),SP_BAR(0,30,5,1,SI_ORANGE),
+            SP_BAR(5,30,1,4,SI_FOG));SP_BOX(b,23,2,4,SI_GOLD);
     }
 }
 static SP_PAINT void sp_beater(int x,int y,int a,int b,int bronze)
@@ -707,9 +715,10 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
         for(int i=0;i<5;i++) {
             static const uint8_t rods[]={11,13,17,17,30,18,44,17,50,13};
             int a=rods[i*2],b=rods[i*2+1];
-            SP_BOX(a,b,2,17,SI);SP_BOX(a,b,1,16,SI_FOG);
-            SP_BOX(a-1,b+5,4,6,SI_SLATE);SP_BOX(a-1,b+6,3,3,SI_BLUE);
-            SP_BOX(a,b+6,2,2,SI_PAPER);SP_BOX(a,b+10,2,1,SI_FOG);
+            SP_SET_AT(a-1,b,
+                SP_BAR(1,0,2,17,SI),SP_BAR(1,0,1,16,SI_FOG),SP_BAR(0,5,4,6,SI_SLATE),
+                SP_BAR(0,6,3,3,SI_BLUE),SP_BAR(1,6,2,2,SI_PAPER),
+                SP_BAR(1,10,2,1,SI_FOG));
             sp_pin(x+a,y+b,SI_FOG);
         }
         if(hit) {
@@ -722,17 +731,17 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
         for(int i=0;i<8;i++) {
             int a=16+4*i;
             a+=br_clip(32-a,-15,15)*hit/30;
-            SP_BOX(a,13,1,17,SI_ORANGE);
-            SP_BOX(a,14,1,6,SI_GOLD);SP_BOX(a+1,19,1,8,SI_RED);
-            SP_L(a,12,a+2,13,SI_GOLD);SP_L(a,37,a+2,35,SI_ORANGE);
+            SP_SET_AT(a,0,
+                SP_BAR(0,13,1,17,SI_ORANGE),SP_BAR(0,14,1,6,SI_GOLD),
+                SP_BAR(1,19,1,8,SI_RED),SP_LINE(0,12,2,13,SI_GOLD),
+                SP_LINE(0,37,2,35,SI_ORANGE));
         }
         for(int i=0;i<2;i++) {
             int a=i?47-hit/2:5+hit/2;
             SP_GRAD(a,12,12,24,SI_RED,SI_RUST);
-            SP_BOX(a,12,12,1,SI_LIGHT);
-            SP_BOX(a,14,1,18,SI_ORANGE);
-            SP_BOX(a,33,12,1,SI_GOLD);
-            SP_BOX(a+1,15,10,17,SI);
+            SP_SET_AT(a,0,
+                SP_BAR(0,12,12,1,SI_LIGHT),SP_BAR(0,14,1,18,SI_ORANGE),
+                SP_BAR(0,33,12,1,SI_GOLD),SP_BAR(1,15,10,17,SI));
             if(!i) {
                 for(int k=0;k<3;k++)for(int j=0;j<5;j++) {
                     int b=16+j*3+k%2;
@@ -754,8 +763,8 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
             SP_BOX(a,b,6,16-i,SI);
             SP_GRAD(a,b,5,14-i,i%2?SI_ORANGE:SI_RED,i%2?SI_RUST:SI_BRICK);
             SP_BOX(a,b,5,1,SI_LIGHT);SP_BOX(a,b,1,12-i,SI_ORANGE);
-            SP_P(a+2,21,SI_BRICK);SP_P(a+2,20,SI_GOLD);
-            SP_BOX(a+1,25,4,1,SI_RUST);
+            SP_SET_AT(a,0,
+                SP_DOT(2,21,SI_BRICK),SP_DOT(2,20,SI_GOLD),SP_BAR(1,25,4,1,SI_RUST));
             if(i!=8) {
                 SP_BOX(a+4,29,4,10-i,SI_GOLD+24);
                 SP_BOX(a+5,29,1,9-i,SI_GOLD);
@@ -775,8 +784,8 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
             SP_BAR(20,37,24,1,SI_RUST),SP_BAR(13,40,38,1,SI_RUST));
         for(int i=0;i<2;i++) {
             int a=22+i*10;
-            SP_BOX(a,12,10,8,SI_LIGHT);
-            SP_BOX(a,12,9,7,SI_PAPER);
+            SP_SET_AT(a,0,
+                SP_BAR(0,12,10,8,SI_LIGHT),SP_BAR(0,12,9,7,SI_PAPER));
             SP_L(a,11+i,a+8,12-i,SI_PAPER);
             for(int j=0;j<3;j++) {
                 int u=a+1+(7-j*2+3*i)%6;
@@ -784,8 +793,8 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
                 SP_BOX(u,13+j*2,1,2,SI_BRICK);
                 SP_P(u-1,14+j*2,SI);
             }
-            SP_BOX(9+43*i,33,1,8,SI_GOLD);
-            SP_BOX(10+43*i,33,1,8,SI_RUST);
+            SP_SET_AT(43*i,0,
+                SP_BAR(9,33,1,8,SI_GOLD),SP_BAR(10,33,1,8,SI_RUST));
             sp_pin(x+10+43*i,y+42,SI_GOLD);
         }
         for(int i=0;i<3;i++) {
@@ -797,7 +806,8 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
         for(int i=0;i<2;i++) {
             int a=i?40:21,b=i?1:4;
             SP_R(a,b+3,2,25,8,SI_GOLD);
-            SP_P(a,b+3,SI_LIGHT);SP_P(a+1,b+3,SI_RUST);
+            SP_SET_AT(a,b,
+                SP_DOT(0,3,SI_LIGHT),SP_DOT(1,3,SI_RUST));
             SP_R(a,b+21,6,21,9,i?SI_LIGHT:SI_GOLD);
             SP_OVAL(a,b+33,8,7,21,8,i?SI_GOLD:SI_ORANGE);
             SP_OVAL(a,b+33,8,7,8,8,SI_BRICK);
@@ -809,9 +819,9 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
                 SP_P(a+3*d,b+5,SI_LIGHT);
             }
             SP_L(a,b+8,a+hit/4,b+31,SI_LIGHT);
-            SP_BOX(a-1,b+33,3,3,SI_BRICK);
-            SP_BOX(a-3,b+28,7,1,SI_PAPER);SP_P(a,b+34,SI_GOLD);
-            SP_L(a-7,b+36,a-4,b+38,SI_SLATE);
+            SP_SET_AT(a-7,b,
+                SP_BAR(6,33,3,3,SI_BRICK),SP_BAR(4,28,7,1,SI_PAPER),
+                SP_DOT(7,34,SI_GOLD),SP_LINE(0,36,3,38,SI_SLATE));
         }
         sp_bow(x,y,1,hit);break;
     case 24: /* GUT — a pierced rose, ebony bridge and paired strings. */
@@ -850,8 +860,8 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
         SP_OVAL(31,29,17,7,12,9,SI_GOLD);
         for(int i=0;i<7;i++) {
             int a=16+i*5,b=30-sp_abs(3-i);
-            SP_P(a,b,SI_RUST);SP_P(a+1,b+1,SI_LIGHT);
-            SP_P(a-2,b-2,SI_ORANGE);
+            SP_SET_AT(a-2,b-2,
+                SP_DOT(2,2,SI_RUST),SP_DOT(3,3,SI_LIGHT),SP_DOT(0,0,SI_ORANGE));
         }
         int a=28+hit*3,b=14+hit;
         sp_beater(x+a,y+b,25-hit*3,-11-hit,1);
@@ -865,18 +875,19 @@ static SP_PAINT void sp_hudson(int x,int y,int id,int hit)
     case 26: /* BREATH — cut bamboo, woven ribbons and rising air. */
         for(int i=0;i<9;i++) {
             int a=10+i*5,h=38-i*3;
-            SP_BOX(a,5,4,2,SI_LIGHT);SP_BOX(a+1,5,2,1,SI_BRICK);
-            SP_BOX(a+1,7,2,2,SI_GOLD);SP_BOX(a+1,7,1,2,SI_PAPER);
-            SP_BOX(a+1,h+2,3,1,SI_ORANGE);
-            SP_BOX(a,h+1,4,1,SI_RUST);
+            SP_SET_AT(a,0,
+                SP_BAR(0,5,4,2,SI_LIGHT),SP_BAR(1,5,2,1,SI_BRICK),
+                SP_BAR(1,7,2,2,SI_GOLD),SP_BAR(1,7,1,2,SI_PAPER));
+            SP_SET_AT(a,h,
+                SP_BAR(1,2,3,1,SI_ORANGE),SP_BAR(0,1,4,1,SI_RUST));
             if(i<6)SP_BOX(a+1,21,1,h-20,SI_LIGHT);
             for(int j=0;j<2;j++) {
                 int b=10+j*6;
                 SP_BOX(a,b,5,4,SI_BRICK);
                 SP_BOX(a,b,5,3,j?SI_RUST:SI_TEAL);
-                SP_P(a,b+1,SI_GOLD);SP_P(a+1,b+2,SI_LIGHT);
-                SP_P(a+2,b+1,SI_PAPER);SP_P(a+3,b,SI_GOLD);
-                SP_P(a+4,b+1,SI_ORANGE);
+                SP_SET_AT(a,b,
+                    SP_DOT(0,1,SI_GOLD),SP_DOT(1,2,SI_LIGHT),SP_DOT(2,1,SI_PAPER),
+                    SP_DOT(3,0,SI_GOLD),SP_DOT(4,1,SI_ORANGE));
             }
         }
         if(hit) for(int i=0;i<3;i++) {
@@ -897,8 +908,8 @@ static SP_PAINT void sp_caps(int x,int y,int hit)
     int b=hit/4;
     SP_R(0,0,4,22,12,SI_FOG);
     SP_D(0,b,2,SI_BLUE);
-    SP_BOX(-1,b-2,3,1,SI_PAPER); SP_P(-2,b-1,SI_FOG);
-    SP_BOX(0,b+1,2,1,SI_SLATE);
+    SP_SET_AT(-2,b-2,
+        SP_BAR(1,0,3,1,SI_PAPER),SP_DOT(0,1,SI_FOG),SP_BAR(2,3,2,1,SI_SLATE));
 }
 static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
 {
@@ -956,7 +967,8 @@ static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
         }
         for(int i=0;i<3;i++) {
             SP_R(32+7*i,10,2,22,10,SI_BLUE);
-            SP_P(31+7*i,9,SI_PAPER); SP_P(32+7*i,10,SI);
+            SP_SET_AT(7*i,0,
+                SP_DOT(31,9,SI_PAPER),SP_DOT(32,10,SI));
         }
         break;
     case 29: /* GRIT — chipped orange paint, knurled dials, jack sockets. */
@@ -971,19 +983,20 @@ static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
             SP_LINE(17,37,20,36,SI_FOG),SP_BAR(44,37,3,1,SI_BLUE));
         for(int i=0;i<3;i++) {
             int a=20+i*9;
-            SP_BOX(a+1,2,4,3,SI_SLATE);SP_BOX(a+1,2,1,3,SI_BLUE);
-            SP_BOX(a+3,2,1,3,SI_BLUE);SP_BOX(a+1,1,3,1,SI_FOG);
-            SP_P(a+2,1,SI_PAPER);SP_P(a+2,11,SI_PAPER);
+            SP_SET_AT(a,0,
+                SP_BAR(1,2,4,3,SI_SLATE),SP_BAR(1,2,1,3,SI_BLUE),
+                SP_BAR(3,2,1,3,SI_BLUE),SP_BAR(1,1,3,1,SI_FOG),SP_DOT(2,1,SI_PAPER),
+                SP_DOT(2,11,SI_PAPER));
         }
         for(int i=0;i<8;i++) {
             int a=20+i*3;
             SP_GRAD(a,15,1,9,SI_GOLD,SI_RUST);
-            SP_BOX(a+1,15,1,9,SI_BRICK);
-            SP_BOX(a,17,1,2,SI_LIGHT);
+            SP_SET_AT(a,0,
+                SP_BAR(1,15,1,9,SI_BRICK),SP_BAR(0,17,1,2,SI_LIGHT));
         }
         for(int i=0;i<2;i++) {
-            SP_BOX(12+37*i,17,1,5,SI_SLATE);
-            SP_BOX(10+37*i,18,4,1,SI_FOG);
+            SP_SET_AT(37*i,0,
+                SP_BAR(12,17,1,5,SI_SLATE),SP_BAR(10,18,4,1,SI_FOG));
             sp_pin(x+18+26*i,y+38,SI_FOG);
         }
         sp_caps(x+32,y+32,hit);sp_jewel(x+41,y+31,SI_RED,hit);
@@ -1023,13 +1036,16 @@ static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
         SP_OVAL(54,21,4,13,14,5,SI_RED);
         for(int i=0;i<3;i++) {
             int a=16+6*i,b=7+(i==1?hit/4:hit/2);
-            SP_BOX(a,12,4,22,SI_GOLD+24);SP_BOX(a,12,3,21,SI_GOLD);
-            SP_BOX(a,13,1,19,SI_PAPER);SP_BOX(a+2,18,1,10,SI_ORANGE);
-            SP_BOX(a,17,4,1,SI_RUST);SP_BOX(a,28,4,1,SI_BRICK);
+            SP_SET_AT(a,0,
+                SP_BAR(0,12,4,22,SI_GOLD+24),SP_BAR(0,12,3,21,SI_GOLD),
+                SP_BAR(0,13,1,19,SI_PAPER),SP_BAR(2,18,1,10,SI_ORANGE),
+                SP_BAR(0,17,4,1,SI_RUST),SP_BAR(0,28,4,1,SI_BRICK));
             SP_BOX(a+1,b,2,13-b,SI_BLUE);
             SP_BOX(a+1,b,1,13-b,SI_FOG);
-            SP_BOX(a-1,b,6,2,SI_GOLD); SP_BOX(a,b,4,1,SI_PAPER);
-            SP_BOX(a-1,12,6,1,SI_LIGHT);SP_BOX(a-1,33,6,1,SI_ORANGE);
+            SP_SET_AT(a-1,b,
+                SP_BAR(0,0,6,2,SI_GOLD),SP_BAR(1,0,4,1,SI_PAPER));
+            SP_SET_AT(a-1,0,
+                SP_BAR(0,12,6,1,SI_LIGHT),SP_BAR(0,33,6,1,SI_ORANGE));
         }
         if(hit)SP_GLOW(54,21,8,18,SI_GOLD,hit*26);
         break;
@@ -1055,7 +1071,8 @@ static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
             int d=(i>1&&i<7)?(i&1?1:-1)*hit/4:0;
             SP_L(a,b,a+d,(b+c)/2,ink);
             SP_L(a+d,(b+c)/2,a,c,ink);
-            SP_P(a,b,SI_PAPER);SP_P(a+1,b-1,SI_RUST);
+            SP_SET_AT(a,b-1,
+                SP_DOT(0,1,SI_PAPER),SP_DOT(1,0,SI_RUST));
         }
         if(hit)SP_SPARK(21+hit*3,24-hit,1,SI_GOLD);
         break;
@@ -1073,12 +1090,13 @@ static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
         SP_OVAL(32,42,12,2,19,9,SI_PAPER);
         for(int i=0;i<5;i++) {
             int b=7+i*4;
-            SP_BOX(22,b,8,2,SI);SP_BOX(34,b,8,2,SI);
-            SP_BOX(23,b+2,6,1,SI_FOG);SP_BOX(34,b+2,7,1,SI_BLUE);
-            SP_BOX(23,b+3,4,1,SI_PAPER);SP_BOX(36,b+3,4,1,SI_FOG);
+            SP_SET_AT(0,b,
+                SP_BAR(22,0,8,2,SI),SP_BAR(34,0,8,2,SI),SP_BAR(23,2,6,1,SI_FOG),
+                SP_BAR(34,2,7,1,SI_BLUE),SP_BAR(23,3,4,1,SI_PAPER),
+                SP_BAR(36,3,4,1,SI_FOG));
             if(hit>i) {
-                SP_BOX(25,b+1,3,1,SI_PINK);
-                SP_BOX(37,b+1,3,1,SI_PINK);
+                SP_SET_AT(0,b,
+                    SP_BAR(25,1,3,1,SI_PINK),SP_BAR(37,1,3,1,SI_PINK));
             }
         }
         for(int i=0;i<2;i++)sa_screw(x+17+30*i,y+16);
@@ -1094,12 +1112,13 @@ static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
             SP_LINE(43,30,47,32,SI_PAPER));
         for(int a=18;a<40;a+=8) {
             SP_R(a,18,2,24,8,SI_FOG);
-            SP_P(a,17,SI_PAPER); SP_P(a,18,SI);
-            SP_BOX(a-2,22,5,1,SI_TEAL);SP_BOX(a-1,23,3,1,SI_FOG);
+            SP_SET_AT(a-2,0,
+                SP_DOT(2,17,SI_PAPER),SP_DOT(2,18,SI),SP_BAR(0,22,5,1,SI_TEAL),
+                SP_BAR(1,23,3,1,SI_FOG));
         }
         for(int i=0;i<8;i++) {
-            SP_L(17+4*i,2,16+4*i,5,SI_BLUE);
-            SP_P(17+4*i,2,SI_FOG);
+            SP_SET_AT(4*i,0,
+                SP_LINE(17,2,16,5,SI_BLUE),SP_DOT(17,2,SI_FOG));
         }
         sp_caps(x+19,y+32,hit);sp_jewel(x+28,y+31,SI_RED,hit);
         static const uint8_t air[]={42,31,54,30,58,17,51,5,35,4,18,4,6,12};
@@ -1129,8 +1148,9 @@ static SP_PAINT void sp_undercity(int x,int y,int id,int hit)
         SP_GLOW(17+hit*5,14,11,8,SI_PINK,72+hit*18);
         for(int i=0;i<4;i++) {
             int a=18+i*9-(i>0);
-            SP_R(a,27,2,24,9,SI_FOG);SP_P(a,26,SI_PAPER);
-            SP_P(a,27,SI);
+            SP_R(a,27,2,24,9,SI_FOG);
+            SP_SET_AT(a,0,
+                SP_DOT(0,26,SI_PAPER),SP_DOT(0,27,SI));
             SP_R(a,35,3,23,10,SI_BLUE);
             SP_BOX(a-1,34,2,2,i%2?SI_MINT:SI_GOLD);
             SP_P(a-1,34,SI_PAPER);
@@ -1154,6 +1174,7 @@ static SP_PAINT void sp_details(int x,int y,unsigned id,int hit)
     else sp_undercity(x,y,id,hit);
 }
 #undef SP_SET
+#undef SP_SET_AT
 #undef SP_BAR
 #undef SP_LINE
 #undef SP_DOT

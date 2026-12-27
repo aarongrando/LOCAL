@@ -29,11 +29,15 @@ static struct {
     /* The part that SEQ is held on, plus 4 once the count is on screen. */
     uint8_t clearing;
     uint8_t editing,undo,returning;
+    /* STOP keeps the song. Holding SEQ then clears it. Its notes stay
+     * where they are until the next PLAY, so that ARP can bring it back. */
+    uint8_t song;
     uint8_t restored, pressing, live, strip, dirty, guide, page, slot, size;
     uint8_t browse, hidden, shelf; /* browse is one more than the highlighted place. */
     uint8_t pos, ready, variant, tempo, partial, right;
     uint8_t mix[4], space[3], reverb, local[SG_SCENES];
     uint8_t note[16];
+    uint32_t names; /* When the names of the knobs leave SEL or FX. */
     uint32_t until, stamp, home_since, shelf_since, shelf_touch;
     const char *cue;
     int amount, meter;
@@ -60,9 +64,10 @@ static unsigned sg_layers(void)
 {
     return !!sg_tracks[0].count | (!!sg_tracks[1].count<<1) | (!!sg_tracks[2].count<<2);
 }
+enum { SG_KEPT=1, SG_CLEARED };
 static void sg_drop_tracks(void)
 {
-    sg.undo=0;
+    sg.undo=sg.song=0;
     memset(sg_tracks,0,sizeof sg_tracks);
     memset((void *)sg_monitor,0,sizeof sg_monitor);
 }
@@ -85,6 +90,7 @@ static const char *sg_label(unsigned page,unsigned k)
     if(page==SG_MIX && k<3) return sg_sound(sg.dial.scene,k)->bank.name;
     return sg_controls[page][k];
 }
+enum { SG_NAMES=2000 };
 static void sg_hint(const char *cue,int amount)
 {
     sg.cue=cue; sg.amount=amount; sg.meter=-1;
@@ -505,18 +511,23 @@ static void sg_print_loop(const sg_place_state *p)
     }
 }
 #endif
-static void sg_empty(void)
+/* Only a cleared song takes its locked parts along. */
+static void sg_forget(void)
 {
-    sg.undo=0;
-    sg_armed=0;
     for(unsigned p=0;p<3;p++) {
         sg_track *t=&sg_tracks[p];
+        if(sg.song==SG_CLEARED) t->locked=0;
         if(!t->locked) t->count=0;
         t->bar=t->cleared=0;
         sg_monitor[p]=SG_RING;
     }
     memset(&sg_ear,0,sizeof sg_ear);
-    sg.cued=sg.pressing=sg.returning=0;
+    sg.undo=sg.song=sg.cued=sg.returning=sg.tape.on=0;
+}
+static void sg_empty(void)
+{
+    sg_forget();
+    sg_armed=sg.pressing=0;
     sg_load_line(sg_current());
     sg.live=sg.dirty=1;
     sg.slot=sg.size=sg.pos=sg.ready=sg.right=0;
@@ -546,15 +557,17 @@ static void sg_count_in(int run)
     sg.performing=SG_COUNTING;
     sg_mix(); /* A dry pulse leaves the count unambiguous. */
     for(unsigned i=0;i<SG_BARS;i++) sg_write(&sg.now,i);
-    sg.dirty=1;
+    sg.dirty=1; sg.song=0;
     if(run) br_playing=1;
 }
 /* The first incoming Start can reach audio before another control scan.
  * Arm the four quiet hats in advance, without starting the sequencer. */
 static void sg_standby(void)
 {
-    if(!sg_external()) return;
+    unsigned song=sg.song;
+    if(!sg_external() || song==SG_KEPT) return;
     sg_count_in(0);
+    sg.song=song;
     sg.performing=SG_STOPPED;
 }
 /* Load patches and clear the four print buffers while stopped. A key
@@ -770,6 +783,7 @@ static int sg_capture(void)
 static void sg_blank_line(sg_bar *b,unsigned lane)
 {
     b->played=1;
+    b->fresh=0;
     memset(b->pitch,sg_performance(lane,0),sizeof b->pitch);
     memset(b->gate,0,sizeof b->gate);
     memset(b->phase,0,sizeof b->phase);
@@ -852,6 +866,8 @@ static void sg_strike(unsigned step,unsigned key)
 #include "signe_return.h"
 #include "signe_phrasing.h"
 static int sg_keys_held(void);
+static void sg_stop(void);
+static void sg_rewind(void);
 #include "signe_listen.h"
 #include "signe_bank.h"
 #include "signe_tracks.h"
@@ -892,8 +908,6 @@ static void sg_publish_bar(unsigned from,unsigned to)
     sg_count_bar[to]=sg_count_bar[from];
     memcpy((void *)sg_hits[to],(const void *)sg_hits[from],sizeof sg_hits[0]);
     memcpy((void *)sg_key_extra[to],(const void *)sg_key_extra[from],SG_STRIKES);
-    memcpy(sg_traces[to],sg_traces[from],sizeof sg_traces[0]);
-    sg_starts[to]=sg_starts[from];
     from*=16;
     to*=16;
 #define SG_COPY_ROW(a) memcpy((void *)&(a)[to],(const void *)&(a)[from],16*sizeof (a)[0])
@@ -989,7 +1003,6 @@ static void sg_plan(void)
     sg_forecast(0);
     if(sg.ready==1 && (sg.tape.on || sg.cued || sg_layers())) sg_forecast(1);
 }
-static void sg_stop(void);
 static int sg_keys_held(void)
 {
     unsigned p=sg_kept();
@@ -1042,6 +1055,80 @@ static void sg_pickup(void)
     );
     if(!sg.hand) sg_advance();
 }
+/* The forecast becomes the bar being played. */
+static void sg_next_bar(void)
+{
+    sg.touched=0;
+    if(sg.hand && sg.finger && sg.held_bars<SG_BARS) ++sg.held_bars;
+    sg_remember();
+    if(sg.undo) ++sg_before.bars;
+    sg.right^=1;
+    for(unsigned p=0;p<3;p++) {
+        sg_track *t=&sg_tracks[p];
+        if(!t->count) continue;
+        if(++t->bar>=t->bars) t->bar=0;
+        if(!sg.holding || p!=sg_kept())
+            for(unsigned i=0;i<t->count;i++) t->note[i].fresh&=~SG_FRESH;
+    }
+    if(sg.ready) {
+        sg.now=sg.next;
+        if(!sg.cued) sg_listening_bar();
+        if(--sg.ready) sg.next=sg.ahead;
+        if(sg.cued) sg.cued=1+sg.cued%sg_current()->count;
+        else if(sg.tape.on && sg.now.played==2) {
+            /* A key may arrive between the final scan and the
+             * audio wrap. Discard the stale echo in that case. */
+            if(sg.hand && (sg.finger || sg_keys_held() || sg.replan))
+                sg_blank_line(&sg.now,sg_kept());
+            else {
+                sg.hand=0;
+                sg_advance();
+            }
+        }
+    }
+}
+/* STOP winds the song back to the first bar of its loop. That bar and the
+ * next are printed already, so PLAY only has to start the clock. The band
+ * comes in with its first full statement. */
+static void sg_rewind(void)
+{
+    for(unsigned p=0;p<3;p++) {
+        sg_track *t=&sg_tracks[p];
+        t->bar=t->bars?t->bars-1:0;
+        sg_monitor[p]=SG_RING;
+    }
+    if(!sg_opening(sg.now.feel)) {
+        sg.now.clock=4;
+        sg.now.away=0;
+        sg.now.detail.form=(SG_LIFT<<2)|3;
+    }
+    if(sg.cued) sg.cued=1;
+    if(!sg.tape.round) sg.tape.round=1;
+    sg.since=sg.written=256;
+    sg.tape.age=16;
+    sg.cursor=sg.returning=sg.replan=0;
+    sg.holding=sg.hand=sg.finger=0;
+    sg.pos=br_step_pos[0]=48;
+    sg_forecast(0);
+    sg.right=1;
+    sg_next_bar();
+    sg.pos=sg.size=0;
+    for(unsigned p=0;p<4;p++) br_step_pos[p]=0;
+    sg_plan();
+    sg.dirty=1;
+}
+/* PLAY, or the first pulse of another machine. */
+static void sg_go(int run)
+{
+    int kept=sg.song==SG_KEPT;
+    if(!kept && sg.song) sg_forget();
+    sg.song=0;
+    if(!kept && !br_playing) { sg_count_in(run); return; }
+    sg.performing=kept?SG_PLAYING:SG_COUNTING;
+    sg_mix();
+    sg.dirty=1;
+    if(run) br_playing=1;
+}
 static void sg_tick(void)
 {
     if(!sg.live || !br_playing) return;
@@ -1069,34 +1156,7 @@ static void sg_tick(void)
             sg_count_in(1);
             return;
         }
-        sg.touched=0;
-        if(sg.hand && sg.finger && sg.held_bars<SG_BARS) ++sg.held_bars;
-        sg_remember();
-        if(sg.undo) ++sg_before.bars;
-        sg.right^=1;
-        for(unsigned p=0;p<3;p++) {
-            sg_track *t=&sg_tracks[p];
-            if(!t->count) continue;
-            if(++t->bar>=t->bars) t->bar=0;
-            if(!sg.holding || p!=sg_kept())
-                for(unsigned i=0;i<t->count;i++) t->note[i].fresh&=~SG_FRESH;
-        }
-        if(sg.ready) {
-            sg.now=sg.next;
-            if(!sg.cued) sg_listening_bar();
-            if(--sg.ready) sg.next=sg.ahead;
-            if(sg.cued) sg.cued=1+sg.cued%sg_current()->count;
-            else if(sg.tape.on && sg.now.played==2) {
-                /* A key may arrive between the final scan and the
-                 * audio wrap. Discard the stale echo in that case. */
-                if(sg.hand && (sg.finger || sg_keys_held() || sg.replan))
-                    sg_blank_line(&sg.now,sg_kept());
-                else {
-                    sg.hand=0;
-                    sg_advance();
-                }
-            }
-        }
+        sg_next_bar();
     }
     sg.pos=s;
     sg_overhear(s);
@@ -1236,7 +1296,7 @@ static void sg_play_line(unsigned n)
         /* From a stop a key is only itself: heard and sent, never kept.
          * Once PLAY waits for a clock, a key is already the pickup. */
         if(!sg_armed) goto sound;
-        sg_count_in(0);
+        if(sg.performing!=SG_PLAYING) sg_count_in(0);
     }
     if(sg.performing==SG_COUNTING) {
         /* Keep the running beat and its fractional phase. A pickup must
@@ -1316,6 +1376,7 @@ static void sg_play_line(unsigned n)
     sg.finger=finger;
     sg.onset=step;
     sg.touched=1;
+    sg.now.fresh|=1u<<step;
     sg.now.pitch[step]=sg_performance(lane,pitch);
     sg.now.gate[step]=1;
     /* The last beat of a bar goes through sg_plan, including late edits.
@@ -1398,6 +1459,7 @@ static void sg_keys(unsigned down,unsigned keys)
         }
     }
     sg_rejoin();
+    if(sg.replan && sg.song==SG_KEPT) sg_rewind();
     if(sg.replan && sg.performing==SG_PLAYING && br_playing &&
        (br_step_pos[0]>>4)==(sg.pos>>4)) {
         sg.replan=0;
@@ -1432,6 +1494,8 @@ static void sg_home(void)
 {
     sg.page=sg.guide=sg.editing=sg.browse=sg.shelf=0;
     sg.cue=0;
+    /* Every page opens with the names of its knobs. */
+    sg.names=(fm1_ms+SG_NAMES)|1;
     sg_repaint();
 }
 /* HOME on HOME has nowhere to go. A whole new picture for every press
@@ -1464,8 +1528,11 @@ static void sg_stop(void)
          * and effects. A new note can follow in the very next scan. */
         BR_FOREGROUND_MUTATE(br_engine_all_off(););
         br_step_metadata_clear();
-        sg_empty();
-        sg_standby();
+        sg_armed=0;
+        if(sg.performing==SG_PLAYING) sg.song=SG_KEPT;
+        sg.performing=SG_STOPPED;
+        if(sg.song==SG_KEPT) sg_rewind();
+        else if(!sg.song) { sg_empty(); sg_standby(); }
         sg_publish_filter(sg_filter());
         sg_mix();
     }
@@ -1582,12 +1649,15 @@ static void sg_controls_tick(unsigned buttons)
         if(!sg.page && (k==1 || k==2)) reprint=1;
         if(v==&sg.tempo)sg_meter("BPM",*v,(*v-60)*64/160);
         else sg_meter(sg_label(sg.page,k),-1,(*v+1)/2);
+        /* HOME shows them when it opens, not on a turn. */
+        if(sg.page) sg.names=sg.until=(fm1_ms+SG_NAMES)|1;
         sg_mix();
     }
     /* Reconsider the two waiting bars together after a control change. */
-    if(reprint && sg.ready && br_playing &&
-       (br_step_pos[0]>>4)==(sg.pos>>4))
-        sg_plan();
+    if(reprint && sg.ready) {
+        if(!br_playing) sg.replan=1;
+        else if((br_step_pos[0]>>4)==(sg.pos>>4)) sg_plan();
+    }
 }
 /* ENV opens the four places. KNOB 1 or SELECT moves the highlight and
  * ENV travels there. The band stays where it is until then. HOME leaves. */
@@ -1678,12 +1748,13 @@ static void sg_finish_edit(void)
     sg_hint("PLACE RESET",-1);
 }
 /* A tap of SEQ shows or hides the roll. Holding it alone counts down on
- * screen and clears this part. Anything else the player touches ends the
- * count. A count that has begun no longer toggles the roll. */
+ * screen and clears this part, or the whole song while it is stopped.
+ * Anything else the player touches ends the count. A count that has
+ * begun no longer toggles the roll. */
 enum { SG_CLEAR_TAP=300, SG_CLEAR_MS=3000 };
 static unsigned sg_seq(unsigned buttons,unsigned held,unsigned keys)
 {
-    static const char *const part[]={"CLEAR BASS","CLEAR KEYS","CLEAR LEAD"};
+    static const char *const part[]={"CLEAR BASS","CLEAR KEYS","CLEAR LEAD","CLEAR SONG"};
     const unsigned seq=1u<<BTN_SEQ;
     unsigned lane=sg_lane();
     if(buttons&seq) { sg.clearing=1+lane; sg.hold_since=fm1_ms; }
@@ -1697,13 +1768,13 @@ static unsigned sg_seq(unsigned buttons,unsigned held,unsigned keys)
             sg_keep_part();
         } else if(elapsed>=SG_CLEAR_TAP) {
             sg.clearing|=4;
-            const char *refused=sg_part_refused();
+            const char *refused=sg_part_refused(),*what=part[br_playing?lane:3];
             int left=(SG_CLEAR_MS+999-elapsed)/1000;
             if(refused || elapsed>=SG_CLEAR_MS) {
                 sg.clearing=0;
                 if(refused) sg_hint(refused,-1);
                 else sg_clear_part();
-            } else if(sg.cue!=part[lane] || sg.amount!=left) sg_hint(part[lane],left);
+            } else if(sg.cue!=what || sg.amount!=left) sg_hint(what,left);
         }
     }
     return buttons&~seq;
@@ -1723,17 +1794,15 @@ static void sg_input(unsigned buttons,unsigned keys,unsigned down)
      * Continue can then resume a held phrase at the original step. */
     if(!br_playing && sg.performing && !sg_external()) sg_stop();
     if(br_playing && sg.live && !sg.performing && sg_external()) {
-        sg.performing=SG_COUNTING;
-        sg.dirty=1;
+        sg_go(0);
     }
     if(sg_store.recall && !br_playing) {
         int counting=sg_store.recall==SG_LOAD_BEAT;
         if(sg_prepare()) {
             if(counting) sg_count_in(1);
-            if(sg_store.blocked) sg_hint("RAM ONLY",-1);
         } else if(buttons || down) sg_hint("BUSY",-1);
     }
-    if(sg.keys!=keys || previous!=held || buttons || down) sg.dirty=1;
+    if(sg.keys!=keys || previous!=held || buttons || down) { sg.dirty=1; sg.stamp-=4; }
     if(sg_cover && (keys | held | buttons | down)) sg_repaint();
     sg.flashes|=down; sg.taps|=buttons;
     sg.keys=keys; sg.buttons=held;
@@ -1750,7 +1819,7 @@ static void sg_input(unsigned buttons,unsigned keys,unsigned down)
              * there for its lead-in. */
             if(!br_playing && sg.live && !down && (buttons|held)==(1u<<BTN_PLAY)) {
                 if(sg_armed || !sg_start()) sg_stop();
-                else sg_count_in(!br_midi_clock_enabled);
+                else sg_go(!br_midi_clock_enabled);
             }
             else sg_stop();
         }
@@ -1766,6 +1835,7 @@ static void sg_input(unsigned buttons,unsigned keys,unsigned down)
         buttons=sg_edit(buttons,held,keys|down);
         if(sg.pressing) sg_press_input(buttons,down);
         else {
+            if(sg.song==SG_CLEARED && (buttons&((1u<<BTN_REC)|(1u<<BTN_SAVE)))) sg_forget();
             if(buttons&(1u<<BTN_REC)) {
                 if(sg.cued || sg.returning || ((!br_playing || sg.performing==SG_COUNTING) && sg_current()->count)) {
                     sg.cued=!sg.cued;
@@ -1794,7 +1864,8 @@ indicators:
     sg_shutter=sg.page==SG_LFO && sg.live?
         sg_pulses[sg_wheel[0]] | (sg_wheel[1]<<8) | (sg_wheel[2]<<15) |
         (sg_wheel[3]<<23) | (sg_lane()<<30) : 0;
-    if(sg.stamp==fm1_ms) return;
+    /* A key or button lights at once. Everything else can wait 4 ms. */
+    if(fm1_ms-sg.stamp<4) return;
     sg.stamp=fm1_ms;
     int octave=sg.pressing?0:sg_octave(sg_user.selected,sg_lane());
     for(unsigned k=0;k<14;k++) fm1_led_level(k,

@@ -4,7 +4,9 @@
  * protocol).
  *
  * The host serves the package ("logical image") with cmd 0x30 reads (ota.c).
- * The loader:
+ * For LOCAL (BR_SIGNE), ldr_local.h requires the whole media file, verifies
+ * the old and new data before writing, and publishes the app header last.
+ * For other products, the loader:
  *   1. reads the UFW header and finds flash.bin;
  *   2. checks that the package's app area decrypts with THIS chip's key
  *      (taken from isd_config.ini in the device's own flash head), so a
@@ -24,8 +26,9 @@
  * Hooks from the platform (loader.c):
  *   ldr_fread(off, p, n)  ldr_erase(off)  ldr_prog(off, p, n)   flash, 0 = ok
  *   ldr_record_clear()    forget the RAM update record
- *   ldr_flash_known()     the flash chip is the 1 MiB part SLOOP's storage expects (else nothing is
- *                         written: the update records go and the old firmware starts again)
+ *   ldr_flash_known()     the chip matches a supported 1 MiB part. For an unknown chip,
+ *                         LOCAL and SMK-37 Pro keep the update record and wait. The
+ *                         standard FM-1 loader drops the record and restarts the old app.
  *   ldr_progress(done, total)
  * plus the ota.c hooks (frames, time, idle).
  *
@@ -97,6 +100,9 @@ static int ldr_chip_key(uint32_t *key)
 #define LDR_EFLASH (-14)                        /* another flash chip: nothing written, the records dropped
                                                  * (SMK-37 Pro: the records stay) */
 
+#ifdef BR_SIGNE
+#include "ldr_local.h"
+#else
 /* the update records (RAM, and flash: a 4K boundary - 256) go: the SPL boots the app */
 static void ldr_records_drop(void)
 {
@@ -109,62 +115,6 @@ static void ldr_records_drop(void)
         if (ota_rd16(r + 6) == 0x5441u && ota_rd16(r) && ota_rd16(r) == ota_crc16(r + 2, 78, 0))
             ldr_erase(s - 0x1000u);
     }
-}
-
-/* Local's samples, a third package file (type 101), go to the blank flash on
- * either side of the JamesOS project area, which is never touched. The last
- * 16 bytes name the set and are written last; until then they read "SGAW"
- * and the instrument stays silent there. Flash that holds anything else is
- * left as it is. Nothing here can stop the firmware from being installed:
- * the result only says what happened. */
-#define LDR_SMP_A 0x93000u
-#define LDR_SMP_B 0xB1000u
-#define LDR_SMP_SPLIT 0x4000u
-#define LDR_SMP_LEN 0x31000u
-static uint32_t ldr_sample_at(uint32_t i) { return i < LDR_SMP_SPLIT ? LDR_SMP_A + i : LDR_SMP_B + (i - LDR_SMP_SPLIT); }
-static int ldr_sample_put(uint32_t off, const uint8_t *sec, uint8_t *cur)
-{
-    uint32_t tries, k;
-    for (tries = 0; tries < 2u; tries++) {
-        if (ldr_erase(off)) return -1;
-        for (k = 0; k < 0x1000u; k += 256u)
-            if (ldr_prog(off + k, sec + k, 256)) return -1;
-        if (ldr_fread(off, cur, 0x1000u)) return -1;
-        if (ota_memeq(sec, cur, 0x1000u)) return 0;
-    }
-    return -1;
-}
-static int ldr_samples(const uint8_t *hdr, uint8_t *sec, uint8_t *cur)
-{
-    uint32_t i, k, off = 0, want = 0, crc = 0, blank = 1, last = LDR_SMP_LEN - 0x1000u, nent = ota_rd16(hdr + 8);
-    for (i = 0; i < nent; i++) {
-        const uint8_t *e = hdr + 0x40 + i * 0x50u;
-        if (ota_rd16(e) == 101u && ota_rd32(e + 12) == LDR_SMP_LEN) { off = ota_rd32(e + 8); want = ota_rd16(e + 4); }
-    }
-    if (!off) return 0;                                  /* a package without samples */
-    for (i = 0; i < LDR_SMP_LEN; i += 0x1000u) {
-        if (ldr_fread(ldr_sample_at(i), cur, 0x1000u)) return -1;
-        crc = ota_crc16(cur, 0x1000u, crc);
-        for (k = 0; k < 0x1000u; k++) if (cur[k] != 0xFFu) { blank = 0; break; }
-        ldr_progress(0, 0);
-    }
-    if (ota_read(off + LDR_SMP_LEN - 16u, sec, 16)) return -1;
-    if (crc == want && ota_memeq(sec, cur + 0xFF0u, 16)) return 0;       /* there already */
-    if (!blank && !ota_memeq(cur + 0xFF0u, (const uint8_t *)"SGAM", 4) &&
-        !ota_memeq(cur + 0xFF0u, (const uint8_t *)"SGAW", 4)) return -2; /* not ours */
-    if (ldr_erase(ldr_sample_at(last))) return -1;
-    for (k = 0; k < 0x100u; k++) sec[k] = k < 0xF0u ? 0xFFu : k < 0xF4u ? (uint8_t)"SGAW"[k - 0xF0u] : 0u;
-    if (ldr_prog(ldr_sample_at(last) + 0xF00u, sec, 256)) return -1;
-    for (i = 0, crc = 0; i < LDR_SMP_LEN; i += 0x1000u) {
-        for (k = 0; k < 0x1000u; k += 512u)
-            if (ota_read(off + i + k, sec + k, 512)) return -1;
-        crc = ota_crc16(sec, 0x1000u, crc);
-        if (i == last && crc != want) return -3;         /* damaged on the way: leave it unfinished */
-        if (ldr_fread(ldr_sample_at(i), cur, 0x1000u)) return -1;
-        if (!ota_memeq(sec, cur, 0x1000u) && ldr_sample_put(ldr_sample_at(i), sec, cur)) return -1;
-        ldr_progress(0, 0);
-    }
-    return 0;
 }
 
 static int ldr_pass(void)
@@ -234,8 +184,6 @@ static int ldr_pass(void)
      *    the SPL boots the app */
     if (crc != want)
         return LDR_EBADPKG;
-    for (i = 0; i < 2u && (rc = ldr_samples(hdr, sec, cur)) != 0 && rc != -2; i++)
-        ;
     for (i = 0; i < 4u; i++)
         if (!ota_read(0xF0000000u, sec, 8))
             break;
@@ -256,3 +204,4 @@ static int ldr_session(void)
         rc = ldr_pass();
     return rc;
 }
+#endif /* BR_SIGNE */

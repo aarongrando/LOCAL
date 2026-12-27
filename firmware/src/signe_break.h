@@ -24,11 +24,16 @@ static void sg_shell(unsigned at,unsigned bar,int base,int flip,int velocity,int
     sg_note(1,at,base+ch[2]+(flip?ch[3]:0),velocity,length,
             flip?(ch[4]-ch[3])|((12-ch[3])<<5):ch[3]|(ch[4]<<5));
 }
-static void sg_break(const sg_bar *b,unsigned start,unsigned parts,int base,unsigned edits)
+static SG_SCORE_CALL void sg_break(const sg_bar *b,unsigned start,unsigned parts,int base,unsigned edits)
 {
     unsigned bar=b->detail.form&3, section=b->detail.form>>2,weight=b->weight;
     int quiet=section==SG_VOICES, rise=section==SG_LIFT;
     int half=section==SG_RHYTHM || quiet || (rise && bar<2);
+    /* The full band plays the original. Its drops take turns at
+     * leaving out the piano or the sub for the first two bars. The
+     * drum bars also change places. */
+    unsigned other=b->twist[1]^(b->twist[1]>>2),pocket=(bar+(section?other:0))&3;
+    unsigned out=bar<2?other&(quiet?1:section==SG_RHYTHM?2:0):0;
     static const uint16_t foot[][4]={
         {0x0401,0x0481,0x0401,0x0481},
         {0x0801,0x0841,0x0801,0x0041}
@@ -48,9 +53,9 @@ static void sg_break(const sg_bar *b,unsigned start,unsigned parts,int base,unsi
         }
         if(!(parts&8)) continue;
         int ghost=i==((bar&1)?5:7);
-        unsigned drums=weight && (foot[half][bar]&bit);
+        unsigned drums=weight && (foot[half][pocket]&bit);
         if(weight>25 && ((half?0x0100:0x1010)&bit)) drums|=2;
-        if(weight>44 && (hat[half][bar]&bit)) drums|=4;
+        if(weight>44 && (hat[half][pocket]&bit)) drums|=4;
         if(weight>58 && !half && ghost && bar!=1) drums|=2;
         if(weight>54 && i==((bar&1)?14:7)) drums|=8;
         if(weight>90 && (i==15 || i==3)) drums|=4;
@@ -65,12 +70,12 @@ static void sg_break(const sg_bar *b,unsigned start,unsigned parts,int base,unsi
                 lane==1 && i==8 && (drums&2);
         br_part[3].step[at]=drums;
     }
-    if(parts&1) {
+    if((parts&1) && !(out&1)) {
         if(!b->detail.bass || half)
             sg_note(0,start,base+sg_sub_root[bar],98,half?180:110,0);
         else sg_bass_play(b,start,base);
     }
-    if(parts&2) {
+    if((parts&2) && !(out&2)) {
         sg_shell(start+ch[0],bar,base,edits&SG_VOICING,73,half?181:106);
         if(!half && (bar&1)) sg_shell(start+ch[1],bar,base,0,53,bar==3?56:50);
     }
