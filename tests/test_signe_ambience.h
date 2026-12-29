@@ -270,11 +270,11 @@ static void check_amb_decoder(void)
         }
     }
 }
-static void check_ambience(const char *preserved)
+static void check_ambience(void)
 {
     check_amb_decoder();
     static uint8_t flash[SG_AMB_BYTES] __attribute__((aligned(4)));
-    FILE *f=fopen(preserved ? preserved : "tools/signe/ambience/signe_ambience.bin","rb");
+    FILE *f=fopen("tools/signe/ambience/signe_ambience.bin","rb");
     assert(f && fread(flash,1,sizeof flash,f)==sizeof flash && fgetc(f)==EOF); fclose(f);
     if(br_playing) tap(BTN_PLAY);
     play_ms(900);
@@ -286,17 +286,17 @@ static void check_ambience(const char *preserved)
     assert((sg_display_read(72,bank)&127u)==127u && !(bank[0]|bank[1]|bank[2]|bank[3]));
     sg_amb_flash=flash; assert(sg_amb_here());
     sg_display_read(72,bank);
-    /* USB reports the installed content ID regardless of physical layout. */
     uint32_t content=SG_AMB_ID;
     assert(!memcmp(&content,bank,4));
     flash[sizeof flash-4]^=1; assert(!sg_amb_here() && !amb_peak(40)); flash[sizeof flash-4]^=1;
     flash[sizeof flash-12]^=1; assert(!sg_amb_here() && !amb_peak(40)); flash[sizeof flash-12]^=1;
-    unsigned skip=preserved ? SG_PRESERVE_BYTES : 0;
-    uint32_t bank_id=sg_crc(flash+skip,sizeof flash-16-skip);
-    assert(bank_id==(preserved ? SG_PRESERVE_ID : SG_AMB_ID));
+    uint32_t bank_id=sg_crc(flash+0x1000u,sizeof flash-0x1000u-16);
+    assert(bank_id==SG_AMB_ID);
     assert(!memcmp(flash+sizeof flash-12,&bank_id,4));
-    assert(sg_crc(flash+skip,0x4000u-skip)==(preserved ? SG_PRESERVE_CRC_A : SG_AMB_CRC_A));
-    assert(sg_crc(flash+0x4000u,sizeof flash-0x4000u-16)==(preserved ? SG_PRESERVE_CRC_B : SG_AMB_CRC_B));
+    assert(sg_crc(flash+0x1000u,0x3000u)==SG_AMB_CRC_A);
+    assert(sg_crc(flash+0x4000u,sizeof flash-0x4000u-16)==SG_AMB_CRC_B);
+    assert(sg_amb_ptr(SG_SOUND_MODELS)==flash+0x600u);
+    assert(sg_crc(flash+0x600u,SG_SOUND_MODELS_BYTES)==SG_SOUND_MODELS_CRC);
     assert(sg_display_read(72,bank)>>28==SA_VALID);
     uint32_t tag[4]={0};
     assert(sg_amb_tag(tag)==SA_OTHER);
@@ -308,8 +308,7 @@ static void check_ambience(const char *preserved)
     for(unsigned k=0;k<SA_ITEMS;k++) {
         const sg_amb_item *d=sg_amb_dir(k);
         uint32_t end=d->at+d->bytes;
-        assert((d->at>=0x93000u+skip && end<=0x97000u) || (d->at>=0xb1000u && end<=SG_SOUND_MODELS) ||
-               (preserved && k==SA_CHIRP && d->at==0xdd700u && end<=SG_AMB_DIR));
+        assert((d->at>=0x94000u && end<=0x97000u) || (d->at>=0xb1000u && end<=SG_ART_MODELS));
         sg_amb_voice v;
         sg_amb_play(&v,k,128,64,-12);
         assert(v.step>0 && v.step<65536u);

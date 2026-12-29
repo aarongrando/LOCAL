@@ -115,11 +115,33 @@ SMK37_REGIONS = (
 )
 
 
+# LOCAL's host bank (tools/signe/ambience/signe_ambience.bin) is three pieces. Its first sector stands
+# for the end of the flash image and holds only the sound models, the rest is two addressed resources.
+BANK_BYTES = 0x31000
+BANK_MODELS = (0x600, 0xF00)                             # in the host bank
+MODELS_AT = 0x92600                                      # in flash, after the SDK's files
+BANK_RESOURCES = (("ambience-a.bin", 0x94000, 0x1000, 0x4000),
+                  ("ambience-b.bin", 0xB1000, 0x4000, BANK_BYTES))
+
+
+def split_bank(bank):
+    """-> (sound models for flash_image, resources for ufw)"""
+    lo, hi = BANK_MODELS
+    if len(bank) != BANK_BYTES:
+        raise SystemExit(f"LOCAL's bank is {len(bank)} B, expected {BANK_BYTES} B")
+    if bank[:lo] + bank[hi:0x1000] != b"\xFF" * (0x1000 - (hi - lo)):
+        raise SystemExit("LOCAL's bank has data around the sound models, which no package would carry")
+    return bank[lo:hi], [(name, at, bank[a:b]) for name, at, a, b in BANK_RESOURCES]
+
+
 def is_smk37_identity(identity):
     return identity.startswith("SMK-37 Pro_")
 
 
-def flash_image(app, key, *, smk37=False):
+def flash_image(app, key, *, smk37=False, models=None):
+    """models: LOCAL's sound models, read through XIP like the app but outside its slot"""
+    if models is not None and (smk37 or len(models) != BANK_MODELS[1] - BANK_MODELS[0]):
+        raise SystemExit("sound models: wrong size or product")
     app_slot = SMK37_APP_SLOT if smk37 else APP_SLOT
     flash_size = SMK37_FLASH_SIZE if smk37 else FLASH_SIZE
     spl = sdk_file("uboot.boot")                         # SDK SPL, BANKCB-encoded as in the SDK
@@ -174,20 +196,30 @@ def flash_image(app, key, *, smk37=False):
     if 0x4000 + len(region) > flash_size:          # (the update loader writes up to flash_size only)
         raise SystemExit(f"app area too large: ends at 0x{0x4000 + len(region):x}, past 0x{flash_size:x}")
     f[0x4000:0x4000 + len(region)] = region
+    if models is not None:
+        if 0x4000 + len(region) > MODELS_AT:
+            raise SystemExit(f"app area ends at 0x{0x4000 + len(region):x}, past the sound models at 0x{MODELS_AT:x}")
+        f[MODELS_AT:MODELS_AT + len(models)] = models
+        sfc(f, MODELS_AT, len(models), 0x4000, key)
     return bytes(f)
 
 
-def ufw(flash, ota, product, samples=None):
+def ufw(flash, ota, product, samples=None, *, resources=()):
     """samples: Local's sample file, written by its own loader beside the project area.
-    Other loaders and older firmware pass over a file of an unknown type."""
-    files = [(0, "flash.bin", flash), (100, "ota.bin", ota)]
+    Other loaders and older firmware pass over a file of an unknown type.
+    resources: (name, flash address, data) files instead, for ota-FM-1_906 (split_bank)."""
+    if samples is not None and resources:
+        raise SystemExit("a package has one sample file or addressed resources, not both")
+    files = [(0, "flash.bin", flash, 0), (100, "ota.bin", ota, 0)]
     if samples is not None:
-        files.append((101, "ambience.bin", samples))
+        files.append((101, "ambience.bin", samples, 0))
+    files += [(101, name, d, at) for name, at, d in resources]
     off, ents, data = 0x400, [], bytearray()
-    for i, (typ, name, d) in enumerate(files):
+    for i, (typ, name, d, at) in enumerate(files):
         off = (off + 0xFF) & ~0xFF
         e = bytearray(0x50)
         struct.pack_into("<HHHHIII", e, 0, typ, i, crc16(d), 0, off, len(d), (len(d) + 31) & ~31)
+        struct.pack_into("<I", e, 0x14, at)              # flash address of a resource; 0 = none given
         e[0x40:0x40 + len(name)] = name.encode()
         ents.append((e, off, d))
         off += len(d)

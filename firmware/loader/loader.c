@@ -4,7 +4,7 @@
  * an update record, with interrupts off: USB is polled from the main loop.
  * It is a USB-MIDI device "FM-1" (1209:0002) that answers the
  * M-UPGRADE update protocol as "ota-FM-1_904" (hosts look for "ota-"), and
- * writes the app area only. LOCAL uses 905 for its bank-first protocol. The UBOOT soft key works here too.
+ * writes the app area only. LOCAL uses 906 for split media and 907 for returning to 9386. The UBOOT soft key works here too.
  * SMK-37 Pro: it answers with an SMK-37 Pro identity ("ota-SMK-37 Pro_9260001", USB string
  * "JamesOS-K OTA") and writes the SMK app area. Single compilation unit. */
 #include <stdint.h>
@@ -75,6 +75,9 @@ static int ldr_erase(uint32_t off)
 {
     uint32_t took;
     int rc;
+#ifdef BR_SIGNE
+    if (off == 0x93000u) return -1;  /* settings may share this sector with 9386 */
+#endif
     fm1_wdt_feed();
     rc = fl_erase4k_ram(off, &took);
     return rc == FL_LATE ? 0 : rc;

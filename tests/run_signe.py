@@ -6,7 +6,6 @@ import subprocess
 import sys
 from host_target import ROOT, FLAGS
 sys.path.insert(0, str(ROOT/'tools'))
-from signe.ambience.preserved import preserved_media  # noqa: E402
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--reuse-dsp', action='store_true')
@@ -16,6 +15,7 @@ if os.environ.get('BR_HOST_TARGET') == 'smk37':
     raise SystemExit(0)
 out = ROOT / 'build/signe-test'
 out.mkdir(parents=True, exist_ok=True)
+subprocess.run([sys.executable, 'tests/check_signe_bank.py'], cwd=ROOT, check=True)
 subprocess.run([sys.executable, 'tests/check_signe_waves.py'], cwd=ROOT, check=True)
 subprocess.run(['cc', '-std=c11', '-O2', 'tests/test_signe_lcd.c',
                 '-o', str(out/'test_signe_lcd')], cwd=ROOT, check=True)
@@ -47,10 +47,6 @@ for name in ('test_signe_midi', 'test_signe', 'test_signe_display'):
                     '-x', 'none', str(out/'planner.o'), *map(str, objects),
                     '-o', str(out/name)], cwd=ROOT, check=True)
     subprocess.run([str(out/name)], cwd=ROOT, check=True)
-# Decode all 18 streams again with the V15 settings page left in place.
-bank = out/'ambience-preserved.bin'
-bank.write_bytes(preserved_media((ROOT/'tools/signe/ambience/signe_ambience.bin').read_bytes()))
-subprocess.run([str(out/'test_signe'), '--preserved', str(bank)], cwd=ROOT, check=True)
 # Interrupting an autosave needs a clean instrument for each run.
 subprocess.run([str(out/'test_signe'), '--save-cuts'], cwd=ROOT, check=True)
 # The start screen, from a cold start of its own.

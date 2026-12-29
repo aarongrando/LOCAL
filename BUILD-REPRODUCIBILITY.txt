@@ -1,4 +1,4 @@
-LOCAL 1.01 for the M-VAVE FM-1, build 9386
+LOCAL 1.01 for the M-VAVE FM-1, build 9391
 GPL-3.0-only. See LICENSE and docs/legal for component notices.
 The USB identifiers 1209:000C and 1209:0002 are shared for private use.
 They are not unique. Use assigned identifiers for distribution.
@@ -16,16 +16,17 @@ export FM1_PINS_STRICT=1
 export FM1_LLVM_VERIFY="$PWD/build-verify"
 mkdir -p "$FM1_LLVM_VERIFY"
 export FM1_LLVM_TU_FLAGS="firmware/src/instrument_audio_unit.c=-mllvm -unroll-threshold=12 -mllvm -inline-threshold=16;firmware/plaits/upstream/plaits/dsp/engine/additive_engine.cc=-mllvm -unroll-threshold=150;firmware/src/dinghy.c=-mllvm -inline-threshold=0;firmware/plaits/upstream/plaits/dsp/engine/grain_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/phase_distortion_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/six_op_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/resonator.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/string.cc=-mllvm -inline-threshold=48"
-python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9386
+python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9391
 
 build/pattern-device-candidate-distribution/fm1-braids-plaits-1.1.fwsc
-FM-1_9679386   815380 bytes
-SHA-256 9ee828614d9603b84fa79d3744d1586d1c999f96332fc3e8613d2f79ccc4c1b4
+FM-1_9679391   813076 bytes
+SHA-256 31f4935a84649961ee06ee17db6aca0d45967fcb4fa95939a29ba2024f6becc3
 
 The bank and generated images are included. To rebuild the combined bank from
 the original ADPCM sounds and Scale artwork, use Node.js 24 at the repository root.
 
 node tools/signe/scale/pack.cjs tools/signe/ambience/original.bin
+python3 tools/signe/ambience/migration.py --check
 
 The knob and place names use the editable pixel rows in tools/signe/scale/letters.json.
 To rebuild the two label fonts, run this command.

@@ -3731,7 +3731,6 @@ int main(int argc,char **argv)
     play_ms(20);
     assert(!sg.pressing && sg.live && br_playing && sg.performing==SG_COUNTING);
     /* Let the first count start before the sound test stops playback. */
-    if(argc==3 && !strcmp(argv[1],"--preserved")) { check_ambience(argv[2]); return 0; }
     /* A first note joins the count even with a tone shelf open. */
     host_encoder[ENC_PRESETS]=3;play_ms(11);assert(!sg_store.changed && !sg_user.tone[0][2]);
     assert(sg_shelves() && sg.live && br_playing && sg.performing==SG_COUNTING);
@@ -4198,6 +4197,6 @@ int main(int argc,char **argv)
     check_tracks();
     check_song_model();
     check_motif_bank();
-    check_ambience(NULL);
+    check_ambience();
     puts("Local passed");
 }

@@ -64,8 +64,12 @@
 #define BR_PRODUCT_IDENTITY_PREFIX   "FM-1_"
 #define BR_PRODUCT_RESCUE_IDENTITY   "FM-1_000"
 #ifdef BR_SIGNE
-/* A resumed LOCAL transfer must never go to an older app-only loader. */
-#define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_905"
+/* A host must resume with the exact updater that was staged on the unit. */
+#ifdef LOCAL_RETURN_9386
+#define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_907"
+#else
+#define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_906"
+#endif
 #else
 #define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_904"
 #endif

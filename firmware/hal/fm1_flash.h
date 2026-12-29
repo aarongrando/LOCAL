@@ -325,7 +325,8 @@ static void fl_plain_window_init(void)
     SFCENC_UNENC_L = FL_XIP(0x93000u);            /* 0x0208F000 */
     SFCENC_UNENC_H = 0x07FFFFFFu;
     SFCENC_CON |= 2u;
-    fl_inval(0x93000u, 0x100000u - 0x93000u);     /* drop any decrypted lines */
+    /* A retry must reread the sound table in the last encrypted sector too. */
+    fl_inval(0x92000u, 0x100000u - 0x92000u);
     fl_csync();
     irq_restore(saved);
 }

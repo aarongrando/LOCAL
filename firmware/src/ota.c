@@ -408,6 +408,14 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
         own = ota_memeq(b + i, (const uint8_t *)"FELUCCA-LOADER-1", 16) && ota_rd32(b + 0x20 + 4) <= 0x14000u;
     if (!official && !own)
         return -7;
+#ifdef BR_SIGNE
+    /* An old web page can still offer a 905 file. Its updater cannot
+     * return a split bank to the old layout. Of the single-bank files
+     * only the dedicated 907 return path may be staged. The loop above
+     * has already advanced one byte past the start of the signature. */
+    if (ota_rd16(hdr+8) == 3u && ota_rd16(hdr+0xe0) == 101u &&
+        (!own || ota_rd32(b+i+15) != 0x21373039u)) return -7;
+#endif
     if (official) {                    /* official loader can write the head */
         uint32_t mismatch=0, total=ota_rd32(hdr+4);
         if (fl_len<0x4000u || fl_off<0x400u || fl_off>total || fl_len>total-fl_off ||

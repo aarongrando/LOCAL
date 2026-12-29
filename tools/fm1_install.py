@@ -51,8 +51,8 @@ that loader after the restart.
 Exit codes: 0 done, 1 cancelled or other error, 2 bad arguments or package, or
 several devices of the package's model (choose one with --port or --identity), or
 several devices matching --identity, 3 FM-1 not found or no device matches --identity, 4 connection lost or the device stopped, 5 timeout (no
-loader / no restart), 6 wrong model, another identity after the install, or the
-FM-1 is in another firmware's update mode, 7 written but not verified: another unit
+loader / no restart), 6 wrong model, another identity after the install, the
+FM-1 is in another firmware's update mode, or it runs a newer LOCAL whose sounds are laid out differently, 7 written but not verified: another unit
 of the model appeared during the install, so the restarted unit cannot be told
 from it. An update-mode device is resumed only
 when its loader identity exactly matches the loader independently verified in
@@ -88,10 +88,18 @@ DELAY = {"open": 0.3, "start": 2.0, "reply": 0.01, "loader": 3.0, "reboot": 3.0,
          "wait_loader": 30.0, "wait_reboot": 40.0, "port_gone": 3.0}
 
 EXIT = {"usage": 2, "badpkg": 2, "ambiguous": 2, "notfound": 3, "model": 6, "lost": 4, "stopped": 4, "badreq": 4,
-        "local_unconfirmed": 4, "noloader": 5, "noreturn": 5, "mismatch": 6, "foreign": 6, "unverified": 7}
+        "local_unconfirmed": 4, "noloader": 5, "noreturn": 5, "mismatch": 6, "foreign": 6, "older_local": 6, "unverified": 7}
 
 # what a unit answers when it starts in rescue (firmware/product.h BR_PRODUCT_RESCUE_IDENTITY)
 RESCUE_IDENTITIES = ("FM-1_000", "SMK-37 Pro_000")
+
+
+# LOCAL's own update loaders. 905 writes one sample file, 906 two addressed ones, and 907 takes a unit on
+# the 906 layout back to the 905 one. Exact names: any other loader is an app-only update.
+LOCAL_LOADERS = ("ota-FM-1_905", "ota-FM-1_906", "ota-FM-1_907")
+# The IDs of LOCAL's banks in the 906 layout (SG_AMB_ID in firmware/src/signe_ambience_map.h). Add each new
+# one and keep those already released: an ID missing here means a unit is not recognized, never refused.
+SPLIT_BANKS = (0xBCDD2513,)
 
 
 class InstallError(Exception):
@@ -191,6 +199,28 @@ def counts_halves(text):
     """whether a unit answering as `text` may be asked 0x60: a JamesOS identity (a seven-digit build number,
     as FM-1_9673539), never M-VAVE's firmware (FM-1_016, SMK-37 Pro_106) and never rescue"""
     return bool(re.fullmatch(r"[^_]+_\d{7}", text or ""))
+
+
+# A running LOCAL says which sound bank it checked at its start: JCP command 0x6E, reading 72, read only.
+# The reply has the bank's ID, then a word whose top four bits are 8 when every byte of the bank was right.
+_BANK_REQUEST = bytes([1, 0, 0x4C, 0x6E, 1, 0, 72])      # version, request, sequence, command, length, reading
+BANK_QUERY = b"\xF0\x7D\x4A\x43" + pack7(_BANK_REQUEST + bytes([~sum(_BANK_REQUEST) & 0xFF])) + b"\xF7"
+
+
+def parse_bank(pkt):
+    """the ID of the bank a running LOCAL plays from, 0 if the unit has none, or None if this is no reply to
+    BANK_QUERY (JamesOS answers it with an unknown-command status: 0)"""
+    if len(pkt) < 5 or pkt[:4] != b"\xF0\x7D\x4A\x43" or pkt[-1] != 0xF7:
+        return None
+    d = unpack7(pkt[4:-1])
+    if len(d) < 8 or d[0] != 1 or d[1] & 3 != 1 or d[2:4] != _BANK_REQUEST[2:4]:
+        return None
+    n = d[4] | d[5] << 8
+    if not n or len(d) < 7 + n or ~sum(d[:6 + n]) & 0xFF != d[6 + n]:
+        return None
+    if n != 9 or d[6] != 0 or d[14] >> 4 != 8:
+        return 0
+    return int.from_bytes(d[7:11], "little")
 
 
 # --------------------------------------------------------------- package ---
@@ -513,6 +543,26 @@ class Updater:
         finally:
             dev.link.close()
 
+    def split_bank(self, dev):
+        """whether the running unit says it plays from a bank in LOCAL's 906 layout. Never a guess from its build
+        number: no answer, another firmware and an unknown bank are all False. Rescue and M-VAVE's firmware are
+        not asked (a JCP request can hold an older rescue's only receive slot)."""
+        if dev.id.loader or not counts_halves(dev.id.text):
+            return False
+        dev.link.drain()
+        for _ in range(2):
+            if not dev.link.send(BANK_QUERY):
+                return False
+            end = time.monotonic() + DELAY["hs"]
+            while (left := end - time.monotonic()) > 0:
+                p = dev.link.read(left)
+                if p is None:
+                    break
+                bank = parse_bank(p)
+                if bank is not None:
+                    return bank in SPLIT_BANKS
+        return False
+
     def port_gone(self, name):
         """wait (DELAY["port_gone"] at most) until fewer ports of `name`'s base name are listed than now"""
         if not name:
@@ -552,7 +602,7 @@ class Updater:
         """step 2: the loader reads and writes the whole package, then restarts"""
         # LOCAL checks the whole package, then requests the sounds and the
         # application again in a different order. An address is not progress.
-        local = ota.id.text == "ota-FM-1_905"
+        local = ota.id.text in LOCAL_LOADERS
         step("local" if local else "write", 0)
         ota.link.send(UPGRADE)
         time.sleep(DELAY["start"])
@@ -568,9 +618,8 @@ class Updater:
         if not finished and local:
             raise InstallError("local_unconfirmed",
                                "The FM-1 did not confirm a complete LOCAL installation. LOCAL needs the background "
-                               "sounds for all four places, including traffic on Porter St. Do not clear storage. "
-                               "You could erase saved songs. Keep any backup. If the previous firmware starts, "
-                               "keep using it. If the FM-1 stays in update mode, resume only with the same LOCAL file.")
+                               "sounds for all four places, including traffic on Porter St. If the previous "
+                               "firmware starts, keep using it. If the FM-1 stays in update mode, resume only with the same LOCAL file.")
         if not finished:
             raise InstallError("lost" if lost else "stopped",
                                f"the loader {'was disconnected' if lost else 'stopped answering'} after "
@@ -687,11 +736,10 @@ class Updater:
         if len(mine) == 1:
             other = ("" if old else f" If another {model} was connected during the install, this may be that one: "
                                     "check the written unit with --info with only it connected.")
-            if loader == "ota-FM-1_905" and mine[0] == "FM-1_000":
+            if loader in LOCAL_LOADERS and mine[0] == "FM-1_000":
                 raise InstallError("mismatch", f"The FM-1 reports FM-1_000 (USB rescue). LOCAL did not start "
                                    f"on this instrument. Check the message on its screen and visit "
-                                   f"gjelly.com/LOCAL/install for help. Do not clear storage. You could erase "
-                                   f"saved songs.{other}{hint}")
+                                   f"gjelly.com/LOCAL/install for help.{other}{hint}")
             raise InstallError("mismatch", f"written, but the {model} that came back reports {mine[0]} (expected "
                                            f"{product}).{other}{hint}")
         raise InstallError("unverified", f"written, but no {model} with the package's build came back, and more "
@@ -714,7 +762,13 @@ class Updater:
             dev.link.close()           # another firmware's loader: its image layout may differ
             raise InstallError("foreign", f"the FM-1 is in the update mode of another firmware ({dev.id.text}): "
                                           "finish that update with its own updater (M-UPGRADE), then install again")
-        # The other units of the model, before anything is sent: the restarted unit must be a new one, and while
+        # LOCAL's 905 package expects its sounds where the 906 layout has other data. The 907 package is the way back.
+        if loader_identity == "ota-FM-1_905" and self.split_bank(dev):
+            dev.link.close()
+            raise InstallError("older_local", f"this FM-1 already has a newer LOCAL ({dev.id.text}), which keeps its "
+                                              f"sounds in different places. {product} cannot replace it. Get the "
+                                              "current LOCAL at gjelly.com/LOCAL/install. Nothing was written.")
+        # The other units of the model, before anything is written: the restarted unit must be a new one, and while
         # it is in its loader no other unit may answer with the same loader name.
         model = model_of(product)
         others = self.census(model, skip=getattr(dev, "name", None))

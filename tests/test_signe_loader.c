@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <setjmp.h>
+#include "../firmware/product.h"
 #include "../firmware/loader/ldr_local_map.h"
 #define FL_IN(off,n,lo,hi) ((off)>=(lo) && (off)<=(hi) && (n)<=(hi)-(off))
 static uint8_t device[0x100000], before[0x100000], *package;
@@ -61,12 +62,14 @@ static void changed(uint32_t off)
         last_app = writes;
         /* A reset can see either a missing mount header or the complete
          * new app. No third choice, including while publishing 0x4000. */
-        assert(!mount_ok() || app_installed());
-        assert(device[LL_INTENT] == 0xFEu && device[LL_RECORD+6] == 0x41);
-        if (writes == first_app) assert(installed() && (off == 0x4000 || device[0x4000]==255));
+        assert(!mount_ok() || (app_installed() && installed()));
+        assert((device[LL_INTENT] == LL_STARTED || device[LL_INTENT] == LL_MIGRATING) && device[LL_RECORD+6] == 0x41);
+        if (writes == first_app) assert((installed() || device[LL_INTENT]==LL_MIGRATING) &&
+                                       (off == 0x4000 || device[0x4000]==255));
         if (corrupt_late && off == 0x6000) { device[LL_B+1] ^= 1; corrupt_late=0; }
     } else if (off < LL_SONGS) {
-        assert(!app_writes);
+        if (device[LL_INTENT]==LL_MIGRATING) assert(!mount_ok());
+        else assert(!app_writes);
         end_media = writes;
         ++sound_writes;
     }
@@ -75,8 +78,8 @@ static void changed(uint32_t off)
 static int ldr_erase(uint32_t off)
 {
     assert(!(off&4095u) && LDR_LOCAL_WRITE_OK(off,4096u));
-    assert(!preserved || off != LL_A);
-    if (off >= LL_A && off < LL_SONGS) { assert(off == allowed_erase); ++media_erases; }
+    assert(off != 0x93000u);
+    if (off >= LL_A && off < LL_SONGS) { assert(off == allowed_erase || device[LL_INTENT]==LL_MIGRATING); ++media_erases; }
     else assert(off < LL_A || off == 0xE4000);
     if (off == fault_prog) return -1;
     if (off == 0x4000) assert(!mount_ok());
@@ -124,7 +127,11 @@ static int mount_ok(void)
 static void kept(void)
 {
     assert(!memcmp(device,before,0x4000));
-    if (preserved) assert(!memcmp(device+LL_A, preserved, LL_PAGE));
+#ifdef LOCAL_RETURN_9386
+    if (preserved) assert(!memcmp(device+LL_A, before+LL_A, LL_PAGE+LL_GAP));
+#else
+    assert(!memcmp(device+0x93000,before+0x93000,LL_SECTOR));
+#endif
     assert(!memcmp(device+0x97000,before+0x97000,0x1A000));
     assert(!memcmp(device+LL_SONGS,before+LL_SONGS,0x2000));
     assert(!memcmp(device+0xE5000,before+0xE5000,0x1B000));
@@ -152,7 +159,8 @@ static void stage(void)
 {
     uint8_t hdr[1024]; uint32_t fl, len, off, n, crc;
     reset_faults();
-    assert(!ota_ufw(hdr,&fl,&len,&off,&n,&crc) && len == LL_A && n >= 512 && n <= 0x4E20);
+    assert(!ota_ufw(hdr,&fl,&len,&off,&n,&crc) && len == LDR_APP_HI && n >= 512 && n <= 0x4E20);
+    assert(!stage_loader(hdr,package+off));
     memset(device+LL_STAGE,255,0x5000);
     uint8_t *h = device+LL_STAGE;
     memcpy(h+32,package+off+32,n-32);
@@ -223,7 +231,7 @@ static void torn(uint32_t at, uint32_t bytes)
     } else {
         assert(installed() && device[LL_INTENT] == LL_STARTED);
         if (at == 0x4020) assert(ll_blank(device+0x4000,32));
-        if (at == 0x4000) assert(!memcmp(device+0x4020,package+0x4420,LL_A-0x4020));
+        if (at == 0x4000) assert(!memcmp(device+0x4020,package+0x4420,LDR_APP_HI-0x4020));
         reset_faults();
     }
     complete();
@@ -279,76 +287,179 @@ static void invalid_entry(unsigned entry, unsigned field, uint32_t value)
     ota_jl_enc(package,0x40);
     uint8_t *e=package+0x40+entry*0x50;
     ota_jl_enc(e,0x50); ota_wr32(e+field,value); ota_jl_enc(e,0x50);
-    ota_wr16(package+2,ota_crc16(package+0x40,3*0x50,0));
+    ota_wr16(package+2,ota_crc16(package+0x40,LL_FILES*0x50,0));
     ota_wr16(package,ota_crc16(package+2,0x3E,0)); ota_jl_enc(package,0x40);
     refuse();
     memcpy(package,saved,sizeof saved);
 }
-static void check_preserved(const char *path)
+/* Use actual bank bytes for both previous layouts. A 906 install over
+ * an earlier LOCAL leaves that entire first sector in place. A 907
+ * return also covers a unit originally installed on empty space. */
+static uint8_t old[SG_AMB_BYTES], reserved[SG_AMB_BYTES], split[SG_AMB_BYTES];
+static uint8_t prior_app[LDR_APP_HI];
+static void read_fixture(const char *name, uint8_t *data, size_t length)
 {
-    FILE *file=fopen(path,"rb");
-    preserved=malloc(SG_AMB_BYTES);
-    assert(file && preserved && fread(preserved,1,SG_AMB_BYTES,file)==SG_AMB_BYTES);
-    assert(fgetc(file)==EOF && !fclose(file));
-    fresh(); complete();
-    unsigned total=last_app, first=first_app, sounds=end_media;
-    stage(); complete(); assert(!app_writes && !sound_writes);
-    /* Repair must never erase the first sector when its first page
-     * belongs to someone else, even if all other media is correct. */
-    unsigned start=LL_A+LL_PAGE+LL_GAP;
-    unsigned j=start;
-    while (!device[j]) ++j;
-    assert(j<LL_A+LL_SECTOR);
-    device[j]&=device[j]-1; stage(); refuse();
-    fresh(); device[LL_A+LL_PAGE+7]=0; refuse();
-    fresh(); device[LL_A+LL_PAGE]=preserved[LL_PAGE+LL_GAP]; refuse();
-    fresh(); device[start-1]=0x7e; refuse();
-    /* In each of these cases the settings page itself is the
-     * input under test. Check that it is unchanged on refusal. */
-    uint8_t saved[LL_PAGE]; memcpy(saved,preserved,sizeof saved);
-    memset(preserved+4,255,LL_PAGE-4); fresh(); refuse();
-    memset(preserved+4,42,LL_PAGE-4); fresh(); refuse();
-    fresh(); device[LL_A+LL_PAGE]=preserved[LL_PAGE+LL_GAP]; refuse();
-    memset(preserved+LL_PAGE-15,255,15); fresh(); refuse();
-    preserved[LL_PAGE-16]=255; fresh(); complete();
-    memcpy(preserved,saved,sizeof saved);
-    fresh(); device[LL_B+0x7200]=0; refuse();
-    fresh(); device[LL_SONGS+20]^=1; refuse();
-    fresh(); fault_read=LL_A; refuse();
-    fresh(); fault_read=0xce000; refuse();
-    fresh(); fault_prog=start; refuse();
-    fresh(); bad_transfer=media; corrupt_first_transfer=1; refuse();
-    fresh(); bad_transfer=media+0x21000; corrupt_first_transfer=1; refuse();
-    fresh(); bad_transfer=media+0x30000; corrupt_first_transfer=1; refuse();
-    fresh(); bad_transfer=media; refuse();
-    fresh(); bad_transfer=media+0x21000; refuse();
-    fresh(); bad_transfer=media+0x30000; refuse();
-    /* 904 can leave its staging tag in the very last page. */
-    fresh(); memcpy(device+SG_AMB_TAIL,"SGAW",4); memset(device+SG_AMB_TAIL+4,0,12);
-    stage(); allowed_erase=0xdd000; complete(); assert(media_erases==1);
-    for (unsigned n=1; n<=32; n++) torn(start,n);
-    torn(start,191); torn(LL_B,193); torn(0xdd700,53);
-    unsigned cuts[]={1,2,15,16,63,64,sounds-1,sounds,first-1,first,first+1,total-1,total};
-    for (unsigned k=0; k<sizeof cuts/sizeof *cuts; k++) interrupted(cuts[k]);
-    if (getenv("LOCAL_EVERY_CUT") || getenv("LOCAL_PRESERVED_CUTS")) {
-        for (unsigned i=1; i<=total; i++) {
-            interrupted(i);
-            if (!(i%256)) { printf("Reserved page: resumed %u/%u\n", i, total); fflush(stdout); }
-        }
-        printf("Reserved page: retried all %u simulated flash mutations\n",total);
-    }
-    free(preserved); preserved=NULL;
-    fresh(); complete(); /* A prior instrument must never select the next one's layout. */
-    puts("PASS: first page unchanged, no sector erase, all sounds match the independent layout");
+    FILE *f=fopen(name,"rb");
+    assert(f && fread(data,1,length,f)==length && fgetc(f)==EOF && !fclose(f));
 }
+static void previous(unsigned mode)
+{
+    preserved = NULL;
+    fresh();
+    if (prior_app[0] || prior_app[1]) memcpy(device,prior_app,sizeof prior_app);
+    const uint8_t *original = (mode & 1u) ? reserved : old;
+#ifdef LOCAL_RETURN_9386
+    if (mode & 1u) preserved=reserved;
+    memcpy(device+0x93000,original,mode>1 ? (mode&1u ? LL_PAGE : 0) : LL_SECTOR);
+    original=split;
+#else
+    memcpy(device+0x93000,original,LL_SECTOR);
+#endif
+    memcpy(device+LL_SHARED,original+LL_SECTOR,0x3000);
+    memcpy(device+LL_B,original+0x4000,LL_SONGS-LL_B);
+    stage();
+    assert(mount_ok() && !app_installed() && !installed());
+}
+static void resume_migration(void)
+{
+    assert(device[LL_INTENT]==LL_MIGRATING && !success && !cleared);
+    kept();
+    if (mount_ok()) assert((app_installed() && installed()) || !memcmp(before,device,LL_STAGE));
+    reset_faults();
+    package[media+17]^=1;
+    assert(ldr_session()==LL_RETRY && !success && !cleared && !writes);
+    package[media+17]^=1;
+    reset_faults();
+    complete();
+}
+static void cut_migration(unsigned mode, unsigned at)
+{
+    previous(mode); cut=at;
+    if (!setjmp(lost_power)) { (void)ldr_session(); assert(0); }
+    resume_migration();
+}
+static void migrations(unsigned mode)
+{
+    previous(mode); complete();
+    assert(media_erases && first_app<end_media && end_media<last_app);
+    unsigned last=last_app, sounds=end_media, erases=media_erases;
+    stage(); complete(); assert(!app_writes && !sound_writes);
+    /* With or without the settings signature, all shared sectors must
+     * agree. One alien byte and even an intact directory are insufficient. */
+    previous(mode); device[LL_B+113]^=1; refuse();
+    previous(mode); device[LL_SHARED+14]^=1; refuse();
+    previous(mode); device[LL_SONGS+20]^=1; refuse();
+    previous(mode); device[0x93000+0x390]=0x55; device[0x93000+0x391]=0x91; refuse();
+    previous(mode); device[LL_INTENT]=LL_STARTED;
+    assert(ldr_session()==LL_RETRY && !writes && !cleared && mount_ok());
+    previous(mode); fault_prog=LL_INTENT;
+    assert(ldr_session()==LL_RETRY && !writes && !cleared && mount_ok());
+    previous(mode); ignore_unmount=1;
+    assert(ldr_session()==LL_RETRY && !sound_writes && !app_writes && mount_ok());
+    resume_migration();
+    previous(mode); bad_transfer=media+LL_SPLIT; corrupt_first_transfer=1; refuse();
+    previous(mode); fault_prog=LL_SHARED; assert(ldr_session()==LL_RETRY && !mount_ok());
+    resume_migration();
+    /* Fail closed even with intent if the suffix no longer matches. */
+    previous(mode); fault_prog=LL_SHARED; assert(ldr_session()==LL_RETRY);
+    device[LL_B+777]^=1;
+    reset_faults(); assert(ldr_session()==LL_RETRY && !writes && !cleared);
+    device[LL_B+777]^=1; reset_faults(); complete();
+    previous(mode); refused_finish=1;
+    assert(ldr_session()==LDR_ENOFIN && !success && !cleared && installed() && app_installed());
+    reset_faults(); complete(); assert(!app_writes && !sound_writes);
+    /* Cut in the middle of sector erase and page programming, on both
+     * sides of projects. Retry with the exact same updater and file. */
+    unsigned points[]={LL_SHARED,LL_SHARED+2*LL_SECTOR,0xbd000u,LL_SONGS-LL_SECTOR};
+    for (unsigned i=0; i<sizeof points/sizeof points[0]; i++) {
+        previous(mode);
+        torn_erase=points[i]; erase_first=125; erase_count=2451;
+        if (!setjmp(lost_power)) { (void)ldr_session(); assert(0); }
+        assert(!mount_ok()); resume_migration();
+        previous(mode);
+        partial_at=points[i]; partial_n=67;
+        if (!setjmp(lost_power)) { (void)ldr_session(); assert(0); }
+        assert(!mount_ok()); resume_migration();
+    }
+#ifdef LOCAL_RETURN_9386
+    if (mode>1) {
+        previous(mode); partial_at=0x93000u+(preserved ? LL_PAGE+LL_GAP : 0); partial_n=93;
+        if (!setjmp(lost_power)) { (void)ldr_session(); assert(0); }
+        resume_migration();
+    }
+#endif
+    unsigned cuts[]={1,2,3,4,5,16,48,65,sounds-1,sounds,sounds+1,last-17,last-16,last-1,last};
+    for (unsigned i=0; i<sizeof cuts/sizeof *cuts; i++) cut_migration(mode,cuts[i]);
+    if (getenv("LOCAL_EVERY_CUT") || getenv("LOCAL_MIGRATION_CUTS")) {
+        for (unsigned i=1; i<=last; ++i) {
+            cut_migration(mode,i);
+            if (!(i%256)) { printf("Migration %u: resumed %u/%u\n",mode,i,last); fflush(stdout); }
+        }
+        printf("Retried every one of %u simulated migration mutations\n",last);
+    }
+    printf("PASS: %s migration %u, %u changed sectors, protected stores intact, mount last, retry safe\n",
+           BR_PRODUCT_LOADER_IDENTITY,mode,erases);
+    preserved=NULL;
+}
+#ifndef LOCAL_RETURN_9386
+/* Stock M-Flasher writes the program, then erases each run before
+ * programming it. Exercise the handoff from a mixed bank to 906. */
+static void stock_cut(unsigned mode, unsigned step)
+{
+    previous(mode);
+    memcpy(device+LDR_APP_LO,package+0x400+LDR_APP_LO,LDR_APP_HI-LDR_APP_LO);
+    if (step==1) memset(device+LL_A+2048,255,2048);
+    if (step==2 || step==3) memset(device+LL_A,255,LL_SPLIT);
+    if (step==3) memcpy(device+LL_A,package+media,6144);
+    if (step>=4) memcpy(device+LL_A,package+media,LL_SPLIT);
+    if (step==5) memset(device+LL_B+0xa800,255,2048);
+    if (step>=6) memset(device+LL_B,255,LL_SONGS-LL_B);
+    if (step==7) memcpy(device+LL_B,package+media+LL_SPLIT,0x20800);
+    stage();
+    assert(app_installed() && !installed());
+}
+static void stock_repair(unsigned mode)
+{
+    for (unsigned step=0; step<8; ++step) {
+        stock_cut(mode,step); complete();
+        stock_cut(mode,step);
+        device[0xd1027]=0x21; device[0xd1028]=0x34; refuse();
+        stock_cut(mode,step); cut=7;
+        if (!setjmp(lost_power)) { (void)ldr_session(); assert(0); }
+        resume_migration();
+    }
+    /* A mix is untrusted if even a single byte of the new app differs. */
+    stock_cut(mode,4); device[0x9500]^=1; refuse();
+    printf("PASS: 906 recovered eight interrupted stock installs on layout %u, refused foreign data\n",mode);
+}
+#endif
 int main(int argc,char **argv)
 {
-    assert(argc==3 || argc==4);
+    assert(argc==6 || argc==7);
+    read_fixture(argv[3],old,sizeof old);
+    read_fixture(argv[4],reserved,sizeof reserved);
+    read_fixture(argv[5],split,sizeof split);
+    if (argc==7) read_fixture(argv[6],prior_app,sizeof prior_app);
     FILE *f=fopen(argv[1],"rb"); assert(f); fseek(f,0,SEEK_END); package_size=ftell(f); rewind(f);
     package=malloc(package_size); assert(fread(package,1,package_size,f)==package_size); fclose(f);
-    media=(uint32_t)strtoul(argv[2],0,0); assert(media+SG_AMB_BYTES==package_size);
+    media=(uint32_t)strtoul(argv[2],0,0); assert(media+LL_BYTES==package_size);
+    /* A 905 update offered by an old browser tab must not start even
+     * though it has the same generic staging signature as 907. */
+    uint8_t h[1024]={0}, b[512]={0};
+    ota_wr16(h+8,3); ota_wr16(h+0xe0,101);
+    memcpy(b+0x4a,"FELUCCA-LOADER-1",16);
+    assert(stage_loader(h,b)==-7);
+    ota_wr16(h+8,2); assert(!stage_loader(h,b));
     assert(!LDR_LOCAL_WRITE_OK(0x97000u,1u) && !LDR_LOCAL_WRITE_OK(0xB0FFFu,2u));
     assert(!LDR_LOCAL_WRITE_OK(0xDE000u,1u) && !LDR_LOCAL_WRITE_OK(0xFC000u,1u));
+#ifdef LOCAL_RETURN_9386
+    fresh(); refuse();
+    for (unsigned i=0; i<4; ++i) migrations(i);
+    previous(3); memset(device+LL_A+4,255,LL_PAGE-4); refuse();
+    previous(3); device[LL_A+LL_PAGE+7]=0; refuse();
+    previous(3); device[LL_A+LL_PAGE-1]=0; refuse();
+#else
+    assert(!LDR_LOCAL_WRITE_OK(0x93000u,1u) && !LDR_LOCAL_WRITE_OK(0x92fffu,2u));
     fresh(); complete(); assert(first_app==end_media+2 && last_app==writes-1);
     unsigned first=first_app, last=last_app, sounds=end_media, transfers=transport;
     printf("LOCAL loader: %u writes through mount, %u media pages, %u requests\n",last,sounds,transfers);
@@ -411,7 +522,9 @@ int main(int argc,char **argv)
     fresh(); device[LL_STAGE+36]^=1; refuse();
     fresh(); device[LL_RECORD]^=1; assert(ldr_session()==LL_RETRY && !writes);
     fresh(); flash_bad=1; assert(ldr_session()==LL_RETRY && !writes);
-    invalid_entry(2,0,100); invalid_entry(2,12,SG_AMB_BYTES-1);
+    invalid_entry(2,0,100); invalid_entry(2,12,LL_SPLIT-1);
+    invalid_entry(2,20,0x93000); invalid_entry(3,20,0xb0000); invalid_entry(3,0,100);
+    invalid_entry(3,12,LL_BYTES); invalid_entry(3,8,media); invalid_entry(3,64,0);
     invalid_entry(2,8,0x400); invalid_entry(2,8,0xFFFFFD00u); invalid_entry(0,12,0x90000);
     fresh(); package[media+40]^=4; refuse(); package[media+40]^=4;
     fresh(); package[0x15037]^=4; refuse(); package[0x15037]^=4;
@@ -441,7 +554,9 @@ int main(int argc,char **argv)
         }
         printf("Retried after each of %u simulated flash mutations\n",last);
     }
-    if (argc==4) check_preserved(argv[3]);
+    migrations(0); migrations(1);
+    stock_repair(0); stock_repair(1);
+#endif
     free(package);
     puts("PASS: complete or refused, bounded repair, mount header last, torn writes recover, both song stores unchanged");
     return 0;

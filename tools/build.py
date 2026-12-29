@@ -347,30 +347,37 @@ def sample_file():
     return (FW.parent / "tools/signe/ambience/signe_ambience.bin").read_bytes()
 
 
-def build_loader():
-    LDR.mkdir(parents=True, exist_ok=True)
+def build_loader(*, returning=False):
+    # Give the return updater a separate compilation and verifier output.
+    dest = LDR / "return-9386" if returning else LDR
+    obj = dest / ("return_loader.o" if returning else "loader.o")
+    dest.mkdir(parents=True, exist_ok=True)
     src = FW / "loader"
     flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src"]
+    if returning:
+        flags.append("-DLOCAL_RETURN_9386=1")
     # crt0_ldr.S carries the product's loader mark, so it must see the product define too.
-    tc_all(("cc", f"-DBR_PRODUCT={TARGET['product_define']}", "-c", src / "crt0_ldr.S", "-o", LDR / "crt0_ldr.o"),
-           ("cc", *flags, "-c", src / "loader.c", "-o", LDR / "loader.o"))
-    elf = LDR / "loader.elf"
+    start_flags = ["-DLOCAL_RETURN_9386=1"] if returning else []
+    tc_all(("cc", f"-DBR_PRODUCT={TARGET['product_define']}", *start_flags, "-c", src / "crt0_ldr.S",
+            "-o", dest / ("return_crt0.o" if returning else "crt0_ldr.o")),
+           ("cc", *flags, "-c", src / "loader.c", "-o", obj))
+    elf = dest / "loader.elf"
     tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld",
-       LDR / "crt0_ldr.o", LDR / "loader.o", "-o", elf)
-    _, dis, hdr, syms = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, LDR / "loader.bin"),
+       dest / ("return_crt0.o" if returning else "crt0_ldr.o"), obj, "-o", elf)
+    _, dis, hdr, syms = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, dest / "loader.bin"),
                                ("common/bin/objdump", "-d", elf),
                                ("common/bin/objdump", "-h", elf),
                                ("common/bin/objdump", "-t", elf))
-    (LDR / "loader.dis").write_text(dis)
+    (dest / "loader.dis").write_text(dis)
     for ln in hdr.splitlines():     # the loader rewrites the flash: nothing may run from XIP
         p = ln.split()
         if len(p) > 4 and p[1].startswith(".") and int(p[3], 16) >= 0x02000000 and int(p[2], 16):
             raise SystemExit(f"loader: section {p[1]} at {p[3]} is outside RAM")
-    image = (LDR / "loader.bin").read_bytes()
+    image = (dest / "loader.bin").read_bytes()
     if not image or len(image) > 0x14000:
         raise SystemExit("loader: image empty or too big")
     ota = ldr_wrap(image)
-    (LDR / "ota.bin").write_bytes(ota)
+    (dest / "ota.bin").write_bytes(ota)
     bss = [int(ln.split()[0], 16) for ln in syms.splitlines() if ln.rstrip().endswith("_bss_end")]
     print(f"loader: image {len(image)} B at {LOADER_LOAD:#x}" + (f", bss end {bss[0]:#x}" if bss else ""))
     print(f"loader: ota.bin {len(ota)} B")
@@ -1894,10 +1901,16 @@ def main():
         return
     report = None
     if packaged:
-        pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY, smk37=TARGET["smk37_layout"]),
-                              ota, PRODUCT, sample_file())
+        bank = sample_file()
+        models, resources = fm1pkg_make.split_bank(bank) if bank is not None else (None, ())
+        flash = fm1pkg_make.flash_image(img, fm1pkg_make.KEY, smk37=TARGET["smk37_layout"], models=models)
+        pkg = fm1pkg_make.ufw(flash, ota, PRODUCT, resources=resources)
         from validate_package import validate
-        report = validate(pkg, img, (LDR / "loader.bin").read_bytes(), PRODUCT)
+        report = validate(pkg, img, (LDR / "loader.bin").read_bytes(), PRODUCT, bank=bank)
+        if bank is not None:
+            # Compile a recovery helper, never a second application. The explicit
+            # return tool takes the original release as its only app input.
+            build_loader(returning=True)
         (OUT / name).write_bytes(pkg)
         (OUT / "package-validation.json").write_text(json.dumps(report, indent=2) + "\n")
     runtime_ram_settings = None

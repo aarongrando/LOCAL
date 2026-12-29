@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
 
-[**LOCAL 1.01**](https://github.com/aarongrando/LOCAL/releases/tag/v1.01) turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each place has nine instruments, five animated views and its own Small Music Model on the FM-1.
+[**LOCAL 1.01**](https://github.com/aarongrando/LOCAL/releases/tag/v1.01-build-9391) turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each place has nine instruments, five animated views and its own Small Music Model on the FM-1.
 
 <p align="center"><img src="docs/signe/places.png" width="720" alt="Porter St, Downshore, Hudson and Undercity in the Home, Mix and FX views"></p>
 
@@ -27,6 +27,8 @@ Try the low notes on Bronze in Hudson. Then switch to Downshore and listen to Ka
 Record the full stereo mix over USB. **MASTER** changes the volume in your headphones and the speaker without changing the recording level.
 
 [Install LOCAL on your FM-1](https://gjelly.com/LOCAL/install) · [What’s new in 1.01](https://github.com/aarongrando/LOCAL/releases/tag/v1.01)
+
+**Using M-Flasher?** [Download LOCAL build 9391](https://github.com/aarongrando/LOCAL/releases/download/v1.01-build-9391/LOCAL-build-9391.fwsc). In the [desktop app](https://jvitkauskas.github.io/m-apps/flasher/guide/), choose **Install firmware** and select the downloaded file. It includes the sounds and artwork for all four places.
 
 <details>
 <summary>Help with Not Saved or CAN’T VERIFY</summary>

@@ -43,6 +43,15 @@ MBOOT_SMK37_SHA256 = {
 }
 MBOOT_SHA256 = {**MBOOT_FM1_SHA256, **MBOOT_SMK37_SHA256}
 MVAVE_V15_OTA_SHA256 = "ef1f2db89b011fa53e71df363f0122de0ea896618c53fb53e8da676322004541"
+# LOCAL since ota-FM-1_906: two resources with their flash addresses, and the sound models at the end
+# of the flash image. Written out here rather than imported, so a packer error cannot agree with itself.
+LOCAL_FILES = (("ambience-a.bin", 0x94000, 0x3000), ("ambience-b.bin", 0xB1000, 0x2D000))
+LOCAL_MODELS, LOCAL_MODELS_END = 0x92600, 0x92F00
+LOCAL_DIR, LOCAL_ITEMS = 0xDDED0, 18
+# ota-FM-1_907 only takes a unit back to LOCAL 9386: these exact files of the released package.
+RETURN_IDENTITY = "FM-1_9679386"
+RETURN_FLASH_SHA256 = "d92da378c8ec6334745610d36a9d2393b20676480adf498c2aa1189e5a9d6365"
+RETURN_SAMPLES_SHA256 = "a6e0eace291e58b599bbc434d4e96223b2ed15334ab9f8e9cbe7309862afee8d"
 
 
 def require(test, message):
@@ -159,7 +168,67 @@ def loader_identity(image, *, smk37=False):
     return identity
 
 
-def validate(raw, app=None, loader=None, expected_identity=None):
+def no_update_record(samples):
+    require(all(samples[i - 0xFA:i - 0xF8] != b"AT" for i in range(0x1000, len(samples) + 1, 0x1000)),
+            "sample file could read as an update record")
+
+
+def local_resources(files):
+    """Check LOCAL's two resources and their directory. -> (joined bytes, ID)"""
+    for name, _, size in LOCAL_FILES:
+        require(len(files[name]) == size, f"{name}: wrong length")
+        no_update_record(files[name])
+    samples = b"".join(files[name] for name, _, _ in LOCAL_FILES)
+    magic, ident, items, directory_at = struct.unpack("<4sIII", samples[-16:])
+    require(magic == b"SGAM" and ident == binascii.crc32(samples[:-16]) and
+            (items, directory_at) == (LOCAL_ITEMS, LOCAL_DIR), "sample file contents")
+    # Recordings keep their order inside each region, never overlap and never cross out of it.
+    ends = [at for _, at, _ in LOCAL_FILES]
+    limits = [ends[0] + LOCAL_FILES[0][2], LOCAL_DIR]
+    for i in range(items):
+        at, count, step, _, index, loop, size = struct.unpack_from("<IIHhBBH", samples, len(samples) - 16 - 16 * (items - i))
+        side = int(at >= LOCAL_FILES[1][1])
+        require(ends[side] <= at and size > 3 and at + size <= limits[side], f"recording {i}: outside its region or out of order")
+        require(count and step and index <= 88 and loop <= 1, f"recording {i}: invalid directory entry")
+        ends[side] = at + size
+    return samples, ident
+
+
+def local_models(flash, area, end):
+    """Check the sound models and the blank flash around them. area is flash from 0x4000, decrypted."""
+    models = bytes(area[LOCAL_MODELS - 0x4000:LOCAL_MODELS_END - 0x4000])
+    require(0x4000 + end <= LOCAL_MODELS, "sound models overlap the SDK files")
+    require(set(flash[0x4000 + end:LOCAL_MODELS] + flash[LOCAL_MODELS_END:]) <= {255},
+            "unexpected data around the sound models")
+    # 64 contexts for each recording choose one of 72 rows. A row holds 16 rising bounds ending at 255.
+    lookup, rows = models[:LOCAL_ITEMS * 64], models[LOCAL_ITEMS * 64:]
+    require(max(lookup) < len(rows) // 16, "sound models: lookup outside the table")
+    for i in range(0, len(rows), 16):
+        row = rows[i:i + 16]
+        require(row[15] == 255 and all(a <= b for a, b in zip(row, row[1:])), "sound models: invalid row")
+    return models
+
+
+def local_return(identity, logical, directory, files):
+    """Check the package that returns a unit to 9386: its identity, both files and the exact layout"""
+    require(list(files) == ["flash.bin", "ota.bin", "ambience.bin"], "the 907 loader requires the three files of LOCAL 9386")
+    require(identity == RETURN_IDENTITY, "the 907 loader only returns to LOCAL 9386: wrong package identity")
+    require(hashlib.sha256(files["flash.bin"]).hexdigest() == RETURN_FLASH_SHA256,
+            "the 907 loader only returns to LOCAL 9386: wrong flash image")
+    require(hashlib.sha256(files["ambience.bin"]).hexdigest() == RETURN_SAMPLES_SHA256,
+            "the 907 loader only returns to LOCAL 9386: wrong sample file")
+    end = 1024
+    for i, (name, payload) in enumerate(files.items()):
+        entry = decrypt(directory[i * 80:(i + 1) * 80])
+        offset = struct.unpack_from("<I", entry, 8)[0]
+        require(entry[20:] == bytes(44) + name.encode().ljust(16, b"\0"), f"{name}: unexpected directory entry")
+        require(offset == (end + 255) & ~255 and set(logical[end:offset]) <= {255}, f"{name}: out of order or data before it")
+        end = offset + len(payload)
+    require(end == len(logical), "data after the last package file")
+
+
+def validate(raw, app=None, loader=None, expected_identity=None, bank=None):
+    """bank: LOCAL's host bank, to compare with every byte of it in the package"""
     require(len(raw) >= 1044, "package is too short")
     chars, ended = [], False
     logical = bytearray()
@@ -180,16 +249,25 @@ def validate(raw, app=None, loader=None, expected_identity=None):
     require(crc(header[2:]) == struct.unpack_from("<H", header)[0], "package header CRC")
     total, count = struct.unpack_from("<IH", header, 4)
     require(total == len(logical), "package length differs from header")
-    require((count == 2 or count == 3 and not smk37) and header[16:22] == b"AC791N", "wrong chip or file count")
+    require((count == 2 or count in (3, 4) and not smk37) and header[16:22] == b"AC791N", "wrong chip or file count")
     directory = cut(logical, 64, count * 80, "package directory")
     require(crc(directory) == struct.unpack_from("<H", header, 2)[0], "package directory CRC")
+    expected = [(0, 0, 0, "flash.bin"), (100, 1, 0, "ota.bin"), (101, 2, 0, "ambience.bin")]
+    if count == 4:
+        expected[2:] = [(101, 2 + i, 0, name) for i, (name, _, _) in enumerate(LOCAL_FILES)]
     files, intervals = {}, []
     for i in range(count):
         entry = decrypt(directory[i * 80:(i + 1) * 80])
         kind, index, checksum, reserved, offset, length, aligned = struct.unpack_from("<HHHHIII", entry)
         name = entry[64:80].split(b"\0")[0].decode("ascii")
-        require((kind, index, reserved, name) == ((0, 0, 0, "flash.bin"), (100, 1, 0, "ota.bin"),
-                                                (101, 2, 0, "ambience.bin"))[i], "unexpected package file")
+        require((kind, index, reserved, name) == expected[i], "unexpected package file")
+        if count == 4:
+            address = LOCAL_FILES[i - 2][1] if i > 1 else 0
+            require(entry[20:] == struct.pack("<I", address) + bytes(40) + name.encode().ljust(16, b"\0"),
+                    f"{name}: wrong flash address or directory entry")
+            previous = intervals[-1][1] if intervals else 1024
+            require(offset == (previous + 255) & ~255 and set(logical[previous:offset]) <= {255},
+                    f"{name}: out of order or data before it")
         require(offset >= 1024 and offset % 256 == 0 and length > 0, f"{name}: invalid extent")
         require(aligned == (length + 31) & ~31, f"{name}: invalid alignment length")
         payload = cut(logical, offset, length, name)
@@ -197,20 +275,23 @@ def validate(raw, app=None, loader=None, expected_identity=None):
         for start, stop in intervals:
             require(offset >= stop or offset + length <= start, "overlapping package files")
         intervals.append((offset, offset + length)); files[name] = payload
+    require(count != 4 or intervals[-1][1] == total, "data after the last package file")
     # Logical bytes 224 (end of the file directory) up to the first file: no checksum covers them
     # and the device never reads them; every package the tools produced has 0xFF there.
     first = min(start for start, _ in intervals)
     require(logical[64 + count * 80:first] == b"\xff" * (first - 64 - count * 80),
             "padding between the file directory and the first file is not 0xFF")
     flash, ota, samples = files["flash.bin"], files["ota.bin"], files.get("ambience.bin")
-    if samples is not None:
+    if count == 4:
+        samples, ident = local_resources(files)
+    elif samples is not None:
         # Local's samples fill 0x93000-0x96FFF and 0xB1000-0xDDFFF, around the project area.
         require(len(samples) == 0x31000, "sample file has wrong length")
         magic, ident, _, directory_at = struct.unpack("<4sIII", samples[-16:])
         require(magic == b"SGAM" and ident == binascii.crc32(samples[:-16]) and 0xB1000 <= directory_at < 0xDE000,
                 "sample file contents")
-        require(all(samples[i - 0xFA:i - 0xF8] != b"AT" for i in range(0x1000, len(samples) + 1, 0x1000)),
-                "sample file could read as an update record")
+        require(samples[:0x600] != b"\xff" * 0x600, "bank for addressed resources packed as one sample file")
+        no_update_record(samples)
     require(len(flash) == flash_size, "flash image has wrong length")
     plain_header = b"".join(decrypt(flash[i:i + 32]) for i in range(0, 160, 32))
     require(crc(plain_header[2:32]) == struct.unpack_from("<H", plain_header)[0], "flash header CRC")
@@ -267,6 +348,7 @@ def validate(raw, app=None, loader=None, expected_identity=None):
         digest = hashlib.sha256(payload).hexdigest()
         require(digest == SDK_HASHES[name] or (name == "uboot.boot" and digest in (MVAVE_BOOT_SHA256, *MBOOT_SHA256)),
                 f"SDK {name}: unrecognized bytes")
+    models = local_models(flash, area, end + cfg_header["size"]) if count == 4 else None
     mboot = hashlib.sha256(spl).hexdigest() in MBOOT_SHA256
     outer, inner = jlfs(ota, 0, "OTA outer header"), jlfs(ota, 32, "OTA inner header")
     require(outer["name"] == inner["name"] == "usb_hid_ota.bin", "wrong OTA program name")
@@ -297,13 +379,28 @@ def validate(raw, app=None, loader=None, expected_identity=None):
         require(entries[2]["reserved"] == 0x81 or clears_vm, "m-bootloader move package would erase the project store (VM option is not 0x81)")
     else:
         clears_vm = False
-    # Only the bank-first updater can publish a complete LOCAL. App-only
+    # Only the bank-first updaters can publish a complete LOCAL. App-only
     # loaders and earlier LOCAL loaders both used the 904 identity.
+    # 905 writes one sample file, 906 the two addressed resources. 907 returns a 906 unit to 9386.
+    split = b"ota-FM-1_906\x00" in expanded
+    require(split == (count == 4), "LOCAL's addressed resources and the 906 loader require each other")
     local = b"ota-FM-1_905\x00" in expanded
-    require(local == (samples is not None), "LOCAL requires both the 905 loader and its complete media file")
-    if local:
+    back = b"ota-FM-1_907\x00" in expanded
+    if back:
+        require(b"FELUCCA-LOADER-1907!" in ota[0x48:0x48+68], "return loader missing its staging mark")
+        local_return(identity, logical, directory, files)
+    require((local or back) == (count == 3), "LOCAL requires both the 905 loader and its complete media file")
+    if local or split or back:
         require(not smk37 and not vendor_ota and not clears_vm, "wrong target for LOCAL")
         require(application.find(struct.pack("<I", ident)) >= 0, "samples of another build")
+    if split:
+        # The ID covers the resources only. Whichever program checks the sound models carries their CRC.
+        mark = struct.pack("<I", binascii.crc32(models))
+        require(mark in application or mark in expanded, "sound models of another build")
+    if bank is not None:
+        require(samples is not None, "package has no samples")
+        carried = b"\xff" * 0x600 + models + b"\xff" * 0x100 + samples if split else samples
+        require(carried == bank, "packaged samples differ from the bank")
     if smk37 and not vendor_ota:
         require(b"FELUCCA-LOADER-1JAMESOS-K-SMK37!" in expanded[:64], "wrong SMK-37 loader")
     if loader is not None: require(bytes(expanded) == loader, "packaged loader differs from built RAM program")

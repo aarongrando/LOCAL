@@ -1,15 +1,30 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* LOCAL on FM-1. The old program remains usable until we have verified
- * all new bytes, both destinations and the song journal. Unknown bytes are never cleared.
- * If interrupted while replacing the app, its mount header must stay
- * absent until the rest has been verified (m-bootloader recovery). */
+/* LOCAL on FM-1. For a fresh install verify the media before touching
+ * the app. When replacing a known bank, durably record the transition
+ * and unmount the old app first. Publish the mount header last. */
 #include "ldr_local_map.h"
+#include "ldr_local_history.h"
+#include "../src/signe_ambience_map.h"
 #include "../src/signe_preserved_map.h"
 #include "../src/signe_store_format.h"
 
+#ifdef LOCAL_RETURN_9386
+#define LL_TARGET_ID SG_PREVIOUS_ID
+#define LL_CRC_A SG_PREVIOUS_CRC_A
+#define LL_CRC_B SG_PREVIOUS_CRC_B
+#else
+#define LL_TARGET_ID SG_AMB_ID
+#define LL_CRC_A SG_AMB_CRC_A
+#define LL_CRC_B SG_AMB_CRC_B
+_Static_assert(SG_SOUND_MODELS >= LDR_APP_HI - LL_SECTOR &&
+               SG_SOUND_MODELS + SG_SOUND_MODELS_BYTES <= LDR_APP_HI,
+               "LOCAL models must be in the last sector of the program image");
+#endif
+
 #define LDR_LOCAL_REFUSED (-15) /* old app still in place; restart without a success frame */
 #define LL_RETRY (-16)          /* keep the update record; the entire pass is repeatable */
-_Static_assert(LL_A == LDR_APP_HI && LL_B + SG_AMB_BYTES - LL_SPLIT == LL_SONGS &&
+_Static_assert(LDR_APP_HI == 0x93000u && LL_A + LL_SPLIT == 0x97000u &&
+               LL_B + LL_BYTES - LL_SPLIT == LL_SONGS &&
                SG_AMB_TAIL + 16u == LL_SONGS && LL_SONGS + SG_ENTRY * SG_ENTRIES == LL_STAGE,
                "LOCAL media must avoid both song stores");
 _Static_assert(LL_INTENT >= LL_STAGE + 32u + 0x5000u - 0x200u && LL_INTENT < LL_RECORD,
@@ -41,12 +56,12 @@ static int ll_record(uint8_t *intent)
     return !ldr_fread(LL_RECORD, r, sizeof r) && ota_rd16(r) &&
            ota_rd16(r) == ota_crc16(r+2, 78, 0) && ota_rd16(r+6) == 0x5441u &&
            ota_rd32(r+72) == LL_STAGE && !ldr_fread(LL_INTENT, intent, 1) &&
-           (*intent == 0xFFu || *intent == LL_STARTED);
+           (*intent == 0xFFu || *intent == LL_STARTED || *intent == LL_MIGRATING);
 }
 static int ll_finish(int success)
 {
     uint8_t state, record[80];
-    if (!ll_record(&state) || state != (success ? LL_STARTED : 0xFFu)) return LL_RETRY;
+    if (!ll_record(&state) || (success ? state == 0xFFu : state != 0xFFu)) return LL_RETRY;
     if (ldr_erase(LL_RECORD & ~(LL_SECTOR-1u)) || ldr_fread(LL_RECORD, record, sizeof record) ||
         !ll_blank(record, sizeof record)) return LL_RETRY;
     ldr_record_clear();
@@ -78,7 +93,13 @@ static int ll_read_sector(uint32_t off, uint8_t *p)
         if (ota_read(off+i, p+i, 512u)) return -1;
     return 0;
 }
+#ifdef LOCAL_RETURN_9386
 #include "ldr_local_layout.h"
+#else
+#define ll_skip 0u
+#define LL_GAP 0u
+static const uint8_t *ll_prepared(uint32_t i) { (void)i; return 0; }
+#endif
 static int ll_tail(const uint8_t *p, uint32_t id)
 {
     return ota_rd32(p) == 0x4D414753u && ota_rd32(p+4) == id &&
@@ -86,7 +107,7 @@ static int ll_tail(const uint8_t *p, uint32_t id)
 }
 /* The host can resend different bytes on a retry. Pin each sector to
  * the checked first pass before programming it, then verify the flash. */
-static uint32_t ll_app_crc[LDR_APP_HI/LL_SECTOR], ll_media_crc[SG_AMB_BYTES/LL_SECTOR];
+static uint32_t ll_app_crc[LDR_APP_HI/LL_SECTOR], ll_media_crc[LL_BYTES/LL_SECTOR];
 /* Every differing page must be proven safe before writing the first.
  * A NOR write can only clear bits. Permit one interrupted page, with
  * corroborating target bytes. A lone compatible byte is not ownership. */
@@ -121,16 +142,84 @@ static int ll_erasing_legacy(const uint8_t *cur)
         if ((cur[LL_SECTOR-16+i] & "SGAW"[i]) != "SGAW"[i]) return 0;
     return 1;
 }
-static uint32_t ll_repair, ll_prior_crc[SG_AMB_BYTES/LL_SECTOR];
-static int ll_preflight(const uint8_t *hdr, uint8_t *p, uint8_t *cur)
+static uint32_t ll_repair, ll_prior_crc[LL_BYTES/LL_SECTOR];
+#ifndef LOCAL_RETURN_9386
+/* M-Flasher can leave its new app in rescue after erasing a run of
+ * sectors, then writing only part of it. Account for EVERY nonblank
+ * block against the same predecessor or the incoming file. A single
+ * foreign byte anywhere in a block invalidates it. */
+static uint8_t ll_stock[LL_BYTES/LL_SECTOR];
+static unsigned ll_stock_blocks(unsigned k, const uint8_t *cur, const uint8_t *want)
+{
+    unsigned ok = 3;
+    for (unsigned j = 0; ok && j < LL_SECTOR; j += 512) {
+        if (ll_blank(cur+j, 512) || ota_memeq(cur+j, want+j, 512)) continue;
+        uint32_t crc = ll_crc(0, cur+j, 512);
+        if (crc != ll_blocks[ll_block_index[k]][j/512]) ok &= ~1u;
+        if (crc != ll_blocks[ll_block_index[k+48]][j/512]) ok &= ~2u;
+    }
+    return ok;
+}
+#endif
+/* Require the complete predecessor unless the entire new program is
+ * already present (M-Flasher). After a recorded transition, only the
+ * first incomplete sector may be mid-erase/program. All later sectors
+ * must still be accounted for, even on a second power cut. */
+static int ll_migration(uint8_t state, uint8_t *cur)
+{
+    const uint32_t *old = ll_previous;
+    const unsigned first = (LL_SHARED-LL_A)/LL_SECTOR;
+    if (state == LL_STARTED) return 0;
+#ifdef LOCAL_RETURN_9386
+    (void)cur;
+#else
+    if (ldr_fread(0x93000u, cur, LL_SECTOR)) return -1;
+    if (ll_crc(0, cur, LL_SECTOR) != LL_PREVIOUS_FIRST) {
+        if (ota_rd32(cur) != 0x55aaaa55u ||
+            ll_crc(0, cur+LL_PAGE, LL_SECTOR-LL_PAGE) != LL_SETTINGS_FIRST)
+            return state == LL_MIGRATING ? -1 : 0;
+        old = ll_settings;
+    }
+#endif
+    unsigned k = first;
+    if (state == LL_MIGRATING) {
+        while (k < LL_BYTES/LL_SECTOR && ll_prior_crc[k] == ll_media_crc[k]) ++k;
+        if (k < LL_BYTES/LL_SECTOR) ++k;
+    }
+    for (; k < LL_BYTES/LL_SECTOR; ++k) {
+        if (ll_prior_crc[k] == old[k-first]) continue;
+#ifndef LOCAL_RETURN_9386
+        if (ll_stock[k] & (old == ll_previous ? 1u : 2u)) continue;
+#endif
+        return state == LL_MIGRATING ? -1 : 0;
+    }
+    return 1;
+}
+
+static int ll_preflight(const uint8_t *hdr, uint8_t *p, uint8_t *cur, uint8_t state)
 {
     const uint8_t *app = hdr+0x40, *ota = app+0x50, *media = ota+0x50;
     uint32_t total = ota_rd32(hdr+4), base = ota_rd32(app+8), length = ota_rd32(ota+12);
     uint32_t offset = ota_rd32(media+8), loader = ota_rd32(ota+8);
-    if (ota_rd16(hdr+8) != 3 || ota_rd16(app) || ota_rd16(ota) != 100u || ota_rd16(media) != 101u ||
+    if (ota_rd16(hdr+8) != LL_FILES || ota_rd16(app) || ota_rd16(ota) != 100u || ota_rd16(media) != 101u ||
         base != 0x400u || ota_rd32(app+12) != LDR_APP_HI || loader != base+LDR_APP_HI ||
         length < 512u || length > 0x4E20u || offset != ((loader+length+255u)&~255u) ||
-        ota_rd32(media+12) != SG_AMB_BYTES || total != offset+SG_AMB_BYTES) return -1;
+        total != offset+LL_BYTES) return -1;
+    for (unsigned i = 0; i < LL_FILES; ++i)
+        if (ota_rd16(app+i*0x50+2) != i) return -1;
+#ifdef LOCAL_RETURN_9386
+    if (ota_rd32(media+12) != LL_BYTES || ota_rd32(media+20) ||
+        !ota_memeq(media+64, (const uint8_t *)"ambience.bin", 13)) return -1;
+    uint32_t flash_crc = 0;
+#else
+    int same_app = 1;
+    const uint8_t *second = media+0x50;
+    if (ota_rd32(media+12) != LL_SPLIT || ota_rd32(media+20) != LL_A ||
+        ota_rd16(second) != 101u || ota_rd32(second+8) != offset+LL_SPLIT ||
+        ota_rd32(second+12) != LL_BYTES-LL_SPLIT || ota_rd32(second+20) != LL_B ||
+        !ota_memeq(media+64, (const uint8_t *)"ambience-a.bin", 15) ||
+        !ota_memeq(second+64, (const uint8_t *)"ambience-b.bin", 15)) return -1;
+#endif
     uint32_t key;
     if (ldr_chip_key(&key) || ota_read(base+LDR_APP_LO, p, 32)) return -1;
     ldr_sfc(p, 32, 0, key);
@@ -152,22 +241,35 @@ static int ll_preflight(const uint8_t *hdr, uint8_t *p, uint8_t *cur)
         if (ll_read_sector(base+i, p) || ldr_fread(i, cur, LL_SECTOR)) return -1;
         crc = ota_crc16(p, LL_SECTOR, crc);
         ll_app_crc[i/LL_SECTOR] = ll_crc(0, p, LL_SECTOR);
+#ifdef LOCAL_RETURN_9386
+        flash_crc = ll_crc(flash_crc, p, LL_SECTOR);
+#else
+        if (i >= LDR_APP_LO && !ota_memeq(cur, p, LL_SECTOR)) same_app = 0;
+        if (i == LDR_APP_HI-LL_SECTOR) {
+            uint8_t *models = p+(SG_SOUND_MODELS%LL_SECTOR);
+            ldr_sfc(models, SG_SOUND_MODELS_BYTES, SG_SOUND_MODELS-LDR_APP_LO, key);
+            if (ll_crc(0, models, SG_SOUND_MODELS_BYTES) != SG_SOUND_MODELS_CRC) return -1;
+        }
+#endif
         ldr_progress(0, 0);
     }
-    if (crc != ota_rd16(app+4) || ll_layout(offset, cur)) return -1;
+    if (crc != ota_rd16(app+4)) return -1;
+#ifdef LOCAL_RETURN_9386
+    if (flash_crc != 0x21e46d81u || ll_layout(offset, cur)) return -1;
+#endif
     uint32_t region = 0, placed = 0;
     unsigned torn = 0, matches = 0, missing_bits = 0, changed = 0, occupied = 0;
     int legacy = 0, partial_legacy = 0, prefix = 0;
     ll_repair = 0;
     crc = 0;
-    for (uint32_t i = 0; i < SG_AMB_BYTES; i += LL_SECTOR) {
+    for (uint32_t i = 0; i < LL_BYTES; i += LL_SECTOR) {
         if (ll_read_sector(offset+i, p) || ldr_fread(ll_media_at(i), cur, LL_SECTOR)) return -1;
         ll_prior_crc[i/LL_SECTOR] = ll_crc(0, cur, LL_SECTOR);
-        int last = i+LL_SECTOR == SG_AMB_BYTES;
+        int last = i+LL_SECTOR == LL_BYTES;
         crc = ota_crc16(p, LL_SECTOR, crc);
         uint32_t span = last ? LL_SECTOR-16 : LL_SECTOR;
         region = ll_crc(region, p, span);
-        if (last && (region != SG_AMB_CRC_B || !ll_tail(p+span, SG_AMB_ID))) return -1;
+        if (last && (region != LL_CRC_B || !ll_tail(p+span, LL_TARGET_ID))) return -1;
         unsigned skip = i ? 0 : ll_skip;
         if (ll_skip) {
             const uint8_t *part = ll_prepared(i);
@@ -177,9 +279,28 @@ static int ll_preflight(const uint8_t *hdr, uint8_t *p, uint8_t *cur)
             if (last && (placed != SG_PRESERVE_CRC_B || !ll_tail(p+span, SG_PRESERVE_ID))) return -1;
         }
         if (i+LL_SECTOR == LL_SPLIT) {
-            if (region != SG_AMB_CRC_A || (ll_skip && placed != SG_PRESERVE_CRC_A)) return -1;
+            if (region != LL_CRC_A || (ll_skip && placed != SG_PRESERVE_CRC_A)) return -1;
+#ifndef LOCAL_RETURN_9386
+            if (crc != ota_rd16(media+4)) return -1;
+            crc = 0;
+            media = second;
+#endif
             region = placed = 0;
         }
+#ifdef LOCAL_RETURN_9386
+        /* The return may reuse 9386's exact first sector or fill unused
+         * space. Only a recorded migration may resume a partial fill.
+         * No content here, including old settings, is ever erased. */
+        if (!i) {
+            unsigned j = skip ? skip+LL_GAP : 0;
+            if (state == LL_MIGRATING)
+                while (j < LL_SECTOR && cur[j] == p[j]) ++j;
+            if (!ll_blank(cur+j, LL_SECTOR-j) && !ota_memeq(cur, p, LL_SECTOR)) return -1;
+        }
+#else
+        unsigned k = i/LL_SECTOR;
+        ll_stock[k] = (same_app || state == LL_MIGRATING) ? ll_stock_blocks(k, cur, p) : 0;
+#endif
         if (!ota_memeq(cur, p, LL_SECTOR)) ++changed;
         if (last) partial_legacy = ll_erasing_legacy(cur);
         for (unsigned j = skip; j < LL_SECTOR; j += LL_PAGE) {
@@ -189,7 +310,7 @@ static int ll_preflight(const uint8_t *hdr, uint8_t *p, uint8_t *cur)
                 matches += LL_PAGE;
                 continue;
             }
-            if (i+j+LL_PAGE == SG_AMB_BYTES && ll_legacy_page(cur+j)) legacy = 1;
+            if (i+j+LL_PAGE == LL_BYTES && ll_legacy_page(cur+j)) legacy = 1;
             else if (ll_compatible(cur+j, p+j)) {
                 ++torn;
                 if (i+j == ll_skip) prefix = ll_first_prefix(cur+j, p+j);
@@ -207,27 +328,34 @@ static int ll_preflight(const uint8_t *hdr, uint8_t *p, uint8_t *cur)
         ll_media_crc[i/LL_SECTOR] = ll_crc(0, p, LL_SECTOR);
         ldr_progress(0, 0);
     }
-    /* All 48 other sectors must match to resume an interrupted erase.
+    if (crc != ota_rd16(media+4)) return -1;
+    int migrating = ll_migration(state, cur);
+    if (migrating < 0) return -1;
+    if (migrating) return changed ? 1 : 0;
+#ifdef LOCAL_RETURN_9386
+    /* No fresh installs through the private return tool. */
+    if (changed) return -1;
+#endif
+    /* All other sectors must match to resume an interrupted erase.
      * Even then, refuse arbitrary bytes in the remaining sector. */
-    if (ll_skip && ll_repair == LL_A) return -1;
     if (missing_bits && (changed != 1u || legacy ||
         (missing_bits > 1u && !partial_legacy))) return -1;
     if (changed != 1u && (torn > 1u || (torn && !legacy && matches < 32u &&
         !(prefix && occupied == 1u)))) return -1;
-    return crc == ota_rd16(media+4) ? 0 : -1;
+    return 0;
 }
 static int ll_verify_media(uint8_t *cur)
 {
-    for (unsigned i = 0; i < SG_AMB_BYTES; i += LL_SECTOR) {
+    for (unsigned i = 0; i < LL_BYTES; i += LL_SECTOR) {
         if (ldr_fread(ll_media_at(i), cur, LL_SECTOR) ||
             ll_crc(0, cur, LL_SECTOR) != ll_media_crc[i/LL_SECTOR]) return -1;
         ldr_progress(0, 0);
     }
-    return ll_tail(cur+LL_SECTOR-16, ll_skip ? SG_PRESERVE_ID : SG_AMB_ID) ? 0 : -1;
+    return ll_tail(cur+LL_SECTOR-16, ll_skip ? SG_PRESERVE_ID : LL_TARGET_ID) ? 0 : -1;
 }
-static int ll_copy_media(uint32_t offset, uint8_t *p, uint8_t *cur)
+static int ll_copy_media(uint32_t offset, uint8_t *p, uint8_t *cur, int migrating)
 {
-    for (unsigned i = 0; i < SG_AMB_BYTES; i += LL_SECTOR) {
+    for (unsigned i = 0; i < LL_BYTES; i += LL_SECTOR) {
         uint32_t at = ll_media_at(i), want = ll_media_crc[i/LL_SECTOR];
         if (ldr_fread(at, cur, LL_SECTOR)) return -1;
         uint32_t prior = ll_crc(0, cur, LL_SECTOR);
@@ -237,8 +365,7 @@ static int ll_copy_media(uint32_t offset, uint8_t *p, uint8_t *cur)
         if (part) memcpy(p, part, LL_SECTOR);
         else if (ll_read_sector(offset+i, p)) return -1;
         if (ll_crc(0, p, LL_SECTOR) != want) return -1;
-        if (at == ll_repair) {
-            if (ll_skip && at == LL_A) return -1;
+        if (at >= LL_SHARED && (migrating ? !ll_blank(cur, LL_SECTOR) : at == ll_repair)) {
             if (ldr_erase(at) || ldr_fread(at, cur, LL_SECTOR) ||
                 !ll_blank(cur, LL_SECTOR)) return -1;
         }
@@ -308,12 +435,21 @@ static int ldr_session(void)
     uint32_t fl, len, ota, n, crc;
     uint8_t state;
     if (!ldr_flash_known() || !ll_record(&state)) return LL_RETRY;
-    if (ota_ufw(hdr, &fl, &len, &ota, &n, &crc) || ll_preflight(hdr, sec, cur) ||
-        ll_copy_media(ota_rd32(hdr+0x40+2*0x50+8), sec, cur))
-        return ll_finish(0);  /* refuses rollback if this or an earlier pass touched the app */
+    if (ota_ufw(hdr, &fl, &len, &ota, &n, &crc)) return ll_finish(0);
+    int migrating = ll_preflight(hdr, sec, cur, state);
+    if (migrating < 0) return ll_finish(0);
+    if (migrating) {
+        if (state == 0xFFu) {
+            uint8_t mark = LL_MIGRATING;
+            if (ldr_prog(LL_INTENT, &mark, 1) || !ll_record(&state) || state != mark) return LL_RETRY;
+        }
+        if (ll_unmount(cur)) return LL_RETRY;
+    }
+    if (ll_copy_media(ota_rd32(hdr+0x40+2*0x50+8), sec, cur, migrating))
+        return ll_finish(0);  /* never abandon a started transaction */
     int different = ll_check_app(LDR_APP_LO, cur);
     if (different < 0) return ll_finish(0);
-    if (state != LL_STARTED) {
+    if (state == 0xFFu) {
         uint8_t mark = LL_STARTED;
         if (ldr_prog(LL_INTENT, &mark, 1) || !ll_record(&state) || state != LL_STARTED) return LL_RETRY;
     }

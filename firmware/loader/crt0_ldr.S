@@ -11,6 +11,9 @@
 _start:
 	goto 1f
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
+#ifdef LOCAL_RETURN_9386
+	.ascii "907!"                 /* 9386 return only. Stays in the first literal run. */
+#endif
 #if BR_PRODUCT_SMK37
 	.ascii "JAMESOS-K-SMK37!"	/* SMK-37 Pro: ota.c stages only a loader with both 16-byte marks */
 #endif

@@ -4,7 +4,7 @@
  * protocol).
  *
  * The host serves the package ("logical image") with cmd 0x30 reads (ota.c).
- * For LOCAL (BR_SIGNE), ldr_local.h requires the whole media file, verifies
+ * For LOCAL (BR_SIGNE), ldr_local.h requires all media, verifies
  * the old and new data before writing, and publishes the app header last.
  * For other products, the loader:
  *   1. reads the UFW header and finds flash.bin;
