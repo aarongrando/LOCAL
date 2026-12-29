@@ -11,9 +11,9 @@ Two loops of different lengths carry the continuous sound. The quieter layer ris
 
 The hat has the first 1¾ seconds to itself. A faint layer fades in while the count continues. A tap brings the continuous sounds up by just over 3 dB. A short chord can do the same. When the music returns to the count, the level settles back with it. Hold a note or play a phrase to bring the place all the way up in about two seconds. A passing sound waits four to eight seconds from the start of play. In UNDERCITY the wait is four to five and a half seconds. Cars and trains then wait for the next cue from the scene. A tap on its own never brings one in. An old place fades out before the new one arrives. STOP starts the same short fade.
 
-**AMBIANCE** on FX opens the loops and brings the calls closer and more often. Zero silences both. The upper half adds up to 8 dB of gain. **RHYTHM** on HOME controls the drums. At the ends of the FX filter sweep, the place recedes by 12 dB. USB audio includes the surroundings.
+**AMBIANCE** on FX opens the loops and brings the calls closer and more often. Zero silences both. At the opening setting in each place the recordings sit 12 dB lower than in build 9279. Turn past 68 to bring them forward. From 100 up the original gain is unchanged. **RHYTHM** on HOME controls the drums. At the ends of the FX filter sweep, the place recedes by 12 dB. USB records the stereo mix, including effects and the surroundings, even with MASTER at zero. MASTER controls the speaker and headphones.
 
-**Instrument level.** Turn **SELECT** on **SEL**. This saved level is shared across places. It scales the band and effect tails before the recordings are added. At 127 you hear the full band. Zero leaves the place alone.
+**Instrument level.** Turn **SELECT** on **SEL**. This level is saved. It returns to 100% when you enter another place. It scales the band and effect tails before the recordings are added. At 127 you hear the full band. Zero leaves the place alone.
 
 ## Where it lives
 

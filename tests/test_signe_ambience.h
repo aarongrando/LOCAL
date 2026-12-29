@@ -216,6 +216,12 @@ static void check_ambient_entry(void)
         sg_count_in(1);
         play_ms(4280);
         assert(sg_amb_run.env==800 && sg_amb_run.place==scene);
+        /* Use each place's actual controls, including the surf above midpoint.
+         * The band, the loops' balance and the call rate keep the same dial. */
+        unsigned air=sg.space[1];
+        unsigned prior=4096+(air>64?(air-64)*98:0);
+        assert(sg_amb.air==air && sg_amb.weight==air);
+        assert(4*sg_amb_trim(sg_amb.level)==prior);
         unsigned touch=lane==1?chord:key;
         host_note_pressed=fm1_in.notes=touch;
         play_ms(80); fm1_in.notes=0; play_ms(430);
@@ -331,6 +337,13 @@ static void check_ambience(const char *preserved)
         if(x<=29000) assert(x==y);
         last=y;
     }
+    /* A turn through the transition must never get quieter. At the top
+     * of the dial the existing gain curve and its ceiling are unchanged. */
+    for(unsigned level=1;level<=127;level++) {
+        unsigned trim=sg_amb_trim(level);
+        assert(trim>=sg_amb_trim(level-1));
+        if(level>=100) assert(trim==4096+(level-64)*98);
+    }
     for(unsigned s=0;s<4;s++) {
         const sg_amb_place *p=sg_amb_places+s;
         /* The first half of Air has the same scale in all four places.
@@ -413,7 +426,7 @@ static void check_ambience(const char *preserved)
         amb_peak(100); uint32_t rest=amb_peak(900);
         memcpy(&sg_amb_run,window,sizeof window);
         sg_amb.level=127; amb_peak(100); uint32_t top=amb_peak(900);
-        assert(rest && top>rest*24/10 && top<rest*26/10);
+        assert(rest && top>rest*98/10 && top<rest*102/10);
         int32_t out[512]={0}; sg_ambience(out,256,0);
         for(unsigned i=0;i<512;i++) assert(!out[i]);
         memcpy(&sg_amb_run,window,sizeof window);

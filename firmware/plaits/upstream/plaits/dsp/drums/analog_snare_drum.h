@@ -50,7 +50,6 @@ class AnalogSnareDrum {
   ~AnalogSnareDrum() { }
 
   static const int kNumModes = 5;
-  static const int kFirstUpperMode = 2;
 
   PLAITS_COLD_INIT_ATTR void Init() {
     pulse_remaining_samples_ = 0;
@@ -60,7 +59,6 @@ class AnalogSnareDrum {
     noise_envelope_ = 0.0f;
     sustain_gain_ = 0.0f;
     filter_key_valid_ = false;
-    muted_frames_ = 0;
     decay_coefficients_cached_ = false;
 
     for (int i = 0; i < kNumModes; ++i) {
@@ -91,6 +89,412 @@ class AnalogSnareDrum {
     if (sustain) RenderImpl<true, true>(trigger, accent, f0, tone, decay, snappy, out, size, local_random_state);
     else RenderImpl<false, true>(trigger, accent, f0, tone, decay, snappy, out, size, local_random_state);
   }
+
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  // One band-pass mode with its coefficients and history in registers.
+  // The arithmetic is that of stmlib::Svf::Process.
+  struct Mode {
+    explicit Mode(const stmlib::Svf& f)
+        : r(f.r()), negative_r(-f.r()), g(f.g()), h(f.h()),
+          s1(f.history().s1), s2(f.history().s2) { }
+    __attribute__((always_inline)) inline float Integrate(float hp) {
+#pragma clang fp reassociate(off)
+      const float d = g * (hp * h);
+      const float bp = d + s1;
+      s1 = d + bp;
+      const float t = g * bp;
+      s2 = t + (t + s2);
+      return bp;
+    }
+    __attribute__((always_inline)) inline float Next(float x) {
+#pragma clang fp reassociate(off)
+      return Integrate(x - r * s1 - g * s1 - s2);
+    }
+    __attribute__((always_inline)) inline float Ring() {
+#pragma clang fp reassociate(off)
+      return Integrate(negative_r * s1 - g * s1 - s2);
+    }
+    void Save(stmlib::Svf* f) const { f->set_history({s1, s2}); }
+    const float r, negative_r, g, h;
+    float s1, s2;
+  };
+
+  // A mode without gain still rings, so that it returns with TONE.
+  static __attribute__((noinline)) void RingMode(
+      stmlib::Svf* filter, size_t size) {
+    Mode mode(*filter);
+    for (; size >= 12; size -= 12) {
+#pragma clang loop unroll(full)
+      for (int i = 0; i < 12; ++i) mode.Ring();
+    }
+    while (__builtin_expect(size != 0, 0)) {
+      mode.Ring();
+      --size;
+    }
+    mode.Save(filter);
+  }
+
+  // The same for a mode without gain while the pulse still drives it.
+  static __attribute__((noinline)) void ExciteMode(
+      stmlib::Svf* filter, const float* in, size_t size) {
+    Mode mode(*filter);
+    for (; size >= 2; size -= 2) {
+      mode.Next(*in++);
+      mode.Next(*in++);
+    }
+    if (size) mode.Next(*in);
+    mode.Save(filter);
+  }
+
+  // Render a mode, over or on top of the output.
+  template <bool add, bool excited>
+  static __attribute__((noinline)) void RenderMode(
+      stmlib::Svf* filter, const float* in, float* out, size_t size,
+      float gain, float leak) {
+    Mode mode(*filter);
+    const auto step = [&]() __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+      float value;
+      if (excited) {
+        const float x = *in++;
+        value = gain * (mode.Next(x) + x * leak);
+      } else {
+        value = gain * mode.Ring();
+      }
+      *out = add ? *out + value : value;
+      ++out;
+    };
+    const size_t unroll = excited ? 2 : 6;
+    for (; size >= unroll; size -= unroll) {
+#pragma clang loop unroll(full)
+      for (size_t i = 0; i < unroll; ++i) step();
+    }
+    while (__builtin_expect(size != 0, 0)) {
+      step();
+      --size;
+    }
+    mode.Save(filter);
+  }
+
+  // The two lowest modes always sound. Once the pulse has settled, render
+  // them together over the output.
+  static __attribute__((noinline)) void RenderRingingPair(
+      stmlib::Svf* filters, float* out, size_t size, const float* gains) {
+    Mode a(filters[0]), b(filters[1]);
+    const float gain_a = gains[0], gain_b = gains[1];
+    const auto step = [&]() __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+      const float value = gain_a * a.Ring();
+      *out++ = value + gain_b * b.Ring();
+    };
+    for (; size >= 3; size -= 3) {
+      step();
+      step();
+      step();
+    }
+    while (__builtin_expect(size != 0, 0)) {
+      step();
+      --size;
+    }
+    a.Save(&filters[0]);
+    b.Save(&filters[1]);
+  }
+
+  // Clip the shell and add the snares.
+  __attribute__((noinline)) uint32_t RenderNoise(
+      uint32_t rng, float decay, float snappy, float* out, size_t size,
+      bool in_blocks) {
+#pragma clang fp reassociate(off)
+    Mode band(noise_filter_);
+    float envelope = noise_envelope_;
+    float shell_gain = 1.0f - snappy;
+    const uint32_t multiplier = 1664525u, increment = 1013904223u;
+    // Doubling the rectified draw instead of the gain is exact. The
+    // draw is zero or normal, and neither doubling can overflow.
+    const float word_scale = 1.0f / 1073741824.0f, two = 2.0f, zero = 0.0f;
+    const float nine = 9.0f, curve = 27.0f;
+    // Fold the scale of the random words into the gain. That is exact
+    // while the scaled gain stays normal through a whole run.
+    const float scaled_snappy = snappy * word_scale;
+    const bool loud = envelope > 1.0e-15f;
+    const auto step = [&]() __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+      // Both rails have the same threshold. Keep the in-range
+      // path straight through the original soft-limit curve.
+      const float value = *out;
+      // The rounded square is above 9 for exactly the values beyond 3.
+      const float square = value * value;
+      const float shell = __builtin_expect(square > nine, 0)
+          ? __builtin_copysignf(1.0f, value)
+          : value * (curve + square) / (curve + nine * value * value);
+      // Round the envelope update before applying the snare gain.
+      envelope *= decay;
+      rng = rng * multiplier + increment;
+      const float word = static_cast<float>(rng);
+      float y = shell * shell_gain;
+      float noise = word * word_scale - two;
+      // A draw from the lower half leaves only the filter tail.
+      noise = FiniteMax(noise, zero);
+      float gain = envelope * snappy;
+      noise *= gain;
+      float x = band.Next(noise);
+      x += y;
+      *out++ = x;
+    };
+    if (loud && size >= 4) {
+      // The assembly loads these by offset, next to float operations.
+      struct {
+        uint32_t multiplier, increment;
+        float shell_gain, center, zero, scaled_snappy, r, g, h, one;
+        size_t groups, blocks;
+        uint32_t skip_multiplier, skip_increment;
+      } data = {
+        1664525u, 1013904223u, shell_gain, 2147483648.0f, 0.0f,
+        scaled_snappy, band.r, band.g, band.h, 1.0f,
+        in_blocks ? kBlockSize / 4 : size >> 2,
+        in_blocks ? size / kBlockSize : 1,
+        in_blocks ? 2941245873u : 1u, in_blocks ? 3167820124u : 0u
+      };
+      register float* out_r __asm__("r6") = out;
+      register void* constants __asm__("r7") = &data;
+      register float envelope_r __asm__("r8") = envelope;
+      register float decay_r __asm__("r9") = decay;
+      register float s1 __asm__("r10") = band.s1;
+      register float s2 __asm__("r11") = band.s2;
+      register uint32_t rng_r __asm__("r12") = rng;
+      register float nine_r __asm__("r13") = 9.0f;
+      register float curve_r __asm__("r14") = 27.0f;
+      // The steps of the function above, scaled, in groups of four. In
+      // blocks, the draws of the synthetic snare are skipped after each. A
+      // clipped shell enters the division as a signed one over one.
+      __asm__ volatile(
+            ".Lblock%=:\n"
+            "r15 = [r7+40]\n"
+            ".Lnext%=:\n"
+            "r0 = [r6+0]\n"
+            "r1 = r0 * r0 (f)\n"
+            "r2 = r13 * r0 (f)\n"
+            "r2 = r2 * r0 (f)\n"
+            "r2 = r14 + r2 (f)\n"
+            "r3 = r14 + r1 (f)\n"
+            "r3 = r0 * r3 (f)\n"
+            "iff (r1 > r13) goto .Lclip0%=\n"
+            ".Lin0%=:\n"
+            "r3 = r3 / r2 (f)\n"
+            "r8 = r8 * r9 (f)\n"
+            "r1 = [r7+0]\n"
+            "r12 = r12 * r1\n"
+            "r2 = [r7+4]\n"
+            "r12 = r12 + r2\n"
+            "r0 = utof(r12)\n"
+            "r1 = [r7+12]\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+16]\n"
+            "r0 = fmax(r0, r1)\n"
+            "r1 = [r7+20]\n"
+            "r1 = r8 * r1 (f)\n"
+            "r0 = r0 * r1 (f)\n"
+            "r4 = [r7+8]\n"
+            "r3 = r3 * r4 (f)\n"
+            "r1 = [r7+24]\n"
+            "r1 = r1 * r10 (f)\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+28]\n"
+            "r2 = r1 * r10 (f)\n"
+            "r0 = r0 - r2 (f)\n"
+            "r0 = r0 - r11 (f)\n"
+            "r2 = [r7+32]\n"
+            "r0 = r0 * r2 (f)\n"
+            "r0 = r1 * r0 (f)\n"
+            "r2 = r0 + r10 (f)\n"
+            "r10 = r0 + r2 (f)\n"
+            "r1 = r1 * r2 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r2 = r2 + r3 (f)\n"
+            "[r6++=4] = r2\n"
+            "r0 = [r6+0]\n"
+            "r1 = r0 * r0 (f)\n"
+            "r2 = r13 * r0 (f)\n"
+            "r2 = r2 * r0 (f)\n"
+            "r2 = r14 + r2 (f)\n"
+            "r3 = r14 + r1 (f)\n"
+            "r3 = r0 * r3 (f)\n"
+            "iff (r1 > r13) goto .Lclip1%=\n"
+            ".Lin1%=:\n"
+            "r3 = r3 / r2 (f)\n"
+            "r8 = r8 * r9 (f)\n"
+            "r1 = [r7+0]\n"
+            "r12 = r12 * r1\n"
+            "r2 = [r7+4]\n"
+            "r12 = r12 + r2\n"
+            "r0 = utof(r12)\n"
+            "r1 = [r7+12]\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+16]\n"
+            "r0 = fmax(r0, r1)\n"
+            "r1 = [r7+20]\n"
+            "r1 = r8 * r1 (f)\n"
+            "r0 = r0 * r1 (f)\n"
+            "r4 = [r7+8]\n"
+            "r3 = r3 * r4 (f)\n"
+            "r1 = [r7+24]\n"
+            "r1 = r1 * r10 (f)\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+28]\n"
+            "r2 = r1 * r10 (f)\n"
+            "r0 = r0 - r2 (f)\n"
+            "r0 = r0 - r11 (f)\n"
+            "r2 = [r7+32]\n"
+            "r0 = r0 * r2 (f)\n"
+            "r0 = r1 * r0 (f)\n"
+            "r2 = r0 + r10 (f)\n"
+            "r10 = r0 + r2 (f)\n"
+            "r1 = r1 * r2 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r2 = r2 + r3 (f)\n"
+            "[r6++=4] = r2\n"
+            "r0 = [r6+0]\n"
+            "r1 = r0 * r0 (f)\n"
+            "r2 = r13 * r0 (f)\n"
+            "r2 = r2 * r0 (f)\n"
+            "r2 = r14 + r2 (f)\n"
+            "r3 = r14 + r1 (f)\n"
+            "r3 = r0 * r3 (f)\n"
+            "iff (r1 > r13) goto .Lclip2%=\n"
+            ".Lin2%=:\n"
+            "r3 = r3 / r2 (f)\n"
+            "r8 = r8 * r9 (f)\n"
+            "r1 = [r7+0]\n"
+            "r12 = r12 * r1\n"
+            "r2 = [r7+4]\n"
+            "r12 = r12 + r2\n"
+            "r0 = utof(r12)\n"
+            "r1 = [r7+12]\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+16]\n"
+            "r0 = fmax(r0, r1)\n"
+            "r1 = [r7+20]\n"
+            "r1 = r8 * r1 (f)\n"
+            "r0 = r0 * r1 (f)\n"
+            "r4 = [r7+8]\n"
+            "r3 = r3 * r4 (f)\n"
+            "r1 = [r7+24]\n"
+            "r1 = r1 * r10 (f)\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+28]\n"
+            "r2 = r1 * r10 (f)\n"
+            "r0 = r0 - r2 (f)\n"
+            "r0 = r0 - r11 (f)\n"
+            "r2 = [r7+32]\n"
+            "r0 = r0 * r2 (f)\n"
+            "r0 = r1 * r0 (f)\n"
+            "r2 = r0 + r10 (f)\n"
+            "r10 = r0 + r2 (f)\n"
+            "r1 = r1 * r2 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r2 = r2 + r3 (f)\n"
+            "[r6++=4] = r2\n"
+            "r0 = [r6+0]\n"
+            "r1 = r0 * r0 (f)\n"
+            "r2 = r13 * r0 (f)\n"
+            "r2 = r2 * r0 (f)\n"
+            "r2 = r14 + r2 (f)\n"
+            "r3 = r14 + r1 (f)\n"
+            "r3 = r0 * r3 (f)\n"
+            "iff (r1 > r13) goto .Lclip3%=\n"
+            ".Lin3%=:\n"
+            "r3 = r3 / r2 (f)\n"
+            "r8 = r8 * r9 (f)\n"
+            "r1 = [r7+0]\n"
+            "r12 = r12 * r1\n"
+            "r2 = [r7+4]\n"
+            "r12 = r12 + r2\n"
+            "r0 = utof(r12)\n"
+            "r1 = [r7+12]\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+16]\n"
+            "r0 = fmax(r0, r1)\n"
+            "r1 = [r7+20]\n"
+            "r1 = r8 * r1 (f)\n"
+            "r0 = r0 * r1 (f)\n"
+            "r4 = [r7+8]\n"
+            "r3 = r3 * r4 (f)\n"
+            "r1 = [r7+24]\n"
+            "r1 = r1 * r10 (f)\n"
+            "r0 = r0 - r1 (f)\n"
+            "r1 = [r7+28]\n"
+            "r2 = r1 * r10 (f)\n"
+            "r0 = r0 - r2 (f)\n"
+            "r0 = r0 - r11 (f)\n"
+            "r2 = [r7+32]\n"
+            "r0 = r0 * r2 (f)\n"
+            "r0 = r1 * r0 (f)\n"
+            "r2 = r0 + r10 (f)\n"
+            "r10 = r0 + r2 (f)\n"
+            "r1 = r1 * r2 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r11 = r1 + r11 (f)\n"
+            "r2 = r2 + r3 (f)\n"
+            "[r6++=4] = r2\n"
+            "if (--r15 != 0) goto .Lnext%=\n"
+            "r0 = [r7+44]\n"
+            "r1 = [r7+48]\n"
+            "r2 = [r7+52]\n"
+            "r12 = r12 * r1\n"
+            "r0 = r0 + -1\n"
+            "[r7+44] = r0\n"
+            "r12 = r12 + r2\n"
+            "if (r0 != 0) goto .Lblock%=\n"
+            "goto .Ldone%=\n"
+            ".Lclip0%=:\n"
+            "r2 = [r7+36]\n"
+            "r3 = r0\n"
+            "r3 <= insert(r2, p:0, l:31)\n"
+            "if (r7 != 0) goto .Lin0%=\n"
+            ".Lclip1%=:\n"
+            "r2 = [r7+36]\n"
+            "r3 = r0\n"
+            "r3 <= insert(r2, p:0, l:31)\n"
+            "if (r7 != 0) goto .Lin1%=\n"
+            ".Lclip2%=:\n"
+            "r2 = [r7+36]\n"
+            "r3 = r0\n"
+            "r3 <= insert(r2, p:0, l:31)\n"
+            "if (r7 != 0) goto .Lin2%=\n"
+            ".Lclip3%=:\n"
+            "r2 = [r7+36]\n"
+            "r3 = r0\n"
+            "r3 <= insert(r2, p:0, l:31)\n"
+            "if (r7 != 0) goto .Lin3%=\n"
+            ".Ldone%=:\n"
+          : "+r"(out_r), "+r"(envelope_r), "+r"(s1), "+r"(s2), "+r"(rng_r)
+          : "r"(constants), "r"(decay_r), "r"(nine_r), "r"(curve_r)
+          : "r0", "r1", "r2", "r3", "r4", "r15", "memory");
+      out = out_r;
+      envelope = envelope_r;
+      band.s1 = s1;
+      band.s2 = s2;
+      rng = rng_r;
+      size = in_blocks ? 0 : size & 3;
+    }
+    while (size) {
+      size_t frames = in_blocks ? kBlockSize : size;
+      size -= frames;
+      while (__builtin_expect(frames != 0, 0)) {
+        step();
+        --frames;
+      }
+      // The other blocks are the synthetic snare's.
+      if (in_blocks) rng = SkipRandomBlock(rng);
+    }
+    noise_envelope_ = envelope;
+    band.Save(&noise_filter_);
+    return rng;
+  }
+#endif
 
   template <bool sustain, bool local_random, bool keep_sustain = true>
   void RenderImpl(
@@ -128,7 +532,7 @@ class AnalogSnareDrum {
 #if PLAITS_INTERNAL_SAMPLE_RATE == 32000
     const float noise_envelope_decay = 1.0f - 0.00234205924f *
         noise_decay_ratio;
-#elif PLAITS_INTERNAL_SAMPLE_RATE == 44100
+#elif PLAITS_INTERNAL_SAMPLE_RATE == 44100 || PLAITS_ORIGINAL_CLOCK
     /* Reference rate: the official Mutable Instruments constant. */
     const float noise_envelope_decay = 1.0f - 0.0017f *
         noise_decay_ratio;
@@ -174,15 +578,6 @@ class AnalogSnareDrum {
     __builtin_memcpy(&f0_bits, &f0, sizeof(f0_bits));
     const bool filters_changed = !filter_key_valid_ ||
         filter_f0_bits_ != f0_bits || !same_decay;
-    // The upper modes have no gain with a low TONE. Once the pulse is over
-    // they are left alone until something changes for them.
-    const bool muted = !sustain && tone <= 0.666667f;
-    if (muted_frames_ && (filters_changed || trigger || !muted)) {
-      for (int i = kFirstUpperMode; i < kNumModes; ++i) {
-        resonator_[i].RingFor(muted_frames_);
-      }
-      muted_frames_ = 0;
-    }
     if (sustain || filters_changed) {
       // Share the coefficient calculation across modes on a cache miss.
 #if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
@@ -245,7 +640,7 @@ class AnalogSnareDrum {
       // R189 / C57 / R190 + C58 / C59 / R197 / R196 / IC14
 #if PLAITS_INTERNAL_SAMPLE_RATE == 32000
       ONE_POLE(pulse_lp_, pulse, 0.85199170f);
-#elif PLAITS_INTERNAL_SAMPLE_RATE == 44100
+#elif PLAITS_INTERNAL_SAMPLE_RATE == 44100 || PLAITS_ORIGINAL_CLOCK
       /* Reference rate: the official Mutable Instruments constant. */
       ONE_POLE(pulse_lp_, pulse, 0.75f);
 #elif PLAITS_INTERNAL_SAMPLE_RATE == 48000
@@ -303,89 +698,64 @@ class AnalogSnareDrum {
         // A settled pulse needs no excitation scratch. Let the resonators
         // ring for the entire remaining run without saving between chunks.
         const size_t n = settled ? size : std::min(size, kExcitationSize);
-        stmlib::Svf::BandPass fundamental(resonator_[0]);
-        if (settled) {
-          const auto ring = [&](size_t frames) __attribute__((always_inline)) {
-            for (size_t j = 0; j < frames; ++j) {
-              if (keep_sustain) sustain_gain.Next();
-              out[j] = gain[0] * fundamental.Ring();
-            }
-          };
-          size_t left = n;
-          float* const start = out;
-          for (; left >= 6; left -= 6, out += 6) ring(6);
-          if (__builtin_expect(left != 0, 0)) ring(left);
-          out = start;
-        } else {
+        if (!settled) {
+#pragma clang fp reassociate(off)
           for (size_t j = 0; j < n; ++j) {
             const float pulse = next_pulse();
             if (keep_sustain) sustain_gain.Next();
-            const float x = (pulse - pulse_lp_) + 0.006f * pulse;
-            out[j] = gain[0] * (fundamental.Next(x) + x * exciter_leak);
+            out[j] = (pulse - pulse_lp_) + 0.006f * pulse;
             excitation[j] = 0.026f * pulse;
           }
-        }
-        fundamental.Save(resonator_[0]);
-        for (int i = 1; i < kNumModes; ++i) {
-          if (i == kFirstUpperMode && muted && settled) {
-            muted_frames_ += n;
-            break;
+          RenderMode<false, true>(
+              &resonator_[0], out, out, n, gain[0], exciter_leak);
+#pragma clang loop unroll(disable)
+          for (int i = 1; i < kNumModes; ++i) {
+            if (gain[i] == 0.0f) {
+              ExciteMode(&resonator_[i], excitation, n);
+            } else {
+              RenderMode<true, true>(
+                  &resonator_[i], excitation, out, n, gain[i], exciter_leak);
+            }
           }
-          resonator_[i].AccumulateBandPass(
-              settled ? nullptr : excitation, out, n, gain[i], exciter_leak);
+        } else {
+          if (keep_sustain) {
+            for (size_t j = 0; j < n; ++j) sustain_gain.Next();
+          }
+          RenderRingingPair(resonator_, out, n, gain);
+#pragma clang loop unroll(disable)
+          for (int i = 2; i < kNumModes; ++i) {
+            if (gain[i] == 0.0f) {
+              RingMode(&resonator_[i], n);
+            } else {
+              RenderMode<true, false>(
+                  &resonator_[i], nullptr, out, n, gain[i], 0.0f);
+            }
+          }
         }
-        stmlib::Svf::BandPass band(noise_filter_);
-        float env = noise_envelope_;
-        uint32_t rng = local_random ? *local_random_state : 0;
-        // Keep the R3 product of decay and doubled gain separate from
-        // the envelope update, which still occurs on every draw.
-        const float scale = noise_envelope_decay * (snappy + snappy);
-        for (size_t left = n; left; ) {
-        const size_t frames = in_blocks ? kBlockSize : left;
-        left -= frames;
-        for (size_t j = 0; j < frames; ++j) {
-          // Both rails have the same threshold. Keep the in-range
-          // path straight through the original soft-limit curve.
-          const float value = *out;
-          const float shell = __builtin_expect(__builtin_fabsf(value) > 3.0f, 0)
-              ? __builtin_copysignf(1.0f, value)
-              : stmlib::SoftLimit(value);
-          float x;
-          if (local_random) {
-#pragma clang fp reassociate(off)
-            const uint32_t word = KitRandomWord(&rng);
-            // A draw from the lower half becomes nonpositive after
-            // conversion and scaling, so only the filter tail is heard.
+        if (local_random) {
+          *local_random_state = RenderNoise(
+              *local_random_state, noise_envelope_decay, snappy, out, n,
+              in_blocks);
+          out += n;
+        } else {
+          for (size_t j = 0; j < n; ++j) {
+            const float shell = stmlib::SoftClip(*out);
             const float noise =
-                static_cast<float>(word) * (1.0f / 2147483648.0f) - 1.0f;
-            x = word < 0x80000000u
-                ? band.Ring()
-                : band.Next((env * scale) * noise);
-            env *= noise_envelope_decay;
-          } else {
-            x = band.Next(next_noise(env, 0.0f));
+                noise_filter_.Process<stmlib::FILTER_MODE_BAND_PASS>(
+                    next_noise(noise_envelope_, 0.0f));
+            *out++ = noise + shell * (1.0f - snappy);
           }
-          *out++ = x + shell * (1.0f - snappy);
         }
-        // The other blocks are the synthetic snare's.
-        if (in_blocks) rng = SkipRandomBlock(rng);
-        }
-        if (local_random) *local_random_state = rng;
-        band.Save(noise_filter_);
-        noise_envelope_ = env;
         size -= n;
       }
       return;
     }
 #endif
-    const bool resting = muted && !pulse_remaining_samples_ &&
-        __builtin_fabsf(pulse_) < 1.0e-30f;
-    if (resting) muted_frames_ += size;
     while (size--) {
       const float pulse = next_pulse();
       const float sustain_gain_value = sustain_gain.Next();
       float shell = 0.0f;
-      for (int i = 0; i < (resting ? kFirstUpperMode : kNumModes); ++i) {
+      for (int i = 0; i < kNumModes; ++i) {
         float excitation = i == 0
             ? (pulse - pulse_lp_) + 0.006f * pulse
             : 0.026f * pulse;
@@ -401,6 +771,43 @@ class AnalogSnareDrum {
     }
   }
 
+  // What a snare carries from one render to the next. The coefficients are
+  // recomputed by the next render, and the sustain state is never used.
+  struct SavedState {
+    int32_t pulse_remaining_samples;
+    float pulse;
+    float pulse_height;
+    float pulse_lp;
+    float noise_envelope;
+    stmlib::Svf::History resonator[kNumModes];
+    stmlib::Svf::History noise_filter;
+  };
+
+  void SaveState(SavedState* dest) const {
+    dest->pulse_remaining_samples = pulse_remaining_samples_;
+    dest->pulse = pulse_;
+    dest->pulse_height = pulse_height_;
+    dest->pulse_lp = pulse_lp_;
+    dest->noise_envelope = noise_envelope_;
+    for (int i = 0; i < kNumModes; ++i) {
+      dest->resonator[i] = resonator_[i].history();
+    }
+    dest->noise_filter = noise_filter_.history();
+  }
+
+  // Call after Init.
+  void RestoreState(const SavedState& src) {
+    pulse_remaining_samples_ = src.pulse_remaining_samples;
+    pulse_ = src.pulse;
+    pulse_height_ = src.pulse_height;
+    pulse_lp_ = src.pulse_lp;
+    noise_envelope_ = src.noise_envelope;
+    for (int i = 0; i < kNumModes; ++i) {
+      resonator_[i].set_history(src.resonator[i]);
+    }
+    noise_filter_.set_history(src.noise_filter);
+  }
+
  private:
   int pulse_remaining_samples_;
   float pulse_;
@@ -409,7 +816,6 @@ class AnalogSnareDrum {
   float noise_envelope_;
   float sustain_gain_;
   uint32_t filter_f0_bits_;
-  uint32_t muted_frames_;
   float cached_decay_;
   float cached_snappy_;
   float cached_q_ratio_;

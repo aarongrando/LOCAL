@@ -12,7 +12,7 @@ def encode(samples):
     data = [s & 65535 for s in samples[:4]]
     widths = []
     payload = []
-    for first in range(4, 132, 16):
+    for first in range(4, len(samples), 16):
         values = []
         for i in range(first, first + 16):
             v = samples[i] - 3*(samples[i-1] - samples[i-2]) - samples[i-3]
@@ -60,11 +60,16 @@ def main():
             needed.update((source(i), i+64, i+128, scattered(i)))
 
     slots = {w: i for i, w in enumerate(sorted(needed))}
-    offsets = [0]
+    offsets = []
     data = []
     for w in slots:
-        data.extend(encode(samples[132*w:132*(w+1)]))
-        offsets.append(len(data))
+        wave = samples[132*w:132*(w+1)]
+        # The second half of many integrated waves is an exact reflection,
+        # including the interpolation guards. Flag those rows in bit 15.
+        mirrored = wave[68:] == wave[4:68][::-1]
+        offsets.append(len(data) | (0x8000 if mirrored else 0))
+        data.extend(encode(wave[:68] if mirrored else wave))
+    offsets.append(len(data))
 
     # Out-of-profile addresses still decode to a valid, checked wave.
     # The firmware exercises each address during the boot check.
@@ -76,7 +81,7 @@ def main():
             a = 0
         ids.append(slots[a])
         heard.extend(samples[132*a:132*(a+1)])
-    assert len(slots) <= 256 and len(data) < 65536
+    assert len(slots) <= 256 and len(data) < 32768
     print(f'{len(slots)} waves in {len(data)*2} bytes plus the two maps')
     print('UnpackWave CRC 0x%08x' % zlib.crc32(struct.pack('<25344h', *heard)))
     (here/'signe_waves.inc').write_text(

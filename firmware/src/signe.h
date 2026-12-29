@@ -237,6 +237,9 @@ static void sg_put_patch(unsigned p,const sg_patch *b)
     br_bank_state_t state;
     br_bank_state(&patch,&state);
     br_bank_put(&state,&br_part[p].sound,&br_part[p].mod);
+    /* The bank converter leaves patch routes alone. Close the old
+     * routes before connecting the new patch. */
+    for(unsigned i=0;i<BR_ROUTES;i++) br_part[p].mod.route[i].enabled=0;
 }
 /* Use a real Local patch even while the journal is being scanned. */
 static void sg_factory_sound(unsigned p)
@@ -306,7 +309,7 @@ static void sg_mix_parts(unsigned patches)
             s->voice_mode=p==1?2:1;
             /* The hammer speaks at the front of the note. The bow
              * reaches its brightest point inside the sustain. */
-            static const uint8_t rise[][3]={{11,12,8},{10,63,15},{58,9,71},{7,12,15}};
+            static const uint8_t rise[][3]={{11,12,8},{10,5,15},{58,9,71},{7,12,15}};
             br_part[p].mod.attack=rise[sg.now.scene][p];
             /* Accented keys strike harder. Darken the written vamp
              * underneath the hand without riding the mix fader. */
@@ -317,13 +320,11 @@ static void sg_mix_parts(unsigned patches)
                     tone->bank.model==3 || tone->bank.model==1};
             }
             if(sg.now.scene==SG_TRAIN && p==2) {
-                /* Only the vocal patch follows the key with its vowel
-                 * and opens the filter on each attack. */
+                /* Let the vowel follow the key. The patch envelope
+                 * moves COLOR and the filter together on each attack. */
                 volatile br_mod_config_t *m=&br_part[p].mod;
                 int vocal=tone->bank.model==15;
-                m->route[0]=(br_route_config_t){BR_SOURCE_KEY,BR_TARGET_TIMBRE,46,vocal};
-                m->route[1]=(br_route_config_t){BR_SOURCE_ENV,BR_TARGET_COLOR,17,vocal};
-                m->route[2]=(br_route_config_t){BR_SOURCE_ENV,BR_TARGET_FILTER,23,vocal};
+                m->route[0]=(br_route_config_t){BR_SOURCE_KEY,BR_TARGET_TIMBRE,26,vocal};
                 if(vocal) m->attack=7;
             }
         }
@@ -376,13 +377,13 @@ static void sg_mix_parts(unsigned patches)
             s->color=sg_shaped(tone->bank.m,curve->morph,turn);
             s->plaits_aux=sg_shaped(tone->bank.aux,curve->mix,turn);
             s->tune=12*sg_octave(sg.now.scene,p);
-            static const uint8_t edge[][3]={{8,9,7},{4,10,7},{5,7,9},{8,10,4}};
-            s->filter_env_depth=tone->bank.env_target==BR_TARGET_FILTER ||
-                tone->bank.model==15?0:edge[scene][p];
+            static const uint8_t edge[][3]={{8,9,4},{4,2,2},{5,5,5},{8,4,4}};
+            s->filter_env_depth=tone->bank.env_target==BR_TARGET_FILTER?0:edge[scene][p];
         } else {
             /* A little of each loaded sound colours all four drums.
              * Following a different player cannot change the kit. */
-            int base=sg.now.scene==SG_TRAIN?69:br_kit_bank[sg_records[sg.now.scene].kit].timbre;
+            int base=scene==SG_TRAIN?78:scene==SG_PORTER?90:
+                     br_kit_bank[sg_records[scene].kit].timbre;
             s->timbre=base+kit/4;
             unsigned level=sg.mix[p]*sg_records[sg.now.scene].kit_trim/110u;
             /* Keep the count audible at zero, then let Rhythm
@@ -412,7 +413,8 @@ static void sg_mix_parts(unsigned patches)
         s->pan=p==1?64-width:p==2?64+width:64;
         s->drive=space[2]*space[2]/254u;
         s->filter_resonance=0;
-        int cutoff=(p==0?28:p==3?51:35)+r->colour[p]/4-space[1]/16;
+        int cutoff=tone?r->cutoff[p][which]:70;
+        if(scene!=SG_PORTER || !p || p==3) cutoff-=space[1]/16;
         /* Feeling uses the same envelope curve in every place. At 64
          * the patch plays as written. Keep bass tails shorter so the
          * next note still has a clear attack. */
@@ -424,22 +426,17 @@ static void sg_mix_parts(unsigned patches)
             s->decay=b->d-((b->d-64)*shorter>>6)+((122-b->d)*longer>>6);
             s->sustain=b->s*(64-shorter)/64+(127-b->s)*longer/128;
             s->release=b->r-((b->r-38)*shorter>>6)+((p?112-b->r:14)*longer>>6);
-            if(scene==SG_PORTER && p) {
-                cutoff=p==1?46:45;
-                if(p==2) s->drive=br_clip(s->drive+29,0,80);
+            if(scene==SG_TRAIN) s->filter_keytrack=p?20:30;
+            if(scene==SG_PORTER && !p) {
+                if(!which) {
+                    s->filter_keytrack=23;
+                    /* Keep the opening attack on Finger and fade the
+                     * extra drive out at the bottom of the dial. */
+                    s->drive+=br_clip(space[2]*5/4,0,11);
+                }
+                /* Pulse opens by 27 steps even with Ambiance down. */
+                if(which==2 && cutoff>35) cutoff=35;
             }
-            if(scene==SG_WOODS && p==2) cutoff-=which?6:3;
-        }
-        if(sg.now.scene==SG_PORTER && !p && !which) {
-            cutoff-=2;
-            s->filter_keytrack=23;
-            s->drive+=11;
-        }
-        if(sg.now.scene==SG_TRAIN && tone) {
-            static const uint8_t open[3][3]={{34,41,38},{44,46,44},{52,51,46}};
-            cutoff=open[p][which]-space[1]/16;
-            s->filter_keytrack=p?20:30;
-            s->drive+=p==2?6:p?2:8;
         }
         s->filter=br_clip(cutoff,12,64);
         RING_PUBLISH();
@@ -471,9 +468,16 @@ static void sg_band(void)
     RING_PUBLISH();
     br_kit_bank_apply(&br_kit_bank[r->kit],&br_part[3].sound);
     br_part[3].sound.drum_voice_mask=r->voices;
+    if(scene==SG_PORTER) {
+        /* Tune the kit up five semitones. KICK3 drops five to keep
+         * the original 55 Hz downbeat. Leave room for simultaneous hits. */
+        volatile br_sound_t *s=&br_part[3].sound;
+        s->plaits_harmonics=87; s->color=75; s->tune=2;
+    }
     if(scene==SG_TRAIN) {
         volatile br_sound_t *s=&br_part[3].sound;
-        s->timbre=69; s->color=62; s->plaits_harmonics=91;
+        /* sg_mix_parts sets timbre from the three Character dials. */
+        s->color=75; s->plaits_harmonics=91;
         s->decay=55; s->drum_snap=78; s->tune=-4;
     }
     if(scene==SG_SURF) {
@@ -484,8 +488,8 @@ static void sg_band(void)
         volatile br_sound_t *s=&br_part[3].sound;
         s->drum_snap=20; s->decay=79; s->color=26;
     }
-    static const uint8_t levels[4][4]={{127,110,114,88},{127,89,84,53},
-                                       {127,122,123,98},{127,119,107,31}};
+    static const uint8_t levels[4][4]={{107,80,69,54},{127,89,84,53},
+                                       {127,122,123,98},{127,119,123,70}};
     for(unsigned l=0;l<4;l++) br_part[3].lane_level[l]=levels[scene][l];
     RING_PUBLISH();
     br_part[3].revision++;
@@ -1213,16 +1217,7 @@ static void sg_select_instrument(unsigned id)
         br_ui.part=lane;
         sg_changed();
     }
-    if(sg_user.tone[scene][lane]!=choice) {
-        uint8_t *levels=sg_saved.level[scene]+3*lane;
-        unsigned prior=sg_user.tone[scene][lane];
-        if(sg.mix[lane]!=92) levels[prior]=sg.mix[lane]+1;
-        sg.mix[lane]=levels[choice]?levels[choice]-1:92;
-        /* Carry the lane's dial through a patch change. Older journals
-         * start on the character of their last selected instrument. */
-        int character=*sg_shape(scene,lane);
-        sg_user.tone[scene][lane]=choice;
-        *sg_shape(scene,lane)=character;
+    if(sg_pick_sound(scene,lane,choice,&sg.mix[lane])) {
         sg.replan=1;
         sg_mix_parts(1u<<lane);
         sg_changed();
@@ -1473,7 +1468,7 @@ static void sg_keep_part(void)
     if(sg.clearing>3) { sg.cue=0; sg.dirty=1; }
     sg.clearing=0;
 }
-static const char sg_reset_cue[]="RESET PLACE";
+static const char sg_reset_cue[]="RESET NOTES";
 static void sg_cancel_edit(void)
 {
     if(sg.cue==sg_reset_cue) { sg.cue=0; sg.dirty=1; }
@@ -1548,7 +1543,7 @@ static void sg_scene(int d)
     sg_sync();
     sg.black=0;
     sg_drop_tracks();
-    sg_user.selected=scene;
+    sg_enter_place(scene);
     sg_recall();
     sg_repaint();
     sg_changed();
@@ -1707,7 +1702,7 @@ static void sg_home_input(unsigned pressed,unsigned keys)
     if(!sg.pressing) sg_keys(0,keys);
 }
 /* A tap of EDIT opens its page or closes it, also while playing. Only an
- * uninterrupted hold at rest resets a place. */
+ * uninterrupted hold at rest clears the notes in this place. */
 enum { SG_EDIT_HINT=450, SG_EDIT_MS=2000 };
 static unsigned sg_edit(unsigned buttons,unsigned held,unsigned keys)
 {
@@ -1739,13 +1734,17 @@ static void sg_finish_edit(void)
     if(sg.editing!=2 || fm1_ms-sg.hold_since<SG_EDIT_MS || br_playing) return;
     sg_cancel_edit();
     sg_release();
+    sg_sync();
     sg_drop_tracks();
-    sg_defaults(sg_user.selected);
-    sg_recall();
+    sg_clear_notes(sg_user.selected);
+    /* A busy engine can defer preparation to a later scan. A pending
+     * edit must never write the old line back while we wait. */
+    sg_forget();
+    sg_load_line(sg_current());
     sg_changed();
     sg_home();
     if(!sg_prepare()) sg_store.recall=SG_LOAD;
-    sg_hint("PLACE RESET",-1);
+    sg_hint("NOTES RESET",-1);
 }
 /* A tap of SEQ shows or hides the roll. Holding it alone counts down on
  * screen and clears this part, or the whole song while it is stopped.

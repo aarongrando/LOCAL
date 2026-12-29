@@ -32,36 +32,9 @@
 #include "stmlib/dsp/dsp.h"
 #include "stmlib/dsp/filter.h"
 #include "stmlib/utils/random.h"
-#include "plaits_config.h"
 #include "plaits/dsp/dsp.h"
 
-
-#ifndef FM1_PARTICLE_FAST_RANDOM_GATE
-#define FM1_PARTICLE_FAST_RANDOM_GATE 1
-#endif
-
-
-#ifndef FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
-#define FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD 1
-#endif
-#if FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD != 0 && \
-    FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD != 1
-#error "FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD must be 0 or 1"
-#endif
-
-
-
-
-#if !1 || !1 || \
-    !FM1_PARTICLE_FAST_RANDOM_GATE || !1
-#error "Particle block-local state requires the fast band-pass, local RNG and shared gate paths"
-#endif
-
 namespace plaits {
-
-inline float ParticleRandomFloat() {
-  return stmlib::Random::GetFloat();
-}
 
 /* Same LCG as Random::GetWord(), but advances a caller-owned state so a
  * ParticleEngine render only selects its per-core stream at its boundaries. */
@@ -78,14 +51,10 @@ inline float ParticleInverseSqrtGain(float x) {
   return 0.5f / stmlib::Sqrt(x);
 }
 
-#if FM1_PARTICLE_FAST_RANDOM_GATE
 inline float ParticleRandomFloatFromWord(uint32_t word) {
   return static_cast<float>(word) / 4294967296.0f;
 }
-#endif
 
-#if FM1_PARTICLE_FAST_RANDOM_GATE && \
-    FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
 /* Return the exact largest RNG word for which Random::GetFloat() <= density.
  * Positive integer-to-binary32 conversion rounds ties to even. Below 2^24,
  * every integer is exactly representable; above it, the largest accepted
@@ -109,431 +78,663 @@ inline bool ParticleRandomGateThreshold(float density, uint32_t* threshold) {
   *threshold = max_word;
   return true;
 }
-#endif
-
-#if FM1_PARTICLE_FAST_RANDOM_GATE && 1
 struct ParticleRandomGate {
-  float density;
+  // A word draws an impulse if (word | fixed) <= threshold.
   uint32_t threshold;
-  uint32_t disable;
-  bool always;
-  bool force_first_event;
+  uint32_t fixed;  // Not zero if either every word does or none.
 };
 
-inline ParticleRandomGate PrepareParticleRandomGate(float density, bool sync) {
+inline ParticleRandomGate PrepareParticleRandomGate(float density) {
   ParticleRandomGate gate;
-  gate.density = density;
-  gate.always = density >= 1.0f;
-  gate.threshold = 0u;
-#if FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
-  const bool threshold_valid = gate.always ||
-      ParticleRandomGateThreshold(density, &gate.threshold);
-  gate.disable = threshold_valid ? 0u : 1u;
-  gate.force_first_event = sync && density == density;
-#else
-  if (!gate.always)
-    gate.threshold = static_cast<uint32_t>(density * 4294967296.0f);
-  gate.disable = 0u;
-  gate.force_first_event = sync;
-#endif
+  gate.fixed = 1u;
+  gate.threshold = 0xffffffffu;
+  if (!(density >= 1.0f)) {
+    gate.threshold = 0u;
+    if (ParticleRandomGateThreshold(density, &gate.threshold)) {
+      gate.fixed = 0u;
+    }
+  }
   return gate;
 }
-#endif
 
-class Particle {
- public:
-  Particle() { }
-  ~Particle() { }
+// Six resonators ring into one low-pass filter. Each frame feeds the sum of
+// the band-pass outputs, added in order, to the filter.
+struct ParticleRing {
+  static const int kCount = 6;
+  static const size_t kFrames = 4;  // The unit of RenderFrames().
 
-  inline void Init() {
-    pre_gain_ = 0.0f;
-    r_plus_g_ = two_g_ = h_ = 0.0f;
-    state_1_ = state_2_ = 0.0f;
-    ringing_ = false;
-  }
-  
-#if FM1_PARTICLE_FAST_RANDOM_GATE && FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
-#define FM1_PARTICLE_HAS_TAIL_BLOCK 1
-  // A block of a particle is quiet when none of its draws makes an impulse.
-  // Take the draws of up to `limit` such blocks, in the order in which the
-  // particles share the random sequence. The first event leaves the sequence
-  // at the start of its block for Render(), which replays it.
-  static inline __attribute__((always_inline)) int SkipQuietBlocks(
-      int limit, uint32_t threshold, uint32_t* random_state) {
-    uint32_t rng = *random_state;
-    int quiet = 0;
-    while (quiet < limit) {
-      const uint32_t start = rng;
-      uint32_t lowest = ParticleRandomWord(&rng);
+  // Both structures are addressed by offset in RenderFrames().
+  struct Resonator {
+    float s1, s2;
+    float r, g, h;
+  };
+  struct LowPass {
+    float s1, s2;
+    float g, r, h;
+  };
+
+  Resonator resonator[kCount];
+  LowPass low_pass;
+
+  // Render one frame. Bit i of `struck` gives resonator i the input in[i].
+  inline __attribute__((always_inline)) float RenderFrame(
+      uint32_t struck, const float* in) {
+    float sum = 0.0f;
 #if defined(__clang__)
-#pragma clang loop unroll(full)
-#endif
-      for (size_t i = 1; i < kBlockSize; ++i) {
-        lowest = std::min(lowest, ParticleRandomWord(&rng));
-      }
-      if (lowest <= threshold) {
-        rng = start;
-        break;
-      }
-      // Render also draws once after the final sample.
-      ParticleRandomWord(&rng);
-      ++quiet;
-    }
-    *random_state = rng;
-    return quiet;
-  }
-
-  // Add the ringing of consecutive particles over quiet blocks. Kept apart
-  // from the engine so that both integrators fit in registers.
-  static __attribute__((noinline)) void RenderTails(
-      Particle* particle, int count, float* out, size_t blocks) {
-    const Particle* const end = particle + count;
-    do {
-      if (particle->pre_gain_ != 0.0f) particle->RenderTail(out, blocks);
-    } while (++particle != end);
-  }
-
-  inline __attribute__((always_inline)) void RenderTail(
-      float* __restrict out, size_t blocks) {
-    if (!ringing_) BeginRinging();
-    float y = state_1_;
-    float d = state_2_;
-    const float damping = damping_;
-    const float stiffness = stiffness_;
-    // Six filters below this level add up to a twentieth of a 16-bit step.
-    const float quiet = 1.0e-7f;
-    do {
-#if defined(__clang__)
-#pragma clang loop unroll(full)
-#endif
-      for (size_t i = 0; i < kBlockSize; ++i) {
-#if defined(__clang__)
-#pragma clang fp reassociate(off)
-#endif
-        out[i] += y;
-        y += d;
-        d -= d * damping + y * stiffness;
-      }
-      out += kBlockSize;
-      if (__builtin_expect(__builtin_fabsf(y) < quiet, 0) &&
-          d * d < stiffness * (quiet * quiet)) {
-        y = d = 0.0f;
-        pre_gain_ = 0.0f;
-        ringing_ = false;
-        break;
-      }
-    } while (--blocks);
-    state_1_ = y;
-    state_2_ = d;
-  }
-#endif
-
-  inline void Render(
-#if FM1_PARTICLE_FAST_RANDOM_GATE && 1
-      const ParticleRandomGate& random_gate,
-#else
-      bool sync,
-      float density,
-#endif
-      float* density_sqrt_cache,
-      bool* density_sqrt_ready,
-      float gain,
-      float frequency,
-      float spread,
-      float q,
-      float* out,
-      float* aux,
-      size_t size
-      , uint32_t* local_random_state
-      ) {
-#if FM1_PARTICLE_FAST_RANDOM_GATE
-    uint32_t random_word = ParticleRandomWord(local_random_state);
-    const float density = random_gate.density;
-    const bool density_always_triggers = random_gate.always;
-    const uint32_t density_threshold = random_gate.threshold;
-    const uint32_t density_gate_disable = random_gate.disable;
-    random_word |= density_gate_disable;
-    bool force_first_event = random_gate.force_first_event;
-#else
-    float u = ParticleRandomFloat(local_random_state);
-    if (sync) {
-      u = density;
-    }
-#endif
-    bool can_radomize_frequency = true;
-    // The filter's band-pass path uses the same two products twice to advance
-    // its TPT integrator states. Cache the equivalent grouped coefficients for
-    // this render block and refresh them only when the randomized cutoff is
-    // installed.
-    float bp_r_plus_g = r_plus_g_;
-    float bp_two_g = two_g_;
-#ifdef FM1_PARTICLE_HAS_TAIL_BLOCK
-    if (ringing_) EndRinging();
-#endif
-    // Block-local copies: the filter integrators, pre-gain, filter divisor and
-    // random state stay in registers for the sample loop. Writing them
-    // through members would be reloaded and stored every sample because the
-    // output pointers may alias them.
-    float state_1 = state_1_;
-    float state_2 = state_2_;
-    float pre_gain = pre_gain_;
-    float filter_h = h_;
-    uint32_t rng = *local_random_state;
-    while (size) {
-#if 1 && FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
-      // Samples without an impulse, in their original RNG order: run them in
-      // a tight loop that needs no event bookkeeping. Even a silent final
-      // frame must draw the next word.
-      if (!force_first_event && !density_always_triggers &&
-          random_word > density_threshold) {
-        const size_t frames = size;
-        if (pre_gain != 0.0f) {
-          state_1_ = state_1;
-          state_2_ = state_2;
-          size = RenderTailUntilEvent(out, size, random_gate, &rng);
-          random_word = rng | density_gate_disable;
-          state_1 = state_1_;
-          state_2 = state_2_;
-        } else {
-          do {
-            random_word = ParticleRandomWord(&rng) | density_gate_disable;
-          } while (--size && random_word > density_threshold);
-        }
-        const size_t quiet = frames - size;
-        out += quiet;
-        aux += quiet;
-        if (!size) {
-          break;
-        }
-      }
-#endif
-      --size;
-      float s = 0.0f;
-#if FM1_PARTICLE_FAST_RANDOM_GATE
-      const bool event = force_first_event || density_always_triggers ||
-          random_word <= density_threshold;
-      if (event) {
-        const float u = force_first_event
-            ? density : ParticleRandomFloatFromWord(random_word);
-#else
-      if (u <= density) {
-#endif
-        s = u * gain;
-        if (can_radomize_frequency) {
-          const float u = 2.0f * ParticleRandomFloat(&rng) - 1.0f;
-          const float f = std::min(
-              stmlib::SemitonesToRatio(spread * u) * frequency,
-              0.25f);
-          if (!*density_sqrt_ready) {
-            *density_sqrt_cache = stmlib::Sqrt(density);
-            *density_sqrt_ready = true;
-          }
-          pre_gain = ParticleInverseSqrtGain(
-              q * f * *density_sqrt_cache);
-          // Cutoff is randomized only at the first impulse of a block.
-          // Carry just the derived coefficients between events.
-          stmlib::Svf filter;
-          filter.set_f_q_uncached<stmlib::FREQUENCY_DIRTY>(f, q);
-          r_plus_g_ = filter.r() + filter.g();
-          two_g_ = 2.0f * filter.g();
-          h_ = filter.h();
-#ifdef FM1_PARTICLE_HAS_TAIL_BLOCK
-          // Match the R3 zero-input path's two rounded products.
-          // An inactive voice skips both gains until its first impulse.
-          tail_gain_ = -two_g_ * h_;
-          damping_ = -tail_gain_ * filter.r();
-          stiffness_ = -two_g_ * tail_gain_;
-#endif
-          bp_r_plus_g = r_plus_g_;
-          bp_two_g = two_g_;
-          filter_h = h_;
-          // Keep the cutoff constant for this whole block.
-          can_radomize_frequency = false;
-        }
-      }
-      *aux++ += s;
-      if (pre_gain != 0.0f) {
-        *out += BandPassReduced(pre_gain * s, bp_r_plus_g, bp_two_g, filter_h,
-                                &state_1, &state_2);
-      }
-      ++out;
-#if FM1_PARTICLE_FAST_RANDOM_GATE
-      force_first_event = false;
-      random_word = ParticleRandomWord(&rng);
-#if FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
-      random_word |= density_gate_disable;
-#endif
-#else
-      u = ParticleRandomFloat(local_random_state);
-#endif
-    }
-    *local_random_state = rng;
-    pre_gain_ = pre_gain;
-    StoreState(state_1, state_2);
-  }
- 
-#if FM1_PARTICLE_FAST_RANDOM_GATE && 1 && \
-    1 && 1 && \
-    1 && FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
-#define FM1_PARTICLE_HAS_RENDER_AUX_ONLY 1
-  // Render() for a caller that reads only AUX (the raw impulses): the same
-  // events, impulse values and random draws in the same order, without the
-  // band-pass filter that feeds OUT. The filter is left as it was; Init() it
-  // before OUT is rendered again.
-  inline void RenderAuxOnly(
-      const ParticleRandomGate& random_gate,
-      float gain,
-      float* aux,
-      size_t size,
-      uint32_t* local_random_state) {
-    uint32_t rng = *local_random_state;
-    uint32_t random_word = ParticleRandomWord(&rng) | random_gate.disable;
-    bool force_first_event = random_gate.force_first_event;
-    bool can_radomize_frequency = true;
-    while (size--) {
-      if (force_first_event || random_gate.always ||
-          random_word <= random_gate.threshold) {
-        const float u = force_first_event
-            ? random_gate.density : ParticleRandomFloatFromWord(random_word);
-        *aux += u * gain;
-        if (can_radomize_frequency) {
-          // The draw that picks this block's filter cutoff.
-          (void)ParticleRandomFloat(&rng);
-          can_radomize_frequency = false;
-        }
-        force_first_event = false;
-      }
-      ++aux;
-      random_word = ParticleRandomWord(&rng) | random_gate.disable;
-    }
-    *local_random_state = rng;
-  }
-#endif
-
- private:
-  inline void StoreState(float state_1, float state_2) {
-    const bool tiny_1 = __builtin_fabsf(state_1) < 1.0e-20f;
-    const bool tiny_2 = __builtin_fabsf(state_2) < 1.0e-20f;
-    if (__builtin_expect(tiny_1 || tiny_2, 0)) {
-      if (tiny_1) state_1 = 0.0f;
-      if (tiny_2) state_2 = 0.0f;
-      if (tiny_1 && tiny_2) pre_gain_ = 0.0f;
-    }
-    state_1_ = state_1;
-    state_2_ = state_2;
-  }
-
-#if FM1_PARTICLE_FAST_RANDOM_GATE && 1 && \
-    1 && 1 && \
-    1 && FM1_PARTICLE_EXACT_RANDOM_GATE_THRESHOLD
-#ifdef FM1_PARTICLE_HAS_TAIL_BLOCK
-  // Without an impulse the band-pass output y is a damped oscillation. It is
-  // the same sequence as a mass on a spring: y moves by d in each frame, then
-  // d loses a share to the damping and a share of y to the spring. While the
-  // filter rings, state_1_ holds the next y and state_2_ the d after it.
-  inline void BeginRinging() {
-    const float t = state_2_ + state_1_ * r_plus_g_;
-    const float y = state_1_ + t * (0.5f * tail_gain_);
-    state_1_ = y;
-    state_2_ = t * tail_gain_ * h_ - y * (0.5f * stiffness_);
-    ringing_ = true;
-  }
-
-  inline void EndRinging() {
-    const float y = state_1_;
-    const float t = (state_2_ + y * (0.5f * stiffness_)) / (tail_gain_ * h_);
-    state_1_ = y - t * (0.5f * tail_gain_);
-    state_2_ = t - state_1_ * r_plus_g_;
-    ringing_ = false;
-  }
-
-  // The impulse-free SVF uses the same two rounded products in the quiet
-  // intervals between the impulses of a block.
-  static inline float TailSample(
-      float r_plus_g, float two_g, float gain, float half_gain,
-      float* state_1, float* state_2) {
-    const float t = *state_2 + *state_1 * r_plus_g;
-    const float bp = *state_1 + t * half_gain;
-    *state_1 += t * gain;
-    *state_2 += bp * two_g;
-    return bp;
-  }
-#endif
-
-  // The independent mix buffer lets both integrators stay in registers.
-  // Each word is the current RNG state with gate.disable applied. Inline
-  // short runs on R3 so the impulse path can share the same state.
-#ifdef FM1_PARTICLE_HAS_TAIL_BLOCK
-  __attribute__((always_inline))
-#else
-  __attribute__((noinline))
-#endif
-  size_t RenderTailUntilEvent(
-      float* __restrict out, size_t size,
-      const ParticleRandomGate& gate, uint32_t* rng) {
-    const float r_plus_g = r_plus_g_;
-    const float two_g = two_g_;
-    float state_1 = state_1_;
-    float state_2 = state_2_;
-    uint32_t state = *rng;
-#ifdef FM1_PARTICLE_HAS_TAIL_BLOCK
-    const float gain = tail_gain_;
-    const float half_gain = 0.5f * tail_gain_;
 #pragma clang loop unroll(disable)
-#else
-    // Retain the same contraction choices as the impulse path.
-    static const volatile float silence = 0.0f;
-    const float zero_input = silence;
-    const float filter_h = h_;
 #endif
-    while (size && (state | gate.disable) > gate.threshold) {
-#ifdef FM1_PARTICLE_HAS_TAIL_BLOCK
-      const float bp = TailSample(
-          r_plus_g, two_g, gain, half_gain, &state_1, &state_2);
-      *out++ += bp;
-#else
-      *out++ += BandPassReduced(zero_input, r_plus_g, two_g, filter_h,
-                                &state_1, &state_2);
-#endif
-      ParticleRandomWord(&state);
-      --size;
+    for (int i = 0; i < kCount; ++i) {
+      Resonator& p = resonator[i];
+      const float x = (struck >> i) & 1u ? in[i] : 0.0f;
+      sum += stmlib::Svf::ProcessSample<stmlib::FILTER_MODE_BAND_PASS>(
+          x, p.r, p.g, p.h, p.s1, p.s2);
     }
-    *rng = state;
-    state_1_ = state_1;
-    state_2_ = state_2;
-    return size;
-  }
-#endif
-
-  // Svf::ProcessBandPassReduced on caller-held integrator states.
-  static inline float BandPassReduced(
-      float in, float r_plus_g, float two_g, float h,
-      float* state_1_io, float* state_2_io) {
-    const float state_1 = *state_1_io;
-    const float state_2 = *state_2_io;
-    const float hp = (in - r_plus_g * state_1 - state_2) * h;
-    const float twice_ghp = two_g * hp;
-    const float bp = 0.5f * twice_ghp + state_1;
-    *state_1_io = state_1 + twice_ghp;
-    *state_2_io = state_2 + two_g * bp;
-    return bp;
+    LowPass& f = low_pass;
+    return stmlib::Svf::ProcessSample<stmlib::FILTER_MODE_LOW_PASS>(
+        sum, f.r, f.g, f.h, f.s1, f.s2);
   }
 
-  float pre_gain_;
-  float r_plus_g_;
-  float two_g_;
-  float h_;
-#ifdef FM1_PARTICLE_HAS_TAIL_BLOCK
-  float tail_gain_;
-  float damping_;
-  float stiffness_;
+  // Render `units` times kFrames frames without an impulse. Returns the end.
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  inline __attribute__((always_inline)) float* RenderFrames(
+      float* out, size_t units) {
+    static_assert(sizeof(Resonator) == 20 && sizeof(LowPass) == 20,
+                  "R3 particle layout");
+    // Short offsets reach every resonator from the middle.
+    register Resonator* ring __asm__("r0") = &resonator[kCount / 2];
+    register LowPass* filter __asm__("r1") = &low_pass;
+    register float* o __asm__("r2") = out;
+    register size_t left __asm__("r14") = units;
+    // Each # pairs a load or store with the arithmetic before it. Rounding to
+    // nearest is symmetric, so a resonator without an input can form its
+    // high-pass sum with the opposite sign and subtract it later:
+    //   u = g * (h * (r * s1 + g * s1 + s2)), band = s1 - u, s1 = band - u
+    //   v = g * band, s2 = v + (s2 + v)
+    // The first resonator of the next unit is loaded on the way.
+    __asm__ volatile(
+      "r3 = [r0+-48]\n"
+      "r6 = [r0+-60]\n"
+      "r7 = [r0+-56]\n"
+      ".Lring%=:\n"
+      "r8 = r3 * r6 (f) #\n"
+      "r4 = [r0+-52]\n"
+      "r9 = r4 * r6 (f) #\n"
+      "r4 = [r0+-44]\n"
+      "r5 = r9 + r8 (f)\n"
+      "r8 = r7 + r5 (f) #\n"
+      "r5 = [r0+-52]\n"
+      "r8 = r4 * r8 (f) #\n"
+      "r4 = [r0+-44]\n"
+      "r8 = r3 * r8 (f)\n"
+      "r9 = r6 - r8 (f) #\n"
+      "r6 = [r0+-48]\n"
+      "r10 = r3 * r9 (f)\n"
+      "r3 = r9 - r8 (f)\n"
+      "r7 = r7 + r10 (f)\n"
+      "r8 = r5 * r3 (f)\n"
+      "r10 = r10 + r7 (f)\n"
+      "r11 = r6 * r3 (f) #\n"
+      "r5 = [r0+-44]\n"
+      "r7 = r8 + r11 (f)\n"
+      "r7 = r10 + r7 (f)\n"
+      "r8 = r4 * r7 (f) #\n"
+      "r4 = [r0+-52]\n"
+      "r8 = r6 * r8 (f)\n"
+      "r11 = r3 - r8 (f) #\n"
+      "r3 = [r0+-48]\n"
+      "r12 = r6 * r11 (f)\n"
+      "r8 = r11 - r8 (f)\n"
+      "r10 = r10 + r12 (f)\n"
+      "r13 = r4 * r8 (f)\n"
+      "r10 = r12 + r10 (f)\n"
+      "r12 = r3 * r8 (f) #\n"
+      "r4 = [r0+-52]\n"
+      "r12 = r13 + r12 (f)\n"
+      "r12 = r10 + r12 (f) #\n"
+      "r6 = [r0+-48]\n"
+      "r5 = r5 * r12 (f)\n"
+      "r5 = r3 * r5 (f)\n"
+      "r8 = r8 - r5 (f) #\n"
+      "r7 = [r0+-44]\n"
+      "r3 = r3 * r8 (f)\n"
+      "r12 = r8 - r5 (f)\n"
+      "r5 = r10 + r3 (f)\n"
+      "r4 = r4 * r12 (f)\n"
+      "r10 = r3 + r5 (f)\n"
+      "r13 = r6 * r12 (f) #\n"
+      "r5 = [r0+-40]\n"
+      "r13 = r4 + r13 (f) #\n"
+      "r4 = [r0+-28]\n"
+      "r13 = r10 + r13 (f) #\n"
+      "r3 = [r0+-32]\n"
+      "r13 = r7 * r13 (f)\n"
+      "r13 = r6 * r13 (f) #\n"
+      "r7 = [r0+-36]\n"
+      "r12 = r12 - r13 (f)\n"
+      "r15 = r3 * r5 (f)\n"
+      "r3 = r12 - r13 (f)\n"
+      "r6 = r6 * r12 (f)\n"
+      "r13 = r4 * r5 (f) #\n"
+      "[r0+-60] = r3\n"
+      "r3 = r10 + r6 (f)\n"
+      "r10 = r15 + r13 (f)\n"
+      "r6 = r6 + r3 (f) #\n"
+      "r3 = [r0+-24]\n"
+      "r10 = r7 + r10 (f) #\n"
+      "[r0+-56] = r6\n"
+      "r10 = r3 * r10 (f) #\n"
+      "r3 = [r0+-24]\n"
+      "r10 = r4 * r10 (f) #\n"
+      "r6 = [r0+-32]\n"
+      "r13 = r5 - r10 (f) #\n"
+      "r5 = [r0+-28]\n"
+      "r4 = r4 * r13 (f)\n"
+      "r9 = r9 + r13 (f)\n"
+      "r10 = r13 - r10 (f)\n"
+      "r7 = r7 + r4 (f)\n"
+      "r13 = r6 * r10 (f)\n"
+      "r15 = r4 + r7 (f)\n"
+      "r6 = r5 * r10 (f) #\n"
+      "r4 = [r0+-24]\n"
+      "r13 = r13 + r6 (f)\n"
+      "r13 = r15 + r13 (f) #\n"
+      "r6 = [r0+-32]\n"
+      "r13 = r3 * r13 (f)\n"
+      "r3 = r5 * r13 (f)\n"
+      "r10 = r10 - r3 (f) #\n"
+      "r7 = [r0+-28]\n"
+      "r5 = r5 * r10 (f)\n"
+      "r13 = r10 - r3 (f)\n"
+      "r15 = r15 + r5 (f)\n"
+      "r10 = r11 + r10 (f)\n"
+      "r11 = r5 + r15 (f)\n"
+      "r15 = r7 * r13 (f) #\n"
+      "r5 = [r0+-28]\n"
+      "r6 = r6 * r13 (f) #\n"
+      "r3 = [r0+-32]\n"
+      "r15 = r6 + r15 (f)\n"
+      "r15 = r11 + r15 (f) #\n"
+      "r6 = [r0+-24]\n"
+      "r4 = r4 * r15 (f)\n"
+      "r4 = r7 * r4 (f)\n"
+      "r13 = r13 - r4 (f)\n"
+      "r15 = r7 * r13 (f)\n"
+      "r8 = r8 + r13 (f)\n"
+      "r7 = r11 + r15 (f)\n"
+      "r11 = r13 - r4 (f)\n"
+      "r13 = r15 + r7 (f)\n"
+      "r4 = r3 * r11 (f)\n"
+      "r15 = r5 * r11 (f) #\n"
+      "r3 = [r0+-20]\n"
+      "r15 = r4 + r15 (f) #\n"
+      "r4 = [r0+-8]\n"
+      "r15 = r13 + r15 (f) #\n"
+      "r7 = [r0+-12]\n"
+      "r15 = r6 * r15 (f)\n"
+      "r6 = r5 * r15 (f)\n"
+      "r15 = r7 * r3 (f)\n"
+      "r11 = r11 - r6 (f) #\n"
+      "r7 = [r0+-4]\n"
+      "r6 = r11 - r6 (f)\n"
+      "r12 = r12 + r11 (f)\n"
+      "r6 = r4 * r3 (f) #\n"
+      "[r0+-40] = r6\n"
+      "r11 = r5 * r11 (f) #\n"
+      "r5 = [r0+-16]\n"
+      "r15 = r15 + r6 (f)\n"
+      "r6 = r13 + r11 (f)\n"
+      "r13 = r5 + r15 (f)\n"
+      "r6 = r11 + r6 (f)\n"
+      "r11 = r7 * r13 (f)\n"
+      "r6 = r4 * r11 (f) #\n"
+      "[r0+-36] = r6\n"
+      "r11 = r3 - r6 (f) #\n"
+      "r3 = [r0+-12]\n"
+      "r13 = r4 * r11 (f) #\n"
+      "r4 = [r0+-4]\n"
+      "r15 = r5 + r13 (f) #\n"
+      "r5 = [r0+-8]\n"
+      "r13 = r13 + r15 (f)\n"
+      "r15 = r11 - r6 (f)\n"
+      "r9 = r9 + r11 (f)\n"
+      "r3 = r3 * r15 (f)\n"
+      "r11 = r5 * r15 (f) #\n"
+      "r6 = [r0+-4]\n"
+      "r11 = r3 + r11 (f) #\n"
+      "r3 = [r0+-8]\n"
+      "r7 = r13 + r11 (f)\n"
+      "r11 = r4 * r7 (f)\n"
+      "r4 = r5 * r11 (f)\n"
+      "r11 = r15 - r4 (f) #\n"
+      "r7 = [r0+-12]\n"
+      "r15 = r5 * r11 (f)\n"
+      "r4 = r11 - r4 (f)\n"
+      "r5 = r13 + r15 (f)\n"
+      "r10 = r10 + r11 (f)\n"
+      "r11 = r15 + r5 (f)\n"
+      "r13 = r7 * r4 (f)\n"
+      "r15 = r3 * r4 (f) #\n"
+      "r5 = [r0+-12]\n"
+      "r7 = r13 + r15 (f)\n"
+      "r13 = r11 + r7 (f)\n"
+      "r13 = r6 * r13 (f) #\n"
+      "r6 = [r0+-8]\n"
+      "r13 = r3 * r13 (f) #\n"
+      "r7 = [r0+-4]\n"
+      "r4 = r4 - r13 (f)\n"
+      "r13 = r4 - r13 (f)\n"
+      "r15 = r3 * r4 (f)\n"
+      "r8 = r8 + r4 (f)\n"
+      "r11 = r11 + r15 (f)\n"
+      "r4 = r5 * r13 (f)\n"
+      "r11 = r15 + r11 (f)\n"
+      "r15 = r6 * r13 (f) #\n"
+      "r5 = [r0+0]\n"
+      "r15 = r4 + r15 (f) #\n"
+      "r4 = [r0+12]\n"
+      "r15 = r11 + r15 (f) #\n"
+      "r3 = [r0+8]\n"
+      "r15 = r7 * r15 (f)\n"
+      "r7 = r6 * r15 (f)\n"
+      "r15 = r3 * r5 (f)\n"
+      "r13 = r13 - r7 (f) #\n"
+      "r3 = [r0+16]\n"
+      "r7 = r13 - r7 (f)\n"
+      "r12 = r12 + r13 (f)\n"
+      "r13 = r6 * r13 (f) #\n"
+      "r6 = [r0+4]\n"
+      "r7 = r4 * r5 (f) #\n"
+      "[r0+-20] = r7\n"
+      "r11 = r11 + r13 (f)\n"
+      "r15 = r15 + r7 (f)\n"
+      "r7 = r13 + r11 (f)\n"
+      "r11 = r6 + r15 (f)\n"
+      "r11 = r3 * r11 (f) #\n"
+      "[r0+-16] = r7\n"
+      "r11 = r4 * r11 (f) #\n"
+      "r3 = [r0+12]\n"
+      "r13 = r5 - r11 (f) #\n"
+      "r5 = [r0+16]\n"
+      "r9 = r9 + r13 (f) #\n"
+      "r7 = [r0+8]\n"
+      "r15 = r4 * r13 (f)\n"
+      "r4 = r13 - r11 (f)\n"
+      "r11 = r6 + r15 (f)\n"
+      "r13 = r7 * r4 (f)\n"
+      "r11 = r15 + r11 (f)\n"
+      "r15 = r3 * r4 (f) #\n"
+      "r6 = [r0+8]\n"
+      "r7 = r13 + r15 (f)\n"
+      "r13 = r11 + r7 (f)\n"
+      "r13 = r5 * r13 (f) #\n"
+      "r5 = [r0+16]\n"
+      "r13 = r3 * r13 (f) #\n"
+      "r7 = [r0+12]\n"
+      "r4 = r4 - r13 (f)\n"
+      "r3 = r3 * r4 (f)\n"
+      "r13 = r4 - r13 (f)\n"
+      "r10 = r10 + r4 (f)\n"
+      "r11 = r11 + r3 (f)\n"
+      "r4 = r6 * r13 (f)\n"
+      "r11 = r3 + r11 (f)\n"
+      "r15 = r7 * r13 (f) #\n"
+      "r3 = [r0+8]\n"
+      "r4 = r4 + r15 (f)\n"
+      "r15 = r11 + r4 (f) #\n"
+      "r4 = [r0+16]\n"
+      "r5 = r5 * r15 (f)\n"
+      "r15 = r7 * r5 (f) #\n"
+      "r5 = [r0+12]\n"
+      "r6 = r13 - r15 (f)\n"
+      "r7 = r7 * r6 (f)\n"
+      "r13 = r6 - r15 (f)\n"
+      "r11 = r11 + r7 (f)\n"
+      "r8 = r8 + r6 (f)\n"
+      "r11 = r7 + r11 (f)\n"
+      "r3 = r3 * r13 (f)\n"
+      "r15 = r5 * r13 (f) #\n"
+      "r6 = [r0+20]\n"
+      "r15 = r3 + r15 (f) #\n"
+      "r3 = [r0+32]\n"
+      "r15 = r11 + r15 (f) #\n"
+      "r7 = [r0+28]\n"
+      "r15 = r4 * r15 (f)\n"
+      "r4 = r5 * r15 (f)\n"
+      "r15 = r7 * r6 (f)\n"
+      "r13 = r13 - r4 (f) #\n"
+      "r7 = [r0+36]\n"
+      "r4 = r13 - r4 (f)\n"
+      "r12 = r12 + r13 (f)\n"
+      "r4 = r3 * r6 (f) #\n"
+      "[r0+0] = r4\n"
+      "r13 = r5 * r13 (f) #\n"
+      "r5 = [r0+24]\n"
+      "r15 = r15 + r4 (f)\n"
+      "r4 = r11 + r13 (f)\n"
+      "r11 = r5 + r15 (f)\n"
+      "r4 = r13 + r4 (f)\n"
+      "r4 = r7 * r11 (f) #\n"
+      "[r0+4] = r4\n"
+      "r11 = r3 * r4 (f) #\n"
+      "r4 = [r0+32]\n"
+      "r13 = r6 - r11 (f) #\n"
+      "r6 = [r0+36]\n"
+      "r7 = r13 - r11 (f)\n"
+      "r11 = r3 * r13 (f) #\n"
+      "r3 = [r0+28]\n"
+      "r15 = r5 + r11 (f)\n"
+      "r9 = r9 + r13 (f)\n"
+      "r11 = r11 + r15 (f)\n"
+      "r13 = r3 * r7 (f)\n"
+      "r15 = r4 * r7 (f) #\n"
+      "r5 = [r0+32]\n"
+      "r3 = r13 + r15 (f)\n"
+      "r13 = r11 + r3 (f)\n"
+      "r13 = r6 * r13 (f) #\n"
+      "r3 = [r0+28]\n"
+      "r13 = r4 * r13 (f) #\n"
+      "r6 = [r0+36]\n"
+      "r7 = r7 - r13 (f)\n"
+      "r15 = r4 * r7 (f)\n"
+      "r13 = r7 - r13 (f)\n"
+      "r10 = r10 + r7 (f)\n"
+      "r4 = r11 + r15 (f)\n"
+      "r3 = r3 * r13 (f)\n"
+      "r11 = r15 + r4 (f)\n"
+      "r15 = r5 * r13 (f) #\n"
+      "r4 = [r0+36]\n"
+      "r15 = r3 + r15 (f)\n"
+      "r15 = r11 + r15 (f) #\n"
+      "r3 = [r0+28]\n"
+      "r6 = r6 * r15 (f)\n"
+      "r6 = r5 * r6 (f)\n"
+      "r13 = r13 - r6 (f) #\n"
+      "r7 = [r0+32]\n"
+      "r15 = r5 * r13 (f)\n"
+      "r8 = r8 + r13 (f)\n"
+      "r11 = r11 + r15 (f)\n"
+      "r13 = r13 - r6 (f)\n"
+      "r11 = r15 + r11 (f)\n"
+      "r15 = r3 * r13 (f)\n"
+      "r3 = r7 * r13 (f) #\n"
+      "r5 = [r0+40]\n"
+      "r15 = r15 + r3 (f) #\n"
+      "r3 = [r0+52]\n"
+      "r15 = r11 + r15 (f) #\n"
+      "r6 = [r0+48]\n"
+      "r4 = r4 * r15 (f)\n"
+      "r15 = r6 * r5 (f)\n"
+      "r6 = r7 * r4 (f) #\n"
+      "r4 = [r0+56]\n"
+      "r13 = r13 - r6 (f)\n"
+      "r6 = r13 - r6 (f)\n"
+      "r12 = r12 + r13 (f)\n"
+      "r13 = r7 * r13 (f) #\n"
+      "r7 = [r0+44]\n"
+      "r6 = r3 * r5 (f) #\n"
+      "[r0+20] = r6\n"
+      "r11 = r11 + r13 (f)\n"
+      "r15 = r15 + r6 (f)\n"
+      "r6 = r13 + r11 (f)\n"
+      "r6 = r7 + r15 (f) #\n"
+      "[r0+24] = r6\n"
+      "r11 = r4 * r6 (f) #\n"
+      "r4 = [r0+48]\n"
+      "r11 = r3 * r11 (f) #\n"
+      "r6 = [r0+52]\n"
+      "r13 = r5 - r11 (f) #\n"
+      "r5 = [r0+56]\n"
+      "r3 = r3 * r13 (f)\n"
+      "r9 = r9 + r13 (f)\n"
+      "r11 = r13 - r11 (f)\n"
+      "r7 = r7 + r3 (f)\n"
+      "r13 = r4 * r11 (f)\n"
+      "r4 = r3 + r7 (f)\n"
+      "r15 = r6 * r11 (f) #\n"
+      "r3 = [r0+56]\n"
+      "r7 = r13 + r15 (f)\n"
+      "r13 = r4 + r7 (f) #\n"
+      "r7 = [r0+52]\n"
+      "r13 = r5 * r13 (f)\n"
+      "r13 = r6 * r13 (f)\n"
+      "r11 = r11 - r13 (f) #\n"
+      "r5 = [r0+48]\n"
+      "r15 = r6 * r11 (f)\n"
+      "r6 = r11 - r13 (f)\n"
+      "r13 = r4 + r15 (f)\n"
+      "r10 = r10 + r11 (f)\n"
+      "r11 = r15 + r13 (f)\n"
+      "r13 = r5 * r6 (f)\n"
+      "r15 = r7 * r6 (f) #\n"
+      "r4 = [r0+48]\n"
+      "r13 = r13 + r15 (f)\n"
+      "r13 = r11 + r13 (f) #\n"
+      "r5 = [r0+56]\n"
+      "r13 = r3 * r13 (f)\n"
+      "r3 = r7 * r13 (f)\n"
+      "r13 = r6 - r3 (f) #\n"
+      "r6 = [r0+52]\n"
+      "r7 = r7 * r13 (f)\n"
+      "r8 = r8 + r13 (f)\n"
+      "r11 = r11 + r7 (f)\n"
+      "r13 = r13 - r3 (f)\n"
+      "r11 = r7 + r11 (f)\n"
+      "r15 = r4 * r13 (f)\n"
+      "r3 = r6 * r13 (f) #\n"
+      "r4 = [r1+4]\n"
+      "r15 = r15 + r3 (f) #\n"
+      "r3 = [r1+8]\n"
+      "r15 = r11 + r15 (f) #\n"
+      "r7 = [r1+0]\n"
+      "r15 = r5 * r15 (f) #\n"
+      "r5 = [r1+12]\n"
+      "r15 = r6 * r15 (f)\n"
+      "r5 = r5 * r7 (f)\n"
+      "r13 = r13 - r15 (f)\n"
+      "r9 = r9 - r5 (f)\n"
+      "r5 = r13 - r15 (f)\n"
+      "r15 = r6 * r13 (f) #\n"
+      "r6 = [r1+16]\n"
+      "r5 = r3 * r7 (f) #\n"
+      "[r0+40] = r5\n"
+      "r11 = r11 + r15 (f)\n"
+      "r9 = r9 - r5 (f)\n"
+      "r5 = r15 + r11 (f)\n"
+      "r9 = r9 - r4 (f)\n"
+      "r11 = r12 + r13 (f) #\n"
+      "[r0+44] = r5\n"
+      "r9 = r6 * r9 (f) #\n"
+      "r5 = [r1+16]\n"
+      "r9 = r3 * r9 (f) #\n"
+      "r6 = [r1+8]\n"
+      "r12 = r7 + r9 (f) #\n"
+      "r7 = [r1+12]\n"
+      "r13 = r3 * r12 (f)\n"
+      "r9 = r9 + r12 (f)\n"
+      "r4 = r4 + r13 (f)\n"
+      "r12 = r7 * r9 (f)\n"
+      "r13 = r13 + r4 (f) #\n"
+      "[r2++=4] = r4\n"
+      "r10 = r10 - r12 (f) #\n"
+      "r4 = [r1+16]\n"
+      "r12 = r6 * r9 (f) #\n"
+      "r3 = [r1+8]\n"
+      "r7 = r10 - r12 (f)\n"
+      "r7 = r7 - r13 (f)\n"
+      "r10 = r5 * r7 (f) #\n"
+      "r5 = [r1+12]\n"
+      "r7 = r6 * r10 (f)\n"
+      "r9 = r9 + r7 (f)\n"
+      "r6 = r6 * r9 (f)\n"
+      "r9 = r7 + r9 (f)\n"
+      "r7 = r13 + r6 (f)\n"
+      "r10 = r5 * r9 (f)\n"
+      "r5 = r6 + r7 (f) #\n"
+      "[r2++=4] = r7\n"
+      "r8 = r8 - r10 (f) #\n"
+      "r6 = [r1+16]\n"
+      "r10 = r3 * r9 (f) #\n"
+      "r7 = [r1+12]\n"
+      "r8 = r8 - r10 (f)\n"
+      "r8 = r8 - r5 (f)\n"
+      "r4 = r4 * r8 (f)\n"
+      "r8 = r3 * r4 (f) #\n"
+      "r4 = [r1+8]\n"
+      "r9 = r9 + r8 (f)\n"
+      "r10 = r3 * r9 (f)\n"
+      "r3 = r8 + r9 (f)\n"
+      "r5 = r5 + r10 (f)\n"
+      "r7 = r7 * r3 (f)\n"
+      "r8 = r4 * r3 (f) #\n"
+      "[r2++=4] = r5\n"
+      "r7 = r11 - r7 (f)\n"
+      "r5 = r10 + r5 (f)\n"
+      "r8 = r7 - r8 (f)\n"
+      "r8 = r8 - r5 (f)\n"
+      "r8 = r6 * r8 (f)\n"
+      "r8 = r4 * r8 (f) #\n"
+      "r6 = [r0+-60]\n"
+      "r9 = r3 + r8 (f)\n"
+      "r3 = r8 + r9 (f) #\n"
+      "r7 = [r0+-56]\n"
+      "r4 = r4 * r9 (f) #\n"
+      "[r1+0] = r3\n"
+      "r5 = r5 + r4 (f) #\n"
+      "r3 = [r0+-48]\n"
+      "r4 = r4 + r5 (f) #\n"
+      "[r2++=4] = r5\n"
+      "[r1+4] = r4\n"
+      "if (--r14 != 0) goto .Lring%=\n"
+      : "+r"(o), "+r"(left)
+      : "r"(ring), "r"(filter)
+      : "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12",
+        "r13", "r15", "memory", "cc");
+    return o;
+  }
+#else
+  float* RenderFrames(float* out, size_t units) {
+    for (size_t left = units * kFrames; left; --left) {
+      *out++ = RenderFrame(0u, nullptr);
+    }
+    return out;
+  }
 #endif
-  float state_1_;
-  float state_2_;
-  bool ringing_;
-  
-  DISALLOW_COPY_AND_ASSIGN(Particle);
 };
+
+// Particles draw from the random sequence in turn: one word for each frame of
+// a block and one more after it. Take the draws of up to `limit` pairs of
+// particles while none makes an impulse, and leave the sequence at the start of
+// the first pair with one. Also clear 4 frames of `aux` for each pair tried.
+inline size_t SkipQuietPairs(
+    size_t limit, uint32_t threshold, uint32_t* random_state, float* aux) {
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  // Word n + j is w * A(j) + C(j) for word n = w. With this offset added to w,
+  // C(2) and C(3) all but vanish: the products alone are the words plus less
+  // than kSlack. So take two words from each base, test their products against
+  // a threshold raised by that much, and make the next base from one of them.
+  // A rare false alarm only sends the pair to the exact draws.
+  const uint32_t kSlack = 43254u;
+  if (__builtin_expect(threshold >= 0u - kSlack, 0)) return 0;
+  register float* clear __asm__("r0") = aux;
+  register float zero __asm__("r1") = 0.0f;
+  register size_t left __asm__("r2") = limit;
+  register uint32_t factor_2 __asm__("r3") = 389569705u;
+  register uint32_t base __asm__("r4") = *random_state * 4276115653u + 2905384840u;
+  register uint32_t factor_3 __asm__("r7") = 2940799637u;
+  register uint32_t next_2 __asm__("r8") = 2270564922u;
+  register uint32_t next_3 __asm__("r9") = 2270555821u;
+  __asm__ volatile(
+      ".Lpair%=:\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r5, r6) #\n"
+      "[r0++=4] = r1\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10) #\n"
+      "[r0++=4] = r1\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10) #\n"
+      "[r0++=4] = r1\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10) #\n"
+      "[r0++=4] = r1\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10)\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r4 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r4, r10)\n"
+      "r4 = r4 + r9\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10)\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10)\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10)\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10)\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r5 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r5, r10)\n"
+      "r4 = r6 + r8\n"
+      "r6 = r4 * r3\n"
+      "r4 = r4 * r7\n"
+      "r10 = umin(r6, r10)\n"
+      "r10 = umin(r4, r10)\n"
+      "r4 = r4 + r9\n"
+      "if (r10 <= %[threshold]) goto .Levent%=\n"
+      "if (--r2 != 0) goto .Lpair%=\n"
+      ".Levent%=:\n"
+      : "+r"(clear), "+r"(left), "+r"(base)
+      : "r"(zero), "r"(factor_2), "r"(factor_3), "r"(next_2), "r"(next_3),
+        [threshold] "r"(threshold + kSlack)
+      : "r5", "r6", "r10", "memory", "cc");
+  // An impulse leaves the sequence where its pair began, 25 words earlier.
+  *random_state = left ? base * 4011951845u + 2469067326u
+                       : base * 1664525u + 229854744u;
+  return limit - left;
+#else
+  size_t quiet = 0;
+  uint32_t state = *random_state;
+  for (; quiet < limit; ++quiet) {
+    for (int i = 0; i < 4; ++i) *aux++ = 0.0f;
+    bool event = false;
+    for (size_t i = 0; i < 2 * (kBlockSize + 1); ++i) {
+      const uint32_t word = ParticleRandomWord(&state);
+      event |= word <= threshold && i % (kBlockSize + 1) != kBlockSize;
+    }
+    if (event) break;
+    *random_state = state;
+  }
+  return quiet;
+#endif
+}
 
 }  // namespace plaits
 

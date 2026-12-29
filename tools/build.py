@@ -399,44 +399,28 @@ def plaits_cold_tu_os():
     return bool(value)
 
 
-# The R3 post-allocation scheduler separates dependent synthesis
-# instructions. Keep the voice adapter and unlisted units unchanged.
-PLAITS_SCHEDULE = {
-    "chords/chord_bank.cc": [],
-    "engine/additive_engine.cc": [],
-    "engine/bass_drum_engine.cc": ["-misched-regpressure=false"],
-    "engine/chord_engine.cc": [],
-    "engine/fm_engine.cc": [],
-    "engine/grain_engine.cc": [],
-    "engine/hi_hat_engine.cc": [],
-    "engine/noise_engine.cc": [],
-    "engine/particle_engine.cc": ["-pre-RA-sched=list-hybrid"],
-    "engine/snare_drum_engine.cc": ["-misched-prera-direction=bottomup"],
-    "engine/string_engine.cc": [],
-    "engine/swarm_engine.cc": ["-pre-RA-sched=list-hybrid"],
-    "engine/virtual_analog_engine.cc": [],
-    "engine/waveshaping_engine.cc": ["-misched-prera-direction=bottomup"],
-    "engine/wavetable_engine.cc": ["-pre-RA-sched=list-hybrid", "-enable-misched=false"],
-    "engine2/phase_distortion_engine.cc": [],
-    "engine2/six_op_engine.cc": ["-misched-regpressure=false"],
-    "engine2/string_machine_engine.cc": [],
-    "engine2/virtual_analog_vcf_engine.cc": ["-misched-prera-direction=bottomup"],
-    "engine2/wave_terrain_engine.cc": ["-pre-RA-sched=list-ilp"],
-    "fm/algorithms.cc": [],
-    "fm/dx_units.cc": [],
-    "physical_modelling/string.cc": [],
-    "physical_modelling/string_voice.cc": [],
-}
+# Use the options for LOCAL's 23.1.6 pairfix compiler. The package lists
+# every pass in order, including the post-allocation scheduler where needed.
+PLAITS_DSP_PREFIX = "upstream/plaits/dsp/"
+
+
+def plaits_schedule(filename):
+    path = PLAITS_MANIFEST_PATH.with_name(filename)
+    units = json.loads(path.read_text(encoding="utf-8"))["source_options"]
+    sources = {plaits_relative(src) for src in PLAITS_CPP}
+    for name in units:
+        if not name.startswith(PLAITS_DSP_PREFIX) or name not in sources:
+            raise ValueError(f"Unknown Plaits DSP source in {filename}: {name}")
+    return {name[len(PLAITS_DSP_PREFIX):]: flags for name, flags in units.items()}
+
+
+PLAITS_SCHEDULE = plaits_schedule("pi32v2-23.1.6.json")
 
 
 def plaits_source_dsp_flags(dsp_flags, relative, cold_tu_os_enabled):
-    prefix = "upstream/plaits/dsp/"
-    if relative.startswith(prefix) and llvm_toolchain():
-        options = PLAITS_SCHEDULE.get(relative[len(prefix):])
-        if options is not None:
-            dsp_flags = list(dsp_flags)
-            for option in (*options, "-post-RA-scheduler"):
-                dsp_flags.extend(("-mllvm", option))
+    if relative.startswith(PLAITS_DSP_PREFIX) and llvm_toolchain():
+        options = PLAITS_SCHEDULE.get(relative[len(PLAITS_DSP_PREFIX):], ())
+        dsp_flags = [*dsp_flags, *(arg for opt in options for arg in ("-mllvm", opt))]
     if not cold_tu_os_enabled or relative not in PLAITS_COLD_TU_OS_SOURCES:
         return dsp_flags
     # Replace only the optimization level. Keep the common strict/relaxed
@@ -535,21 +519,24 @@ def llvm_tu_flags(cmd):
 # LOCAL's sounds share flash with the rooms and songs. Keep the voice
 # adapter at the DSP level. Limit code growth in the mixer and allow the
 # small inner loops of the size-optimized voices below to inline.
-SIGNE_MIXER_FLAGS = ["-mllvm", "-unroll-threshold=20", "-mllvm", "-inline-threshold=50"]
+SIGNE_MIXER_FLAGS = ["-mllvm", "-unroll-threshold=12", "-mllvm", "-inline-threshold=16"]
 SIGNE_SIZE = {
+    "plaits_kit_c_api.cc": "-Oz",
+    "upstream/plaits/dsp/voice.cc": "-Os",
+    "upstream/plaits/dsp/engine/hi_hat_engine.cc": "-Oz",
     "upstream/plaits/dsp/engine/bass_drum_engine.cc": "-Os",
     "upstream/plaits/dsp/engine/chord_engine.cc": "-Oz",
     "upstream/plaits/dsp/engine/fm_engine.cc": "-Os",
     "upstream/plaits/dsp/engine/grain_engine.cc": "-Oz",
     "upstream/plaits/dsp/engine/modal_engine.cc": "-Oz",
-    "upstream/plaits/dsp/engine/snare_drum_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine/snare_drum_engine.cc": "-Oz",
     "upstream/plaits/dsp/engine/speech_engine.cc": "-Oz",
     "upstream/plaits/dsp/engine/string_engine.cc": "-Os",
     "upstream/plaits/dsp/engine/virtual_analog_engine.cc": "-Oz",
     "upstream/plaits/dsp/engine/waveshaping_engine.cc": "-Os",
-    "upstream/plaits/dsp/engine/wavetable_engine.cc": "-Oz",
-    "upstream/plaits/dsp/engine2/phase_distortion_engine.cc": "-Oz",
-    "upstream/plaits/dsp/engine2/six_op_engine.cc": "-Oz",
+    "upstream/plaits/dsp/engine/wavetable_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine2/phase_distortion_engine.cc": "-Os",
+    "upstream/plaits/dsp/engine2/six_op_engine.cc": "-Os",
     "upstream/plaits/dsp/engine2/string_machine_engine.cc": "-Oz",
     "upstream/plaits/dsp/engine2/virtual_analog_vcf_engine.cc": "-Os",
     "upstream/plaits/dsp/physical_modelling/resonator.cc": "-Oz",
@@ -925,29 +912,40 @@ SIGNE_DISPLAY_RAM = {
 }
 
 
+# Both loops run once per live or borrowed note. Enter the first
+# from flash by address. Only it can call the second one from RAM.
+SIGNE_VOICE_RAM = {
+    "sg_render_pair": (1200, ("sg_render_under",)),
+    "sg_render_under": (576, ()),
+}
+
+
 def signe_device():
     return (TARGET is TARGETS["fm1"] and configured_macro("firmware/product.h", "FM1_PATTERN_PROJECT_TARGET")
             and configured_macro("firmware/product.h", "BR_SIGNE"))
 
 
-def signe_display_ram_check(links, listing):
+def signe_ram_check(links, listing, kind, limits):
     errors = []
-    for name, (limit, callees) in SIGNE_DISPLAY_RAM.items():
+    for name, (limit, callees) in limits.items():
         rows = [r for r in links if r[-1] == name]
         if len(rows) != 1 or not 0 < int(rows[0][-2], 16) <= limit:
-            errors.append(f"LOCAL display RAM loop {name} missing, duplicated or over {limit} bytes")
+            errors.append(f"LOCAL {kind} RAM loop {name} missing, duplicated or over {limit} bytes")
             continue
         body = re.search(r"(?ms)^" + name + r":.*?^\s*\.size\s+" + name + r"\s*,", listing)
         if not body:
-            errors.append(f"LOCAL display RAM loop {name} missing from compiler listing")
+            errors.append(f"LOCAL {kind} RAM loop {name} missing from compiler listing")
             continue
         # pi32v2 emits 'goto' for tail calls as well as local branches.
         code = re.sub(r";[^\n]*", "", body.group(0))
-        for op, dest in re.findall(r"\b(call[a-z0-9]*|syscall|goto)\s+(\S+)", code):
+        calls = re.findall(r"\b(call[a-z0-9]*|syscall|goto)\s+(\S+)", code)
+        for op, dest in calls:
             if op == "goto" and dest.startswith(".L"):
                 continue
             if dest not in callees:
-                errors.append(f"LOCAL display RAM loop {name} has unexpected {op} to {dest}")
+                errors.append(f"LOCAL {kind} RAM loop {name} has unexpected {op} to {dest}")
+        if name == "sg_render_pair" and sum(dest == "sg_render_under" for _, dest in calls) != 1:
+            errors.append("LOCAL voice pair must include its second oscillator exactly once")
     return errors
 
 
@@ -1417,16 +1415,19 @@ def check(img, syms, dis, rt, ra):
     elif any("br_audio_pipeline_frames" in line for line in syms.splitlines()):
         errors.append("fusion-only build unexpectedly retains experimental pipeline frame buffers")
     if signe_device():
-        expected_ram_audio.update(SIGNE_DISPLAY_RAM)
-        required_ram_audio.update(SIGNE_DISPLAY_RAM)
-        try:
-            display_listing = (OUT / "dinghy.s").read_text()
-        except OSError:
-            display_listing = ""
-        display_errors = signe_display_ram_check(ram_audio_functions, display_listing)
-        errors.extend(display_errors)
-        if not display_errors:
-            notes.append("LOCAL display RAM loops: sizes, calls and tail calls checked")
+        for kind, limits, filename in (
+                ("display", SIGNE_DISPLAY_RAM, "dinghy.s"),
+                ("voice", SIGNE_VOICE_RAM, "instrument_audio_unit.s")):
+            expected_ram_audio.update(limits)
+            required_ram_audio.update(limits)
+            try:
+                listing = (OUT / filename).read_text()
+            except OSError:
+                listing = ""
+            issues = signe_ram_check(ram_audio_functions, listing, kind, limits)
+            errors.extend(issues)
+            if not issues:
+                notes.append(f"LOCAL {kind} RAM loops: sizes, calls and tail calls checked")
     if not ram_audio_names.issubset(expected_ram_audio) or not required_ram_audio.issubset(ram_audio_names):
         errors.append(f".ram_audio must contain {len(fm_renderers)} FM callbacks and the FX entry/worker, "
                       "with only approved render functions")

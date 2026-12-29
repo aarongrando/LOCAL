@@ -60,7 +60,9 @@ enum TriggerState {
 
 enum EngineSkipOutput {
   ENGINE_SKIP_OUT = 1,
-  ENGINE_SKIP_AUX = 2
+  ENGINE_SKIP_AUX = 2,
+  // Only the last twelve AUX frames can be read in a multi-block run.
+  ENGINE_AUX_TAIL = 4
 };
 
 struct EngineParameters {
@@ -71,10 +73,11 @@ struct EngineParameters {
   float harmonics;
   float accent;
   /* FM-1: outputs the caller will not read in this block (ENGINE_SKIP_*,
-   * 0 = both are read). An engine may leave a skipped buffer unwritten and
-   * skip the work that only feeds it, provided the other output keeps the
-   * exact values it would have had. `resume` marks outputs that were skipped
-   * in the previous block and are read again from this one. */
+   * 0 = both are read). Both buffers are always valid. A skipped buffer
+   * may be left unwritten. The samples read now and after a change of
+   * outputs must be identical to rendering both continuously. Advance all
+   * oscillator, filter, envelope and random state that can affect them.
+   * 'resume' marks outputs read again after being skipped. */
   uint8_t skip;
   uint8_t resume;
   /* Outputs read in the previous block and not from this one. */

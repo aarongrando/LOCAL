@@ -537,17 +537,14 @@ static void check_shading(void)
         unsigned b=((c&31)*(32-a)+(d&31)*a+16)>>5;
         assert(mixed==swap16((r<<11)|(g<<5)|b));
     }
-    /* A glow stores the weight of the original pixel. Exercise both
-     * directions, including saturation and a negative colour difference. */
-    uint8_t keep[33];
-    for(int j=0;j<=32;j++)keep[j]=32-j;
+    /* The two-pixel wash and the symmetric glow use this interpolation
+     * with a shared ink term. Cover every source colour and weight. */
     for(unsigned c=0;c<65536;c++) {
-        DxPixel row[33],ink=swap16((c*3907+54321)&65535);
-        int reverse=c&1;
-        for(int j=0;j<=32;j++)row[j]=swap16(c);
-        dx_glow_span(row,keep+(reverse?32:0),33,dx_spread(ink),reverse?-1:1);
-        for(int j=0;j<=32;j++)
-            assert(row[j]==dx_blend(swap16(c),ink,8*(reverse?32-j:j)));
+        DxPixel ink=swap16((c*3907+54321)&65535);
+        for(unsigned a=0;a<=32;a++) {
+            unsigned base=dx_spread(ink)*a+DX_ROUND_565;
+            assert(dx_lit(swap16(c),32-a,base)==dx_blend(swap16(c),ink,8*a));
+        }
     }
     /* Compare both sides of the centre and centres outside a strip
      * against a separate radius per row. Include a flat line, a point
@@ -587,13 +584,21 @@ static void check_shading(void)
     /* Compare the mirrored glow against independent distances at
      * each pixel. Include offscreen centres, both cropped edges,
      * the carriage stride and the last unused part of the strip. */
-    for(unsigned i=0;i<512;i++) {
+    for(unsigned i=0;i<520;i++) {
         unsigned v=dx_rand(137+i),c=dx_rand(82+i);
         int w=i%3?240:24;
         int x=(int)(v%384)-64,y=38+(c>>6)%127;
         int rx=1+(v>>9)%255,ry=1+(c>>19)%103,alpha=(v>>21)%431;
         dx_x0=w==240 && (i&1)?67:0;
         dx_x1=dx_x0?211:240;
+        if(i>=512) {
+            /* Centred light, a crop one column inside either radius,
+             * then a single row with no mirror. Check a barely visible
+             * and a saturated centre. The carriage uses a short stride. */
+            w=24; dx_x0=0; dx_x1=23;
+            x=11+(i%4==1)-(i%4==2); y=i%4==3?80:100;
+            rx=12; ry=18; alpha=i<516?7:430;
+        }
         for(int j=0;j<SA_PIXELS;j++)cv_px[j]=(uint16_t)(j*3217+v);
         dx_glow_rows(x,y,rx,ry,c,alpha,w);
         for(int j=0;j<SA_PIXELS;j++){
@@ -758,7 +763,8 @@ static void check_meters(void)
     host_encoder[ENC_ALGORITHM]=1;
     advance_audio(95,0);
     assert(sg_instrument()==7 && !sg.cue && sg_shelves());
-    check_meter(ENC_SELECT,-64,0);
+    /* From the positive side the first turn stops at the centre. */
+    check_meter(ENC_SELECT,-64,*sg_shape(sg_user.selected,sg_lane())>0?32:0);
     check_meter(ENC_SELECT,-64,0);
     check_meter(ENC_SELECT,32,32);
     check_meter(ENC_SELECT,32,64);
@@ -1833,6 +1839,63 @@ static void check_dune(void)
         for(unsigned i=0;i<y*240;i++)assert(!image[i]);
         for(unsigned i=end*240;i<240*240;i++)assert(!image[i]);
     }
+    /* Protect both camp strips and the part of the mask borrowed by
+     * the ENV plate. Compare the cached silhouette with the painter on
+     * contrasting grounds, then again over a moving fire at every tempo. */
+    static uint16_t camp[HDSEA_MASK],plain[SA_PIXELS],cached[SA_PIXELS];
+    unsigned limit=sa_plate_limit,edge=sa_edge_pixels;
+    sa_plate_limit=SA_CAPACITY-2*HDSEA_MASK;
+    for(int crop=0;crop<=1;crop++) {
+        int bottom=crop?200:240;
+        dx_x0=crop?sa_window_from[SG_SURF]:0;
+        dx_x1=crop?dx_x0+SA_WINDOW:240;
+        d.pass=DX_PLATE;
+        d.v[0]=d.v[1]=d.v[3]=d.hit=d.meter[0]=127;
+        sa_edge_pixels=HDSEA_MASK;
+        memset(image,0,sizeof image);
+        for(int y=80;y<160;y+=40)
+            dx_layers(SG_SURF,DX_HOME,&d,image+y*240,y,40);
+        assert(DX_MASK[crop?HDSEA_CAB_READY:HDSEA_READY]);
+        unsigned end=crop?2*HDSEA_RUNS+HDSEA_CAB:HDSEA_MASK;
+        unsigned start=end-(crop?HDSEA_UPPER:HDSEA_PRINT);
+        const uint16_t *r=DX_MASK+(crop?0:HDSEA_RUNS);
+        unsigned used=2*HDSEA_RUNS+(crop?0:HDSEA_CAB);
+        for(;*r;r+=2)used+=*r;
+        assert(used<=start);
+        memcpy(camp,DX_MASK,sizeof camp);
+        for(int y=160;y<bottom;y+=40)
+            dx_layers(SG_SURF,DX_HOME,&d,image+y*240,y,40);
+        assert(!memcmp(camp,DX_MASK,start*sizeof *camp));
+        assert(!memcmp(camp+end,DX_MASK+end,(HDSEA_MASK-end)*sizeof *camp));
+        for(int y=160;y<bottom;y+=40) {
+            for(int ground=0;ground<=255;ground+=255) {
+                memset(plain,ground,sizeof plain);
+                memset(cached,ground,sizeof cached);
+                dx_strip(&d,y,40);
+                dx_canvas=cached;
+                hdsea_marks(DX_MASK+start,0);
+                dx_canvas=plain;
+                if(y==200)dx_y1=209;
+                hdsea_dune(0);
+                for(int i=dx_x0;i<SA_PIXELS;i+=240)
+                    assert(!memcmp(plain+i,cached+i,(dx_x1-dx_x0)*sizeof *plain));
+            }
+            d.pass=DX_ACTION;
+            for(int i=0;i<128;i++) {
+                d.t=(271*i)&4095; d.v[0]=i;
+                memcpy(cached,image+y*240,sizeof cached);
+                memcpy(plain,cached,sizeof plain);
+                sa_edge_pixels=HDSEA_MASK;
+                dx_layers(SG_SURF,DX_HOME,&d,cached,y,40);
+                sa_edge_pixels=0;
+                dx_layers(SG_SURF,DX_HOME,&d,plain,y,40);
+                for(int j=dx_x0;j<SA_PIXELS;j+=240)
+                    assert(!memcmp(plain+j,cached+j,(dx_x1-dx_x0)*sizeof *plain));
+            }
+        }
+    }
+    dx_x0=0;dx_x1=240;
+    sa_plate_limit=limit;sa_edge_pixels=edge;
     dx_canvas=canvas;
 }
 int main(int argc,char **argv)

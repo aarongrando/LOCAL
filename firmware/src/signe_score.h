@@ -1,11 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* A bar is a recipe. Keep the choices that produced it so a quotation
  * survives a key change or a different take. */
+#include "signe_kits.h"
+
 typedef struct {
     const char *name;
     uint8_t kit, tempo, swing, tonic;
     uint8_t changes[8];
-    uint8_t kit_trim, colour[4], voices;
+    /* Resting low-pass for the three sounds on each melodic shelf.
+     * The attack and LFO need room below filter bypass at 63. */
+    uint8_t kit_trim, cutoff[3][3], voices;
     /* Relative scale degrees, four-note calls and answers. */
     int8_t melody[4][4];
     uint16_t bass, keys, lead[4], kick, rim, ride;
@@ -23,22 +27,22 @@ typedef sg_role sg_model[3];
 static const sg_record sg_records[SG_SCENES] = {
     /* Short piano shells. A walking pickup resolves by a semitone. */
     {"PORTER ST", 7,122,8,38, {0,3,1,4,2,5,1,4},
-     112,{41,48,61,78},16,
+     110,{{36,54,38},{46,46,46},{55,55,55}},SG_KIT_PORTER,
      {{4,6,5,2},{1,2,4,3},{4,6,5,2},{3,1,-1,0}},
      0x1511,0x0481,{0x4488,0x0241,0x4488,0x0104},0x0441,0x1010,0x4545},
     /* A pedal point beneath two slow swells. */
     {"DOWNSHORE", 1, 82,4,38, {5,3,0,4,5,1,3,4},
-     114,{47,41,67,78},24,
+     114,{{39,39,39},{60,60,60},{60,60,60}},SG_KIT_SURF,
      {{4,2,1,0},{0,1,4,2},{4,2,1,0},{6,4,2,1}},
      0x0401,0x0101,{0x0409,0x2100,0x0409,0x0041},0x0201,0x1010,0x4444},
     /* Three over four. Plucked wood and a muted reply take turns. */
     {"HUDSON", 3, 76,5,41, {0,3,5,2,3,0,1,4},
-     72,{42,49,64,76},25,
+     72,{{47,44,40},{56,54,53},{57,56,55}},SG_KIT_WOODS,
      {{0,2,4,6},{5,4,2,1},{0,2,4,6},{1,4,2,0}},
      0x0249,0x0904,{0x1249,0x0482,0x1249,0x0409},0x0401,0x1010,0x2492},
     /* Preserve the recorded drum and lead masks for UNDERCITY. */
     {"UNDERCITY", 7,168,0,37, {5,5,3,3,1,2,3,4},
-     126,{45,34,36,78},16,
+     126,{{41,44,42},{58,56,56},{58,58,57}},SG_KIT_TRAIN,
      {{4,2,1,0},{2,1,0,-1},{4,2,1,0},{1,-1,0,2}},
      0x4449,0x4084,{0x0908,0x0040,0x0908,0x0404},0x1111,0x1010,0x4444}
 };
@@ -716,12 +720,16 @@ voices:
         br_seq_kit_pitch[at][0]=wood?floor_pitch[phase]:60;
         if(wood && (phase&1) && (br_part[3].step[at]&1))
             br_seq_kit_velocity[at][0]=br_seq_kit_velocity[at][0]*(phase==1?4:3)/5;
-        /* Let the snare on beat three hang back and open up below the hook. */
-        br_seq_kit_pitch[at][1]=train?(i==8?53:58):surf?53:b.scene==SG_PORTER?64:60;
-        br_seq_kit_pitch[at][2]=off?51:(i&1)?56:60;
+        /* Only the new break puts the snare on beat three.
+         * Let that stroke hang back and open up below the hook. */
+        /* Raise the snare shell and keep the Porter hat above it.
+         * The offbeat changes stick position by a few semitones. */
+        int porter=b.scene==SG_PORTER;
+        br_seq_kit_pitch[at][1]=train?(i==8?53:58):surf?53:porter?72:60;
+        br_seq_kit_pitch[at][2]=porter?(off?80:(i&1)?82:84):off?51:(i&1)?56:60;
         if(surf && (br_part[3].step[at]&2))
             br_seq_kit_velocity[at][1]=br_seq_kit_velocity[at][1]*3/4;
-        br_seq_kit_pitch[at][3]=surf?65:60;
+        br_seq_kit_pitch[at][3]=surf?65:porter?81:60;
         if(!take->drift || sg_count_bar[block]) continue;
         unsigned section=take->detail.form>>2;
         /* Climb through the four bars of a lift, from half to full
@@ -735,7 +743,7 @@ voices:
            (fill[(edits^take->twist[2]^take->twist[3])&3]>>(i-8)&1)) {
             br_part[3].step[at]|=8;
             br_seq_kit_velocity[at][3]=(wood?18:38)+4*i;
-            br_seq_kit_pitch[at][3]=48+i;
+            br_seq_kit_pitch[at][3]=(porter?69:48)+i;
         }
     }
     if(take->twist[0]==SG_SONG) {

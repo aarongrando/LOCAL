@@ -2288,37 +2288,54 @@ static uint32_t sg_filter_lift(uint32_t filter, int32_t fine)
     return (lift[k] * (1024u - t) + lift[k + 1u] * t) >> 10;
 }
 
-/* Share the limiter's stereo peak scan. Neither end of the ramp can
- * push a block into the knee. A hot onset takes priority immediately,
- * then gain recovers gently. The unfiltered path is bit-exact. */
+/* Share the limiter's stereo peak scan. Keep the filter lift under
+ * the knee without cutting a quiet note off at the block boundary.
+ * OPEN stays bit-exact. Both channels always take the same ramp. */
 static BR_FX_MASTER_PREPARE_CODE void
 sg_filter_makeup(int32_t *stereo, uint32_t n, uint32_t peak)
 {
     uint32_t old = br_master_state.filter_lift;
     uint32_t next = sg_filter_lift(br_master_cached.filter, br_master_filter_fine);
     if ((!old && !next) || !n) return;
-    if (peak >= BR_MASTER_LIMIT_KNEE) {
-        br_master_state.filter_lift = 0;
-        return;
-    }
+    uint32_t span = n;
     uint32_t high = next > old ? next : old;
-    if (peak * (4096u + high) > (BR_MASTER_LIMIT_KNEE << 12)) {
-        uint32_t room = (BR_MASTER_LIMIT_KNEE << 12) / peak - 4096u;
+    if (peak >= BR_MASTER_LIMIT_KNEE ||
+        peak * (4096u + high) > (BR_MASTER_LIMIT_KNEE << 12)) {
+        uint32_t room = peak >= BR_MASTER_LIMIT_KNEE ? 0u :
+                        (BR_MASTER_LIMIT_KNEE << 12) / peak - 4096u;
         if (next > room) next = room;
-        if (old > room) old = room;
+        if (old > room) {
+            /* The peak can be near the end of the block. Start at the
+             * previous gain and shorten one stereo ramp only as much
+             * as each upcoming sample needs. At frame i the drop must
+             * be at least old - allowed. No extra audio delay. */
+            if (span > 128u) span = 128u;
+            uint32_t safe = (BR_MASTER_LIMIT_KNEE << 12) / (4096u + old);
+            for (uint32_t i = 1; i < span; ++i) {
+                int32_t l = stereo[2*i - 2], r = stereo[2*i - 1];
+                uint32_t a = l < 0 ? 0u - (uint32_t)l : (uint32_t)l;
+                uint32_t b = r < 0 ? 0u - (uint32_t)r : (uint32_t)r;
+                uint32_t x = a > b ? a : b;
+                if (x <= safe) continue;
+                if (x >= BR_MASTER_LIMIT_KNEE) { span = i; break; }
+                uint32_t allowed = (BR_MASTER_LIMIT_KNEE << 12) / x - 4096u;
+                uint32_t end = (old - next) * i / (old - allowed);
+                if (end < span) span = end;
+            }
+        }
     }
-    /* About 1 dB per 256 frames on the way up. A sweep back towards
-     * dry follows the cutoff immediately, with one ramp per block. */
+    /* About 1 dB per 256 frames on the way up. */
     uint32_t rise = (4096u + old) >> 3;
     if (next > old + rise) next = old + rise;
     br_master_state.filter_lift = next;
-    if (!peak) return;
-    /* The gain stays below 16x and |sample| < 24576, so both the
-     * signed Q12 multiply and Q24 ramp fit in 32 bits. */
+    if (!peak || (!old && !next)) return;
     int32_t gain = (int32_t)(4096u + old) << 12;
-    int32_t step = ((int32_t)next - (int32_t)old) * 4096 / (int32_t)n;
-    for (uint32_t i = 0; i < n; ++i) {
-        gain += step;
+    int32_t step = ((int32_t)next - (int32_t)old) * 4096 / (int32_t)span;
+    /* Skip the unity tail entirely. This also leaves a hot first
+     * sample (which may be INT32_MIN) to the stock limiter. */
+    uint32_t count = next ? n : span - 1u;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (i < span) gain += step;
         int32_t g = gain >> 12;
         for (uint32_t ch = 0; ch < 2; ++ch) {
             int32_t x = stereo[2*i + ch] * g;
@@ -3032,6 +3049,10 @@ static BR_FX_PREPARE_CODE void br_fx_tail_early_end(uint32_t p)
     st->tail_samples = 0u;
 }
 
+#ifdef BR_SIGNE
+#include "signe_moth_fx.h"
+
+#endif
 static BR_SETUP_SIZE BR_FX_PREPARE_CODE void br_fx_prepare_block(uint32_t n)
 {
     uint32_t p, i, bpm = br_bpm;
@@ -3381,6 +3402,9 @@ uint32_t br_gd_collect(int32_t *in, uint32_t n)
         }
         offset += count;
     }
+#ifdef BR_SIGNE
+    sg_echo_follow(sg_fx_scene(),in,n);
+#endif
     /* Read the history last so PI32 need not spill it across the sum. */
     for (uint32_t i = 0u; i < 16u; ++i) {
         uint32_t key = (uint32_t)br_gd_state.delay_rate2_send_history[i] + history_limit;
@@ -4612,6 +4636,7 @@ static BR_FX_PREPARE_CODE __attribute__((noinline)) void br_gr_block(uint32_t n)
 #endif
     rv2_process(&br_gr_rv, in, wet_l, wet_r, n & ~1u);   /* the reverb runs frame pairs */
     if (n & 1u) wet_l[n - 1u] = wet_r[n - 1u] = 0;      /* (never at the 256-frame block) */
+    sg_room_motion(sg_fx_scene(),br_bpm,wet_l,wet_r,n);
     sg_ring_mix(wet_l, wet_r, n);
     if (br_gr_duck && n) {                              /* TYPE change: linear fade, |wet| <= 65,535 */
         for (i = 0u; i < n; ++i) {
@@ -4765,14 +4790,29 @@ static BR_FX_RAM_AUDIO __attribute__((noinline)) void br_gd_mono(
                BR_FX_DELAY_HB3 * (b + e) +
                BR_FX_DELAY_HB5 * (a + f) + 2048) >> 12;
         a = b; b = c; c = d; d = e; e = f;
+        last = shift ? (prev + centre) >> 1 : centre;
+#ifdef BR_SIGNE
+        /* Scale only what reaches the speakers. The tape history and
+         * the interpolation endpoints above must stay at unity. */
+        float gain=sg_echo.return_gain[i>>3];
+        if (shift) {
+            int32_t a0=(int32_t)(old_centre*gain);
+            int32_t a1=(int32_t)(((old_centre+prev)>>1)*gain);
+            *left++ += a0; *right++ += a0;
+            *left++ += a1; *right++ += a1;
+        }
+        int32_t b0=(int32_t)(prev*gain), b1=(int32_t)(last*gain);
+        *left++ += b0; *right++ += b0;
+        *left++ += b1; *right++ += b1;
+#else
         if (shift) {
             int32_t midpoint = (old_centre + prev) >> 1;
             *left++ += old_centre; *right++ += old_centre;
             *left++ += midpoint; *right++ += midpoint;
         }
-        last = shift ? (prev + centre) >> 1 : centre;
         *left++ += prev; *right++ += prev;
         *left++ += last; *right++ += last;
+#endif
     }
     if (shift) {
         st->delay_long_previous_echo = prev;
@@ -4842,16 +4882,23 @@ static inline __attribute__((always_inline)) void br_gd_run_mono(
  * before adding the returns. Fades and WIDTH need signed truncation. */
 static BR_FX_PREPARE_CODE __attribute__((noinline)) void br_gd_mix(
     const int32_t *in, int32_t *left, int32_t *right, const int32_t (*wet)[2],
-    uint32_t n, uint32_t width)
+    uint32_t n, uint32_t width, uint32_t base)
 {
+    (void)base;
 #if defined(__clang__)
 #pragma clang loop unroll_count(4)
 #endif
     for (uint32_t i = 0u; i < n; ++i) {
         int32_t echo = wet[i][0] - in[i];
         int32_t side = width ? (wet[i][1] >> 1) : 0;
+#ifdef BR_SIGNE
+        float gain=sg_echo.return_gain[(base+i)>>3]*.25f;
+        left[i] += (int32_t)((echo+side)*gain);
+        right[i] += (int32_t)((echo-side)*gain);
+#else
         left[i] += (echo + side) / 4;
         right[i] += (echo - side) / 4;
+#endif
     }
 }
 
@@ -4891,7 +4938,7 @@ static BR_FX_PREPARE_CODE __attribute__((noinline)) void br_gd_job(uint32_t n)
                              br_gd_state.lfo_phase, 0u, br_gd_state.lfo_phase,
                              in + base, count, &br_gd_controls, wet);
         br_gd_mix(in + base, return_l + base, return_r + base, wet, count,
-                  br_gd_controls.delay_width_q15);
+                  br_gd_controls.delay_width_q15, base);
     }
     br_gd_out_seq = br_fx_block_seq;
 #if defined(FM1_DEVICE)
@@ -5412,6 +5459,7 @@ BR_AUDIO_API __attribute__((minsize, noinline)) void br_fx_signe_init(unsigned t
 #endif
         memset(br_fx_track, 0, sizeof br_fx_track);
     memset(&br_gf, 0, sizeof br_gf);
+    memset(&sg_echo,0,sizeof sg_echo);
     sg_ring_init(travel);
     memset(br_gr_send, 0, sizeof br_gr_send);
     memset(br_gr_have, 0, sizeof br_gr_have);

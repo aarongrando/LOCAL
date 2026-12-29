@@ -4,9 +4,7 @@
 
 <p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
 
-Settle in to a melody by the campfire. Arpeggiate over the breaks below the city streets. Escape upstate for a chill beat.
-
-[**LOCAL 1.0**](https://gjelly.com/LOCAL/what-is-local) turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each locale has nine instruments, five animated views and a Small Music Model that runs right on the FM-1.
+[**LOCAL 1.01**](https://github.com/aarongrando/LOCAL/releases/tag/v1.01) turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each place has nine instruments, five animated views and its own Small Music Model on the FM-1.
 
 <p align="center"><img src="docs/signe/places.png" width="720" alt="Porter St, Downshore, Hudson and Undercity in the Home, Mix and FX views"></p>
 
@@ -18,22 +16,30 @@ On **Porter St**, count the white keys from the left. Play **5, 8, 6** on “one
 - Turn up **Drift** to let the music mutate and evolve, or tighten it up to get back to what you played.
 - Press **ENV**, browse with **KNOB 1** or **SELECT**, then press **ENV** again to visit another place. **HOME** cancels.
 - Stop the band to play any of the 36 instruments on its own.
+- To start a new phrase with the same sounds, stop the band and hold **EDIT** for two seconds. **Reset Notes** clears this place’s notes, including locked parts and the recorded loop. Your key, scale, instruments and effects stay in place.
 
-## Install on your FM-1
+[Listen to all four places](https://gjelly.com/LOCAL/what-is-local)
 
-Connect your FM-1 by USB. Open the [LOCAL installer](https://gjelly.com/LOCAL/install) in Chrome or Edge on a computer and follow the steps there.
+## Play and record
 
-## If you see Not Saved or CAN’T VERIFY
+Try the low notes on Bronze in Hudson. Then switch to Downshore and listen to Kalimba ring above the surf. Turn **AMBIANCE** on FX to bring the surroundings closer.
 
-**Not Saved** means LOCAL couldn’t confirm that it saved your latest changes. Keep the FM-1 on. If you want to keep what’s playing, record the audio before you switch off.
+Record the full stereo mix over USB. **MASTER** changes the volume in your headphones and the speaker without changing the recording level.
 
-**CAN’T VERIFY** means LOCAL couldn’t check its sounds, your saved songs or the FM-1’s storage, so it didn’t start. Don’t clear the storage or install other firmware yet. Take a picture of the whole screen and [get help](https://github.com/aarongrando/LOCAL/issues).
+[Install LOCAL on your FM-1](https://gjelly.com/LOCAL/install) · [What’s new in 1.01](https://github.com/aarongrando/LOCAL/releases/tag/v1.01)
+
+<details>
+<summary>Help with Not Saved or CAN’T VERIFY</summary>
+
+**Not Saved** means LOCAL couldn’t confirm your latest changes. Keep the FM-1 on and record the audio if you want to keep the performance.
+
+**CAN’T VERIFY** means LOCAL couldn’t start. Leave the storage as it is. Take a picture of the whole screen and [get help](https://github.com/aarongrando/LOCAL/issues).
+
+</details>
 
 ## Build the firmware
 
-The [1.0 release](https://github.com/aarongrando/LOCAL/releases/tag/v1.0-build-9279) contains the FM-1 application for build **9279**. The application leaves the bootloader in place.
-
-The source includes the Plaits engines, model weights, pixel art and sound bank. Follow the [compiler setup](docs/BUILD.md) and [build recipe](BUILD-REPRODUCIBILITY.txt) to build it with pi32v2 LLVM and the AC79 SDK. The application and updater use shared USB IDs for private use. See the [firmware notes](tools/signe/README.md) for details.
+[Compiler setup](docs/BUILD.md) · [Build instructions and checksums](BUILD-REPRODUCIBILITY.txt) · [Firmware notes](tools/signe/README.md)
 
 | Source | Contents |
 | --- | --- |

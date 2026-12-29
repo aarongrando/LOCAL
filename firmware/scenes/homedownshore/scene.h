@@ -23,7 +23,8 @@ enum {
 #define HDSEA_O DX_OVAL
 #define HDSEA_MARKS DX_PAINT
 
-DX_HOT static int hdsea_wave(int a)
+/* Per column, the call costs as much as the lookup. */
+static inline __attribute__((always_inline)) int hdsea_swell(int a)
 {
     /* One quarter of dx_wave at sixteenth steps, linearly interpolated
      * and rounded towards zero. Three banks sample it for each column. */
@@ -50,6 +51,7 @@ DX_HOT static int hdsea_wave(int a)
     int v=quarter[i>256?512-i:i];
     return a&512?-v:v;
 }
+DX_HOT static __attribute__((noinline)) int hdsea_wave(int a) { return hdsea_swell(a); }
 
 /* Grass, rods and driftwood are short strokes that often cross into the
  * next strip. Walk the pixels of dx_line and test one address for each,
@@ -266,15 +268,21 @@ HDSEA_LIVE hdsea_surf(const Dx *s,int bank,int base)
         int shore=hdsea_shore[x>>3];
         if(shore>dx_y1)shore=dx_y1;
         if(crest>=shore)continue;
-        uint32_t h=dx_rand(76*bank+x+124);
-        int run=hdsea_wave(phase+x*10+bank*139);
-        int back=hdsea_wave(phase*2-x*14+bank*397);
+        uint32_t h=dx_hash(76*bank+x+124);
+        int run=hdsea_swell(phase+x*10+bank*139);
+        int back=hdsea_swell(phase*2-x*14+bank*397);
         int c=run+((back+(back<0))>>1);
         /* hdsea_wave reaches 92 at phase 132 and leaves it at
          * 380. The lower half of the cycle has the opposite sign. */
         int q=x*6-phase/2;
-        int y=base+reach+(x>=179)-(x<=41)+
-            (((q-132)&1023)<=248)-(((q-644)&1023)<=248);
+        int y=base+reach;
+        if(x>=179)y++;
+        if(x<=41)y--;
+        if(((q-132)&511)<=248)y+=((q-132)&512)?-1:1;
+#ifdef FM1_DEVICE
+        /* Keep the rounded position in one register on PI32. */
+        __asm__("" : "+r"(y));
+#endif
         int rise=dx_clamp((c+90)*factor>>22,0,9);
         int swell=1+rise+(h&1)+surf;
         int top=y-swell;
@@ -344,6 +352,14 @@ HDSEA_DRAW hdsea_sand(void)
     }
 }
 
+#ifdef DX_RGB565
+/* The whole path stays within the strip. Narrow views discard
+ * off-window columns, just as for the two-pixel surf strokes. */
+#define HDSEA_VEIL(x,y,w,c,alpha) dx_veil(dx_row(y)+(x),w,dx_spread(dx_ink(c)),(unsigned)((alpha)+4)>>3)
+#else
+#define HDSEA_VEIL(x,y,w,c,alpha) dx_wash(x,y,w,1,c,alpha)
+#endif
+
 /* AIR places the waterline. The three banks travel independently
  * on the scene clock, which keeps running between turns and at STOP. */
 HDSEA_LIVE hdsea_water(const Dx *s)
@@ -352,28 +368,35 @@ HDSEA_LIVE hdsea_water(const Dx *s)
     int air=s->v[3],wind=s->v[1],t=s->t;
     int tide=112+air*23/127;
     int lap=hdsea_wave(t*3)/42;
-    if(dx_y0<tide-2 && dx_clip(81,52)) for(int i=0;i<270;i++) {
-        uint32_t k=dx_rand(91+i);
+    if(dx_y0<tide-2 && dx_clip(81,52)) for(int i=0,until=dx_y1<tide-2?dx_y1:tide-2;i<270;i++) {
+        uint32_t k=dx_hash(91+i);
         int y=81+(k>>11)%52;
-        if(y>=tide-2 || y<dx_y0 || y>=dx_y1)continue;
+        if((unsigned)(y-dx_y0)>=(unsigned)(until-dx_y0))continue;
         int x=(int)(k%257)-17+dx_wave(t/4+i*9)/34;
         int w=2+(k>>21)%17;
         /* The second glint can extend one pixel past a short ripple. */
         if(x>=dx_x1 || x+w<dx_x0)continue;
-        dx_dash(x,y,w,i%3?dx_ink(0x334965):dx_ink(0x5c7292));
+        /* Both marks share one row. Clip them to the window here. */
+        DxPixel *row=dx_row(y);
+        int left=x<dx_x0?dx_x0:x,right=x+w>dx_x1?dx_x1:x+w;
+        if(left<right)dx_fill(row+left,right-left,i%3?dx_ink(0x334965):dx_ink(0x5c7292));
         if(i%5==1) {
             int shine=(128+dx_wave(t/4+i*13))*s->meter[3]/128;
             dx_wash(x,y,w/3,1,0xe5eef5,shine);
         }
-        if(k&16) dx_dash(x+1,y,2+w/3,k&32?dx_ink(0x243a5b):dx_ink(0x8d9fb1));
+        if(k&16) {
+            left=x+1<dx_x0?dx_x0:x+1;right=x+3+w/3;
+            if(right>dx_x1)right=dx_x1;
+            if(left<right)dx_fill(row+left,right-left,k&32?dx_ink(0x243a5b):dx_ink(0x8d9fb1));
+        }
     }
     /* The falling edge of a receding wave leaves small scalloped
      * pools. The front advances over them, exposing dark wet sand. */
     int from_x=dx_x0<5?0:(dx_x0-4)&~1;
     if(dx_clip(tide-24,38)) for(int x=from_x;x<dx_x1;x+=2){
-        uint32_t k=dx_rand(173+x);
-        int roll=hdsea_wave(t*3-x*14)/61;
-        int edge=tide+lap+roll+(x-98)/54+hdsea_wave(45*x+t*3)/86;
+        uint32_t k=dx_hash(173+x);
+        int roll=hdsea_swell(t*3-x*14)/61;
+        int edge=tide+lap+roll+(x-98)/54+hdsea_swell(45*x+t*3)/86;
         int f=2+(k&3)+wind/58;
         int shore=hdsea_shore[x>>3];
         if(shore>dx_y1)shore=dx_y1;
@@ -387,13 +410,17 @@ HDSEA_LIVE hdsea_water(const Dx *s)
         if(last>shore)last=shore;
         int white=1+(k>>4)%3;
         int water=edge-f;
-        for(int y=first;y<last;y++){
+        int deep=water<last?water:last,y=first;
+        for(;y<deep;y++) {
+            DxPixel *p=dx_row(y)+x;
+            p[0]=p[1]=dx_ink(0x3f5f7f);
+        }
+        for(;y<last;y++){
+            DxPixel *p=dx_row(y)+x;
             DxPixel ink;
-            if(y<water)ink=dx_ink(0x3f5f7f);
-            else if(y<edge-1)ink=(unsigned)(y-water-1)<(unsigned)white?dx_ink(0xc7d5db):dx_ink(0x80a4b9);
+            if(y<edge-1)ink=(unsigned)(y-water-1)<(unsigned)white?dx_ink(0xc7d5db):dx_ink(0x80a4b9);
             else if(y<edge)ink=dx_ink(0xded8d6);
             else ink=y<edge+2?dx_ink(0x685779):dx_ink(0x89677c);
-            DxPixel *p=dx_row(y)+x;
             p[0]=p[1]=ink;
         }
         if(k&16) dx_box(x,edge+2,2+(k>>14)%5,1,0xa897ab);
@@ -407,15 +434,20 @@ HDSEA_LIVE hdsea_water(const Dx *s)
     int from=dx_y0>80?dx_y0-80:0;
     int until=dx_y1-80<tide-71?dx_y1-80:tide-71;
     for(int i=2*from;i<2*until;i++) {
-        uint32_t k=dx_rand(3955+i);
-        int d=i/2,u=6+d/4;
+        uint32_t k=dx_hash(3955+i);
+        int d=(unsigned)i/2,u=6+(unsigned)d/4;
         int x=134+(int)(k%(2*u))-u+dx_wave(t/2+11*i)/31;
         int w=2+(k>>9)%15;
         int y=80+d;
-        dx_wash(x-w/2,y,w,1,i%3?0xffb354:0xff7d41,222-d*2);
-        if(i%3) dx_wash(x-w/2+1,y,w/2,1,HDSEA_PEARL,256-d*2);
+        x-=w/2;
+        DX_POLL();
+        if(i%3) {
+            HDSEA_VEIL(x,y,w,0xffb354,222-d*2);
+            HDSEA_VEIL(x+1,y,w/2,HDSEA_PEARL,256-d*2);
+        } else HDSEA_VEIL(x,y,w,0xff7d41,222-d*2);
     }
 }
+#undef HDSEA_VEIL
 
 /* Treads, off-white pinstripe, six lugs and a chrome axle cap.
  * Looking obliquely down the side of the truck, the near face of
@@ -457,11 +489,11 @@ HDSEA_DRAW hdsea_wheel(int x,int y,int r,int d)
  * headrests and the thin steering wheel seen through a quarterlight. */
 HDSEA_DRAW hdsea_cab(const Dx *s)
 {
-    dx_poly((int[]){23,123,24,102,27,97,31,96,66,96,74,98,
-                    78,102,84,118,86,123,76,134,25,128},11,HDSEA_INK);
-    dx_poly((int[]){24,123,26,101,29,98,63,97,71,100,75,121,72,130},7,0x25545c);
-    dx_poly((int[]){66,98,74,99,78,104,83,119,84,125,71,125},6,HDSEA_MINT);
-    dx_poly((int[]){27,118,28,103,30,101,64,101,67,103,69,118},6,HDSEA_INK);
+    DX_OUTLINE(11,HDSEA_INK,23,123,24,102,27,97,31,96,66,96,74,98,
+                    78,102,84,118,86,123,76,134,25,128);
+    DX_OUTLINE(7,0x25545c,24,123,26,101,29,98,63,97,71,100,75,121,72,130);
+    DX_OUTLINE(6,HDSEA_MINT,66,98,74,99,78,104,83,119,84,125,71,125);
+    DX_OUTLINE(6,HDSEA_INK,27,118,28,103,30,101,64,101,67,103,69,118);
     DX_PAINT(0,0,
         DX_QUAD(30,103,64,103,66,116,29,116,0x344769),
         DX_QUAD(31,104,63,104,65,110,30,112,0x536785),
@@ -532,15 +564,15 @@ HDSEA_DRAW hdsea_truck(const Dx *s)
         hdsea_load();
     }
     /* The tailgate, the rail of the bed and a worn rocker panel. */
-    dx_quad(0,123,30,125,31,155,0,155,HDSEA_INK);
-    dx_quad(0,125,29,126,29,154,0,153,0x24505b);
-    dx_poly((int[]){26,124,70,121,73,119,99,119,104,121,106,142,
-                    103,145,30,157},8,HDSEA_INK);
-    dx_poly((int[]){29,125,74,122,74,120,99,120,103,122,104,141,
-                    101,143,31,154},8,0x336263);
-    dx_quad(29,125,102,120,103,129,30,136,0x519a8b);
-    dx_quad(30,134,103,127,103,138,31,149,0x387b71);
-    dx_quad(31,145,102,137,100,142,31,154,0x305f61);
+    DX_PAINT(0,0,DX_QUAD(0,123,30,125,31,155,0,155,HDSEA_INK),
+        DX_QUAD(0,125,29,126,29,154,0,153,0x24505b));
+    DX_OUTLINE(8,HDSEA_INK,26,124,70,121,73,119,99,119,104,121,106,142,
+                    103,145,30,157);
+    DX_OUTLINE(8,0x336263,29,125,74,122,74,120,99,120,103,122,104,141,
+                    101,143,31,154);
+    DX_PAINT(0,0,DX_QUAD(29,125,102,120,103,129,30,136,0x519a8b),
+        DX_QUAD(30,134,103,127,103,138,31,149,0x387b71),
+        DX_QUAD(31,145,102,137,100,142,31,154,0x305f61));
     HDSEA_MARKS(0,0,
         HDSEA_L(30,125,70,122,HDSEA_MINT), HDSEA_L(31,126,69,123,0x214253),
         HDSEA_L(31,127,70,124,0x234b56), HDSEA_L(32,128,69,125,0xb9dbc1),
@@ -817,28 +849,80 @@ HDSEA_LIVE hdsea_rod(const Dx *s,int i)
         DX_BOX(5,12,3,1,0x867989));
 }
 
-/* A ring of granite. The exposed faces are cold violet, with a thin
- * warm edge on the facets looking into the coals. */
-HDSEA_LIVE hdsea_stones(int near,int energy)
+static const DxPixel hdsea_inks[]={
+    DX_WORD(HDSEA_INK),DX_WORD(HDSEA_NIGHT),DX_WORD(0x39314b),DX_WORD(HDSEA_PLUM),
+    DX_WORD(0x554255),DX_WORD(0x572936),DX_WORD(0x6f5461),DX_WORD(0x827082),
+    DX_WORD(HDSEA_RUST),DX_WORD(0x9b2f23),DX_WORD(0xa88479),DX_WORD(0xc38561),
+    DX_WORD(0xe45421),DX_WORD(0xf64415),DX_WORD(HDSEA_CORAL),DX_WORD(0xff5921),
+    DX_WORD(HDSEA_AMBER)
+};
+
+/* The ring of granite, the coals and the crossed sticks never move.
+ * Lay down only what shows, once, in row order. The low three bits hold
+ * a length less one. Above them is an ink, a gap or a gap of 25s.
+ * Under the flames, leave out what the near side of the ring covers.
+ * The facets looking into the coals take the light of the moment.
+ * Every run stays inside columns 129..191, so only rows need a clip.
+ * See fire.c for the drawing and how to regenerate these runs. */
+/* First pixel at 174*240+155. */
+static const uint8_t hdsea_bed[]={
+    40,0,72,0,7,8,15,41,114,17,72,2,72,4,7,7,15,88,
+    136,0,64,1,41,80,74,114,40,72,112,17,72,40,6,89,5,15,
+    42,136,24,64,89,64,40,136,80,72,104,74,41,80,72,104,72,114,
+    1,91,25,2,72,15,42,81,27,64,88,136,89,64,75,40,152,80,
+    76,88,64,88,136,28,40,72,112,17,72,40,4,7,7,14,42,80,
+    73,144,24,48,28,64,89,64,72,136,40,80,74,89,65,24,136,29,
+    72,80,74,112,72,113,7,7,14,41,112,41,80,41,72,129,25,48,
+    24,144,26,64,24,136,91,64,88,136,64,31,129,72,80,40,73,112,
+    17,112,72,40,4,7,14,40,81,73,43,0,57,130,26,48,26,90,
+    65,24,136,26,48,24,144,131,40,152,80,40,73,80,75,115,2,7,
+    14,47,3,98,131,89,64,24,136,64,28,48,24,130,96,1,96,0,
+    97,40,72,80,73,104,75,41,3,7,14,103,2,96,0,96,89,28,
+    136,26,48,24,144,128,90,64,88,136,3,97,2,79,40,24,2,7,
+    14,103,2,91,31,48,130,27,94,103,47,24,2,7,7,14,89,31,
+    48,24,144,133,29,4,7,31,15,25,48,130,4,96,131,48,7,7,
+    31,1,7,15,135,24,
+};
+/* First pixel at 181*240+136. */
+static const uint8_t hdsea_ring[]={
+    40,0,72,7,8,15,42,114,17,73,3,8,15,42,80,75,115,0,
+    7,121,25,0,7,49,3,7,72,1,72,3,7,14,42,80,73,104,
+    77,5,122,25,33,6,25,1,50,153,2,40,73,112,17,112,72,40,
+    112,73,40,6,14,41,80,73,79,152,1,40,120,72,25,137,32,2,
+    7,24,33,24,0,51,40,73,80,75,118,4,14,41,80,41,72,79,
+    40,24,72,113,17,72,3,40,0,72,4,72,3,34,25,41,72,80,
+    78,41,72,42,4,14,43,58,77,25,112,152,72,115,41,114,17,72,
+    41,112,17,41,3,32,72,40,152,80,72,79,40,24,41,25,2,14,
+    24,44,78,40,26,40,76,24,80,74,115,72,80,73,114,73,80,112,
+    17,112,73,40,77,42,28,2,14,24,46,72,42,26,40,25,75,152,
+    24,78,24,75,41,24,80,76,115,56,75,41,28,3,14,25,40,47,
+    31,74,40,24,78,152,24,75,40,25,78,42,74,42,27,5,14,28,
+    40,26,31,75,25,78,40,24,74,42,24,58,45,25,43,27,7,14,
+    30,31,75,40,26,56,76,25,57,72,41,25,47,27,41,27,1,7,
+    14,28,31,41,72,41,26,40,76,40,26,72,42,27,40,29,31,6,
+    7,14,24,1,26,46,27,42,72,41,26,72,43,25,31,31,3,7,
+    7,14,28,40,30,44,27,43,25,31,31,5,7,7,14,28,31,40,
+    30,40,29,2,24,5,24,2,15,24,31,31,31,1,7,7,15,24,
+    4,30,0,30,2,8,15,24,6,24,
+};
+static const uint8_t hdsea_coal[]={0,2,8,10,11,12,16,19,29,32,34,54,57,61,68,};
+HDSEA_LIVE hdsea_stones(const uint8_t *run,int left,int at,int energy)
 {
-    for(int i=0;i<8;i++){
-        uint32_t k=dx_rand(144+i+near*33);
-        int angle=34+near*32+i*4;
-        int x=160+dx_wave(angle+16)*24/127;
-        int y=185+dx_wave(angle)*7/127;
-        int r=5+k%3,h=3+(k>>6)%3;
-        int d=x<160?1:-1;
-        if(!dx_clip(y-h,2*h+4))continue;
-        HDSEA_OVAL(x,y+2,r+1,h+1,HDSEA_INK);
-        HDSEA_OVAL(x-1,y,r,h,0x39314b);
-        HDSEA_OVAL(x+d,y-1,r-2,h-1,0x6f5461);
-        dx_line(x-r+1,y,x-2,y-h+1,0x827082);
-        dx_line(x-2,y-h+1,x+r-2,y-h+2,0xc38561);
-        dx_box(x+d,y-h+1,2,1,dx_mix(0xb97354,0xffde86,energy));
-        dx_px(x+d*(r-1),y-1,HDSEA_AMBER);
-        dx_box(x-r/2,y+1,3,1,0x554255);
-        if(k&2)dx_px(x-1,y-2,0xa88479);
-    }
+    DxPixel glint=dx_ink(dx_mix(0xb97354,0xffde86,energy)),*row=dx_row(dx_y0);
+    at-=dx_y0*240;
+    unsigned size=(dx_y1-dx_y0)*240;
+    do {
+        int n=(*run&7)+1,c=*run>>3;
+        if(c==1)n*=25;
+        else if(c && (unsigned)at<size) {
+            DxPixel ink=c==2?glint:hdsea_inks[c-3],*p=row+at;
+            int k=n;
+            do *p++=ink;
+            while(--k);
+        }
+        at+=n;
+        run++;
+    } while(--left);
 }
 
 DX_HOT static __attribute__((noinline)) void hdsea_ember(int x,int y,int w,uint32_t c)
@@ -854,35 +938,27 @@ HDSEA_LIVE hdsea_fire(const Dx *s)
     int energy=dx_clamp(50+power+hdsea_wave(t*11)/10,0,255);
     if(dx_clip(157,54))
         dx_glow(160,185,55+tempo/4,24,0xf27432,energy);
-    /* The wash reaches the next strip. Only the nearest stones can
-     * touch row 200, so leave the far bank and coals out of it. */
     if(dx_clip(172,28)){
+        /* The ring and the driftwood cover the rest of this shadow. */
+        int right=dx_x1;
+        if(right>141)dx_x1=141;
         dx_shade(157,190,31,7,HDSEA_NIGHT,180);
-        HDSEA_OVAL(160,185,25,8,HDSEA_INK);
-        hdsea_stones(0,energy);
-        HDSEA_OVAL(160,185,20,5,0x9b2f23);
-        for(int i=0;i<69;i++){
+        dx_x1=right;
+        dx_wash(170,196,3,1,HDSEA_NIGHT,180);
+        /* The coals that show between the sticks. */
+        for(unsigned j=0;j<sizeof hdsea_coal;j++){
+            int i=hdsea_coal[j];
             uint32_t k=dx_rand(i+930);
             int a=143+k%35,b=181+(k>>6)%9;
             int z=energy+hdsea_wave(t*8+i*27);
             uint32_t c=dx_mix(0x741627,0xffaf30,z);
             dx_box(a,b,1+(k>>16)%4,1+(k&1),c);
         }
-        /* A crossed pair of blackened sticks, orange fissures below. */
-        for(int i=0;i<2;i++) {
-            int y=178+i*9,u=187-i*9;
-            for(int j=-2;j<=2;j++)
-                hdsea_stroke(145,y+j,175,u+j,j==-2?dx_ink(HDSEA_RUST):j==2?dx_ink(0xf64415):dx_ink(HDSEA_INK));
-            for(int j=0;j<13;j++){
-                int a=145+j*2,b=y+j*(u-y)/14;
-                dx_px(a,b+1,j%3?HDSEA_PLUM:0xff5921);
-                dx_line(a,b-1,a+1,b-2,j%3?0x572936:HDSEA_CORAL);
-            }
-        }
+        hdsea_stones(hdsea_bed,sizeof hdsea_bed,174*240+155,energy);
     }
     dx_glow(160,181,39+tempo/9,22+tempo/7,0xff5217,34+energy/4+s->hit);
     dx_glow(160,182,20+tempo/7,14+tempo/10,0xff7e1e,71+energy/2);
-    if(dx_y0>=200) { if(dx_y0==200)hdsea_stones(1,energy); return; }
+    if(dx_y0>=200)return;
     /* The foot of each tongue stays over its own hot coal. The
      * tip peels off with the gust. A narrow inner tongue follows. */
     if(dx_y1>151)for(int j=-3;j<=3;j++){
@@ -902,14 +978,7 @@ HDSEA_LIVE hdsea_fire(const Dx *s)
             if(z<117)dx_dash(a-w/2,y-i,w,dx_ink(0xffffda));
         }
     }
-    if(dx_clip(175,28)) {
-        HDSEA_MARKS(0,0,
-            HDSEA_L(145,187,155,183,HDSEA_INK),HDSEA_L(146,187,155,184,HDSEA_NIGHT),
-            HDSEA_L(147,185,153,183,0xe45421), HDSEA_L(163,184,175,187,HDSEA_INK),
-            HDSEA_L(165,183,175,186,HDSEA_PLUM),HDSEA_L(166,185,175,188,HDSEA_NIGHT),
-            HDSEA_B(170,184,2,1,HDSEA_AMBER), HDSEA_B(151,185,2,1,HDSEA_CORAL));
-        hdsea_stones(1,energy);
-    }
+    if(dx_clip(175,28))hdsea_stones(hdsea_ring,sizeof hdsea_ring,181*240+136,energy);
     dx_glow(159,184,22,13,0xff7a1f,15+tempo/2+s->meter[0]);
     if(!dx_clip(118,67)) return;
     /* Detached embers leave the bed and cool before the pennant. */
@@ -1055,6 +1124,51 @@ HDSEA_DRAW hdsea_dune(int still)
  * one strip at a time. Keep just the covered spans and their colours.
  * Leave the cab in front of the second strip's work area. */
 enum { HDSEA_RUNS=256, HDSEA_CAB=2160, HDSEA_MASK=2*HDSEA_RUNS+HDSEA_CAB+27*240 };
+#ifdef DX_RGB565
+/* The firelight and rods pass behind the footprints and driftwood.
+ * On HOME, save both strips at the end of the packed camp. On ENV,
+ * the plate itself needs that space. The truck is cropped, so keep
+ * the one visible strip in the spare part of its cab instead. */
+enum {
+    HDSEA_UPPER=880, HDSEA_LOWER=349, HDSEA_PRINT=HDSEA_UPPER+HDSEA_LOWER,
+    HDSEA_CAB_READY=HDSEA_RUNS-1, HDSEA_READY=2*HDSEA_RUNS-1
+};
+HDSEA_DRAW hdsea_marks(DxPixel *ink,int save)
+{
+    /* Skip then copy in row order, from rows 168 and 200. check_dune
+     * compares both silhouettes with hdsea_dune on contrasting grounds. */
+    static const uint8_t upper[]={
+        96,3,239,4,236,3,235,4,236,4,237,2,10,3,237,3,2,1,234,3,
+        238,4,101,2,5,2,126,4,100,2,4,4,118,3,6,2,101,2,1,7,
+        120,4,105,11,120,3,105,12,118,4,104,14,118,4,102,16,119,2,100,19,
+        130,3,86,21,9,2,119,3,2,1,80,22,7,6,119,3,81,22,6,9,
+        120,4,77,21,6,12,120,4,74,22,4,16,121,2,73,22,3,19,194,21,
+        3,22,112,3,78,20,1,26,114,1,1,2,74,18,1,29,113,5,74,46,
+        6,1,106,6,74,43,5,6,106,5,76,39,3,11,107,1,1,1,77,36,
+        2,15,188,31,1,20,119,3,67,2,1,48,118,5,1,1,67,48,
+        0,0
+    };
+    static const uint8_t lower[]={
+        118,6,67,49,119,6,67,48,119,6,67,47,121,4,69,41,127,1,1,1,
+        70,2,1,32,122,3,1,1,81,28,127,5,79,24,131,6,80,19,134,6,
+        81,14,
+        0,0
+    };
+    int bottom=dx_y0==200;
+    const uint8_t *run=bottom?lower:upper;
+    if(bottom)ink+=HDSEA_UPPER;
+    DxPixel *row=dx_row(bottom?200:168);
+    while(run[1]) {
+        int len=run[1];
+        row+=run[0];
+        if(save)__builtin_memcpy(ink,row,len*sizeof *row);
+        else __builtin_memcpy(row,ink,len*sizeof *row);
+        row+=len;
+        ink+=len;
+        run+=2;
+    }
+}
+#endif
 static void dx_homedownshore(const Dx *s)
 {
     int start=dx_y0<96?96:dx_y0,end=dx_y1>147?147:dx_y1;
@@ -1084,6 +1198,11 @@ static void dx_homedownshore(const Dx *s)
                 runs[k++]=a;
             }
             runs[k]=0;
+#ifdef DX_RGB565
+            /* k is even, so the last odd word is never a run. */
+            runs[HDSEA_RUNS-1]=k && (dx_y0==80?
+                covered<=HDSEA_CAB-HDSEA_UPPER:covered<=n-HDSEA_PRINT);
+#endif
             if(!k)__builtin_memcpy(row,saved,n*sizeof *saved);
             else {
                 DxPixel *out=saved;
@@ -1112,14 +1231,29 @@ static void dx_homedownshore(const Dx *s)
         hdsea_tent(s);
     }
     if(dx_still(s))hdsea_dune(1);
+#ifdef DX_RGB565
+    DxPixel *stamp=0;
+    if((dx_y0==160 || dx_y0==200) && dx_y1-dx_y0==40 &&
+       s->pass!=DX_ALL && DX_MASK_PIXELS>=HDSEA_MASK) {
+        if(!dx_x0 && dx_x1==240 && DX_MASK[HDSEA_READY])
+            stamp=DX_MASK+HDSEA_MASK-HDSEA_PRINT;
+        else if(dx_y0==160 && dx_x1-dx_x0==144 && DX_MASK[HDSEA_CAB_READY])
+            stamp=DX_MASK+2*HDSEA_RUNS+HDSEA_CAB-HDSEA_UPPER;
+        if(stamp && dx_still(s))hdsea_marks(stamp,1);
+    }
+#endif
     if(!dx_live(s))return;
     /* The headlamp spills onto the water beyond the hood. */
     dx_glow(100,123,10,8,0xffcb58,44+s->v[3]/2);
     hdsea_rod(s,0);hdsea_rod(s,1);
     hdsea_fire(s);
-    /* A short preview strip can start below the driftwood. Keep
-     * the clip height nonnegative for the fast stroke tests. */
+#ifdef DX_RGB565
+    if(stamp)hdsea_marks(stamp,0);
+    else
+#endif
     if(dx_y0<209) {
+        /* A preview strip can start below the driftwood. Never
+         * let the temporary bottom edge precede its top. */
         int bottom=dx_y1;
         if(bottom>209)dx_y1=209;
         hdsea_dune(0);

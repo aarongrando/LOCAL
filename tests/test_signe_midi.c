@@ -157,6 +157,10 @@ static void check_shape(void)
     for(unsigned scene=0;scene<4;scene++) {
         if(scene) { sg_scene(1); block(); }
         assert(sg.dial.scene==scene);
+        /* Measure the full travel from centre, including the kit's
+         * shared response. Opening sounds have individual settings. */
+        for(unsigned p=0;p<3;p++) *sg_shape(scene,p)=0;
+        sg_mix();
         /* Reverb and Echo keep their full travel. Every room lets the
          * player take both returns to zero without thinning the bass. */
         unsigned air=sg.space[1],rv=sg.reverb,echo=sg.space[0],last_room=0,last_tape=0;
@@ -268,9 +272,17 @@ static void check_shape(void)
                 if(!j) assert(s->sg_layer==center);
                 assert(br_part[3].sound.timbre==kt+j/4 && s->level==level);
                 assert(!memcmp(&quiet,(const void*)&br_part[other].sound,sizeof quiet));
-                assert(!s->tune && s->preset==BR_FIRST_PLAITS+b->model);
+                assert(s->tune==12*sg_octave(scene,p) && s->preset==BR_FIRST_PLAITS+b->model);
                 assert(s->timbre<=127 && s->plaits_harmonics<=127 && s->color<=127 && s->plaits_aux<=127);
                 if(b->model==1 || b->model==3 || b->model==6 || b->model==10) assert(s->plaits_harmonics==b->h);
+                /* LOCAL renders only OUT for the phase-distortion model. */
+                if(b->model==1) {
+                    assert(!s->plaits_aux && b->lfo_target!=BR_TARGET_OUTPUT && b->env_target!=BR_TARGET_OUTPUT);
+                    for(unsigned r=0;r<BR_ROUTES;r++) {
+                        const volatile br_route_config_t *v=&br_part[p].mod.route[r];
+                        assert(!v->enabled || v->target!=BR_TARGET_OUTPUT);
+                    }
+                }
                 if(j==32 || j==-32) {
                     const sg_response *r=j<0?&tone->left:&tone->right;
                     assert(s->timbre==br_clip(b->t+r->timbre,0,127));
@@ -700,11 +712,102 @@ static void check_bus_center(void)
     assert(after>0.94*before && after<1.01*before);
     for(unsigned p=0;p<BR_PARTS;p++)br_fx_track[p].sg_dc=0;
 }
+/* A transient should make space in the return and let go again.
+ * Run the actual wet processors independently of the dry mix. */
+/* Leave an actively modulated room near a dip and enter the still
+ * one. A constant wet signal makes a gain step unambiguous. */
+static void check_room_turn(unsigned scene, unsigned pickup)
+{
+    int32_t l[BR_BLOCK], r[BR_BLOCK];
+    br_fx_signe_init(0);
+    int prev_l=0,prev_r=0;
+    for(unsigned k=0;k<120;k++) {
+        for(unsigned i=0;i<BR_BLOCK;i++) l[i]=r[i]=12000;
+        sg_room_motion(scene,120,l,r,BR_BLOCK);
+        prev_l=l[BR_BLOCK-1];
+        prev_r=r[BR_BLOCK-1];
+        if(prev_l<11300 || prev_r<11300) break;
+    }
+    assert(prev_l<11300 || prev_r<11300);
+    br_master_state.filter=64;
+    br_gr_key_valid=br_gr_rv.configured=1;
+    br_gr_rv.idle=0;
+    br_fx_signe_init(1);
+    assert(sg_ring.left);
+    sg_ring_plan(pickup);
+    for(unsigned i=0;i<BR_BLOCK;i++) l[i]=r[i]=12000;
+    sg_room_motion(SG_SURF,96,l,r,BR_BLOCK);
+    sg_ring_mix(l,r,BR_BLOCK);
+    if(pickup) {
+        assert(!sg_ring.left && !sg_trem.send && !sg_trem.phase);
+        assert(l[0]==12000 && r[0]==12000);
+    } else {
+        assert(abs(l[0]-prev_l)<20 && abs(r[0]-prev_r)<20);
+        for(unsigned i=1;i<BR_BLOCK;i++)
+            assert(abs(l[i]-l[i-1])<20 && abs(r[i]-r[i-1])<20);
+        assert(l[BR_BLOCK-1]>11870 && r[BR_BLOCK-1]>11870);
+        assert(!sg_trem.send);
+        sg_ring_plan(1);
+        assert(!sg_trem.phase && sg_ring.join);
+    }
+    br_fx_signe_init(0);
+}
+
+static void check_moth_effects(void)
+{
+    int32_t a[BR_BLOCK], b[BR_BLOCK];
+    for(unsigned scene=0;scene<4;scene++) {
+        memset(&sg_echo,0,sizeof sg_echo);
+        memset(a,0,sizeof a);
+        sg_echo_follow(scene,a,BR_BLOCK);
+        assert(sg_echo.return_gain[0]==1.f);
+        for(unsigned i=0;i<BR_BLOCK;i++) a[i]=i&1?18000:-18000;
+        sg_echo_follow(scene,a,BR_BLOCK);
+        float hit=sg_echo.return_gain[BR_BLOCK/8-1];
+        assert(hit>.25f && hit<.85f && hit<sg_echo.return_gain[0]);
+        /* A nonzero offset in the stereo path must use the gain of
+         * that group of samples, and preserve the stereo difference. */
+        int32_t in[8]={0}, left[8]={0}, right[8]={0}, wet[8][2]={{0}};
+        wet[0][0]=16000; wet[0][1]=16000;
+        br_gd_mix(in,left,right,wet,8,32767,BR_BLOCK-8);
+        assert(left[0]==(int32_t)(6000*hit) && right[0]==(int32_t)(2000*hit));
+        memset(a,0,sizeof a);
+        for(unsigned k=0;k<48;k++) sg_echo_follow(scene,a,BR_BLOCK);
+        assert(sg_echo.return_gain[BR_BLOCK/8-1]>.97f);
+        memset(&sg_trem,0,sizeof sg_trem);
+        int stereo=0, changed=0;
+        for(unsigned j=0;j<60;j++) {
+            for(unsigned i=0;i<BR_BLOCK;i++) a[i]=b[i]=(i&1?3000:1000);
+            sg_room_motion(scene,120,a,b,BR_BLOCK);
+            for(unsigned i=0;i<BR_BLOCK;i++) {
+                stereo+=abs(a[i]-b[i])>18;
+                changed+=abs(a[i]-(i&1?3000:1000))>20;
+                assert(abs(a[i])<3900 && abs(b[i])<3900);
+            }
+        }
+        if(scene==SG_SURF) assert(!stereo && !changed);
+        else assert(stereo>500 && changed>500);
+        if(scene==SG_TRAIN) {
+            /* The synced pulse stays on tempo. */
+            memset(&sg_trem,0,sizeof sg_trem);
+            sg_room_motion(scene,60,a,b,BR_BLOCK);
+            unsigned phase=sg_trem.phase;
+            sg_room_motion(scene,120,a,b,BR_BLOCK);
+            assert(abs((int)sg_trem.phase-3*(int)phase)<=BR_BLOCK);
+        }
+    }
+    memset(&sg_echo,0,sizeof sg_echo);
+    memset(&sg_trem,0,sizeof sg_trem);
+}
+
 int main(void)
 {
     memset(host_project_flash,0xff,sizeof host_project_flash);
     memset(sg_flash,0xff,sizeof sg_flash);
     check_bus_center();
+    check_moth_effects();
+    for(unsigned scene=0;scene<4;scene++)
+        if(scene!=SG_SURF) for(unsigned pickup=0;pickup<2;pickup++) check_room_turn(scene,pickup);
     assert(host_init_resources());br_app_init();run(4);
     check_shape();check_output();check_receive();check_gate_edges();check_keys_chord();
     return 0;

@@ -246,8 +246,7 @@ static unsigned sg_display_read(unsigned index,uint8_t *out)
             result=sg_amb.level | (sg_amb.air<<8) | (sg_amb.weight<<16) |
                    (sg_amb_run.active<<24) | ((sg_amb.phase==SG_AMB_COUNT)<<25) | (sg_amb_status()<<28);
 #ifdef FM1_DEVICE
-            /* An audition can have four active parts and silence at
-             * the USB tap when the physical MASTER is at its stop. */
+            /* MASTER at its stop silences only the local outputs. */
             if(!master_q12)result|=1u<<26;
 #endif
             break;
@@ -463,7 +462,7 @@ static void sa_guide(void)
         {"SELECT","CHARACTER ON HOME"},{"FX SELECT","FILTER"},{"SEL SELECT","INSTRUMENT LEVEL"},
         {"HOME 1-4","BPM RHYTHM DRIFT FEELING"},{"FX 1-4","ECHO REVERB DRIVE AMBIANCE"},
         {"SEL 1-4","BASS KEYS LEAD KIT"},{"LFO","PULSE"},{"GLO","MIDI"},
-        {"ENV","PLACES"},{"EDIT","SCALE / HOLD TO RESET"},
+        {"ENV","PLACES"},{"EDIT","SCALE / HOLD RESET NOTES"},
         {"WHITE KEYS","PLAY / ADD"},{"BLACK KEYS","MUTES / FX"},{"OCT - +","OCTAVE"},
         {"PLAY","START / STOP"},{"SAVE","LOCK / UNLOCK"},{"SEQ","ROLL / HOLD TO CLEAR"},
         {"ARP","UNDO LAST PLAY"},{"REC","FREEZE / LIVE"}

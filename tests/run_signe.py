@@ -31,24 +31,12 @@ subprocess.run(['cc', '-std=c11', '-O2', '-Ifirmware/hal', '-Ifirmware/src', '-I
 subprocess.run([str(out/'test_signe_uac')], cwd=ROOT, check=True)
 if not args.reuse_dsp:
     subprocess.run(['sh', 'tools/build_plaits_host.sh'], cwd=ROOT, check=True)
-objects = sorted((ROOT / 'build/host/plaits_reference').glob('*.o'))
-# The two engines outside Local that address the entire wave bank
-# directly are absent from its engine registry. Use the device decoder.
-objects = [p for p in objects if not p.name.endswith(
-    ('_engine_chord_engine.cc.o', '_engine2_wave_terrain_engine.cc.o'))]
-for rel in ('dsp/voice.cc', 'dsp/engine/speech_engine.cc',
-            'dsp/engine/wavetable_engine.cc', 'dsp/engine2/six_op_engine.cc',
-            'resources.cc'):
-    source = ROOT / 'firmware/plaits/upstream/plaits' / rel
-    name = 'plaits_upstream_plaits_' + rel.replace('/', '_') + '.o'
-    obj = out / name
-    subprocess.run(['c++', '-std=c++14', '-O2', '-DTEST', '-ffp-contract=off',
-                    '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics',
-                    '-Dstmlib=plaits_stmlib', '-DPLAITS_SIGNE_VOICES=1', '-DPLAITS_SIGNE_WAVES=1',
-                    '-Ifirmware/plaits', '-Ifirmware/src', '-Ifirmware/plaits/upstream',
-                    '-c', str(source), '-o', str(obj)],
-                   cwd=ROOT, check=True)
-    objects = [obj if other.name == name else other for other in objects]
+from signe.local_dsp import local_dsp
+objects, dsp_flags = local_dsp(ROOT, out)
+for name in ('test_plaits_compact_state', 'test_signe_engines'):
+    subprocess.run(['c++', *dsp_flags, 'tests/' + name + '.cc', *map(str, objects),
+                    '-o', str(out/name)], cwd=ROOT, check=True)
+    subprocess.run([str(out/name)], cwd=ROOT, check=True)
 flags = [*FLAGS, '-DFM1_DEVELOPMENT_DIAGNOSTICS=1']
 subprocess.run(['cc', *flags, '-c', 'firmware/src/audio_fixed8_plan_unit.c',
                 '-o', str(out/'planner.o')], cwd=ROOT, check=True)

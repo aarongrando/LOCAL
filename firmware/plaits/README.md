@@ -4,69 +4,174 @@ The 24 Plaits engines and stmlib by Emilie Gillet, adapted for the pi32v2
 processor in the FM-1 and SMK-37 Pro. The C interface handles voice state,
 integer controls, resampling and 16-bit audio.
 
-[Performance](#performance-on-the-unit) · [Sound](#sound) · [Firmware integration](#using-it-in-a-firmware) · [Licence](#licence)
+[Performance](#performance-on-the-unit) · [By model](#per-engine) · [Engines alone](#engines-on-their-own) · [Sound](#sound) · [Firmware integration](#using-it-in-a-firmware) · [Licence](#licence)
 
 ## Performance on the unit
 
-At **396 MHz** on the FM-1, JamesOS Plaits uses **41.00% less render time**
-than original Plaits 1.2 with the controls moving and **51.46% less** with
-them held. Both figures include OUT and AUX across all 24 engines.
+On the M-VAVE FM-1, a complete voice uses **62.10% less render time** on
+average than Mutable Instruments Plaits 1.2. The cost fell from 924.06 to
+350.18 cycles per sample. At 44.1 kHz, one voice uses **3.90% of a 396 MHz
+core**, down from 10.29%.
 
-### Render time across all 24 engines
+With the same clock, inputs and random seed, **all 24 models matched
+Plaits 1.2 bit for bit** on raw OUT, raw AUX and the 16-bit voice.
+The one intentional difference is a [click fix](#sound) in the
+first 12 frames when returning to a six-operator FM bank.
 
-Both versions run at **396 MHz** with a **44.1 kHz** sample rate. Each total
-is the sum of 24 engine times in **µs per output sample**. Lower is better.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/savings-dark.svg">
+  <img src="charts/savings-light.svg" width="640" alt="Time saved against Mutable Instruments Plaits 1.2. Work began on 14 November at 0%. Estimated whole-voice savings were 8.8% on 18 November, 13.8% on 22 November and 20.4% on 25 November. Whole voices saved 20.0% on 30 November, 46.8% on 13 December, 61.0% on 22 December and 65.5% on 26 December before the sound correction. On 27 December the first bit-identical version saved 59.9%, then 62.1% after optimisation. Engines alone saved 15.7% on 30 November and 51.4% on 26 December. They now save 45.7%. AI model releases include Fable 5.2 with Opus 5.5 and Sonnet 5.5 on Nov 9, GPT-6.2 Astra with GPT-6.1 Terra on Nov 17, GPT-6.3 Astra on Dec 11, Opus 5.6 on Dec 21.">
+</picture>
 
-| Controls | Outputs used | Original Plaits 1.2 · 396 MHz | JamesOS Plaits · 396 MHz | Time saved |
+Speed work began on 14 November 2026. The first jump came overnight on
+17–18 November. Hollow points are estimates from the compiled code.
+Solid points show FM-1 timings. The shaded area expands 27 December to
+show the return to the original sound and the speed gained afterwards.
+
+### Round by round
+
+Each bar shows the change in time saved as a share of the original
+voice’s render time. Restoring the sound cost 5.6 percentage points.
+Optimisation recovered 2.2 points while keeping the samples identical.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/rounds-dark.svg">
+  <img src="charts/rounds-light.svg" width="640" alt="Change in whole-voice savings by round. Nov 18 with GPT-6.2 Astra + GPT-6.1 Terra changed savings by +8.8 percentage points. Nov 22 with Opus 5.5 + Sonnet 5.5 changed savings by +5.0 percentage points. Nov 25 with Fable 5.2 + Opus 5.5 changed savings by +6.1 percentage points. Dec 12–13 with GPT-6.3 Astra changed savings by +26.9 percentage points. Dec 22 with Opus 5.6 changed savings by +14.2 percentage points. Dec 26 with GPT-6.3 Astra + Opus 5.6 changed savings by +4.5 percentage points. Dec 27 · Match Plaits with GPT-6.3 Astra + Opus 5.6 changed savings by −5.6 percentage points. Dec 27 · Optimise with GPT-6.3 Astra + Opus 5.6 changed savings by +2.2 percentage points. Overall, the voice saves 62.1%, from 924 to 350 cycles per sample.">
+</picture>
+
+The November steps are estimates anchored to the 30 November timing.
+The GPT model names through 13 December are from memory. Figures are
+rounded after calculating each change.
+
+### Complete voices
+
+A complete voice includes the engine, envelopes, low-pass gate, limiter,
+output mix and 16-bit conversion. The tables show **microseconds per
+sample** at 396 MHz and 44.1 kHz. Lower is better.
+
+| Controls | Outputs used | Original Plaits 1.2 | JamesOS Plaits | Time saved |
 | --- | --- | ---: | ---: | ---: |
-| Swept | Both | 46.250 | **27.287** | 41.00% |
-| Swept | Main only | 46.236 | **22.874** | 50.53% |
-| Held | Both | 45.341 | **22.009** | 51.46% |
-| Held | Main only | 45.356 | **18.346** | 59.55% |
+| Swept | OUT + AUX | 2.363 | 0.981 | **58.5%** |
+| Swept | OUT only | 2.331 | 0.956 | **59.0%** |
+| Held | OUT + AUX | 2.336 | 0.813 | **65.2%** |
+| Held | OUT only | 2.304 | 0.788 | **65.8%** |
+| **All settings** | | **2.333** | **0.884** | **62.1%** |
 
-Original Plaits always computes both signals. When a voice uses only OUT,
-JamesOS can skip work specific to AUX. These figures cover synthesis.
-Voice allocation, resampling, mixing and effects also take processor time.
+OUT and AUX keep advancing at both ends of OSC MIX. With OUT alone,
+the voice skips the final mix while keeping AUX ready to fade back in.
 
 ### Per engine
 
-Render time saved by JamesOS compared with original Plaits 1.2 at 396 MHz.
-[Download the times for both versions in ns per sample](benchmarks.csv).
+Each pair of bars shows the time for a complete voice, averaged over
+the four settings. The percentage is the time saved.
 
-| Engine | Swept · both | Swept · main only | Held · both | Held · main only |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/engines-dark.svg">
+  <img src="charts/engines-light.svg" width="640" alt="Whole-voice time saved by model. Filter Noise 84.1%, Dual Wave 75.0%, Chip Chord 74.7%, Phase Distortion 71.9%, Formant 69.4%, Harmonic 66.4%, Hi-hat 64.8%, Analog VCF 63.9%, String Machine 63.0%, String 62.5%, Wave Terrain 62.3%, Speech 62.2%, Chords 60.6%, FM Bank 2 60.4%, Snare 59.7%, FM Bank 1 59.6%, Wavefolder 58.6%, FM Bank 3 58.6%, Wavetable 57.9%, 2-op FM 57.1%, Grain Cloud 55.0%, Particles 53.9%, Kick 52.9%, Modal 41.3%.">
+</picture>
+
+JamesOS took less time in **all 96 settings**. The table shows the
+saving for each combination.
+
+| Engine | Swept · OUT + AUX | Swept · OUT only | Held · OUT + AUX | Held · OUT only |
 | --- | ---: | ---: | ---: | ---: |
-| Analog VCF | 38.1% | 38.1% | 54.5% | 54.5% |
-| Phase Distortion | 51.2% | 68.3% | 61.7% | 74.7% |
-| FM Bank 1 | 42.4% | 42.4% | 41.6% | 41.6% |
-| FM Bank 2 | 42.9% | 42.9% | 44.0% | 44.0% |
-| FM Bank 3 | 40.0% | 40.0% | 43.8% | 43.7% |
-| Wave Terrain | 45.3% | 50.1% | 49.8% | 55.0% |
-| String Machine | 41.9% | 45.4% | 66.3% | 66.1% |
-| Chip Chord | 39.9% | 61.9% | 43.5% | 65.6% |
-| Dual Wave | 45.5% | 70.5% | 65.1% | 79.4% |
-| Wavefolder | 27.2% | 50.5% | 29.7% | 52.5% |
-| 2-op FM | 41.4% | 56.3% | 43.8% | 58.2% |
-| Formant | 31.3% | 65.8% | 55.0% | 75.8% |
-| Harmonic | 45.1% | 53.0% | 64.7% | 71.9% |
-| Wavetable | 23.1% | 23.0% | 42.8% | 42.7% |
-| Chords | 29.0% | 28.9% | 54.1% | 54.2% |
-| Speech | 47.0% | 47.0% | 19.2% | 19.2% |
-| Grain Cloud | 35.9% | 43.3% | 37.5% | 44.9% |
-| Filter Noise | 67.6% | 67.7% | 84.3% | 84.3% |
-| Particles | 48.9% | 48.9% | 48.8% | 48.8% |
-| String | 44.0% | 44.0% | 55.3% | 55.3% |
-| Modal | 30.7% | 30.7% | 52.5% | 52.5% |
-| Kick | 23.0% | 62.4% | 23.0% | 62.1% |
-| Snare | 42.5% | 67.3% | 49.4% | 71.2% |
-| Hi-hat | 38.9% | 72.3% | 42.7% | 74.5% |
+| Analog VCF | 60.1% | 60.7% | 67.1% | 67.8% |
+| Phase Distortion | 69.3% | 69.8% | 74.0% | 74.7% |
+| FM Bank 1 | 59.7% | 59.6% | 59.5% | 59.3% |
+| FM Bank 2 | 60.2% | 60.0% | 60.8% | 60.7% |
+| FM Bank 3 | 56.6% | 56.4% | 60.7% | 60.6% |
+| Wave Terrain | 60.3% | 60.9% | 63.8% | 64.5% |
+| String Machine | 56.8% | 57.1% | 68.9% | 69.5% |
+| Chip Chord | 72.6% | 75.2% | 74.3% | 77.0% |
+| Dual Wave | 69.3% | 70.0% | 80.1% | 80.9% |
+| Wavefolder | 57.0% | 57.7% | 59.5% | 60.3% |
+| 2-op FM | 55.0% | 55.4% | 58.7% | 59.2% |
+| Formant | 67.7% | 68.3% | 70.5% | 71.2% |
+| Harmonic | 59.6% | 60.0% | 72.8% | 73.3% |
+| Wavetable | 43.3% | 43.5% | 72.1% | 72.9% |
+| Chords | 44.2% | 44.4% | 74.9% | 75.6% |
+| Speech | 63.1% | 64.1% | 58.1% | 60.8% |
+| Grain Cloud | 51.4% | 51.7% | 58.1% | 58.6% |
+| Filter Noise | 82.7% | 83.4% | 84.8% | 85.4% |
+| Particles | 53.5% | 53.9% | 54.0% | 54.4% |
+| String | 56.7% | 57.5% | 67.4% | 68.3% |
+| Modal | 38.6% | 39.0% | 43.5% | 44.0% |
+| Kick | 52.1% | 53.0% | 52.8% | 53.8% |
+| Snare | 58.1% | 59.0% | 60.3% | 61.2% |
+| Hi-hat | 62.2% | 63.2% | 66.4% | 67.5% |
+
+[Download the 96 complete-voice timings](voice-benchmarks.csv).
+
+### Engines on their own
+
+These figures cover just the engine’s 12-frame render calls, before
+the voice applies envelopes, the low-pass gate, limiting and mixing.
+
+The engines alone used **45.73% less time** on average across the same 96 settings.
+JamesOS was faster in **all 96 settings**.
+
+| Controls | Outputs used | Original Plaits 1.2 | JamesOS Plaits | Time saved |
+| --- | --- | ---: | ---: | ---: |
+| Swept | OUT + AUX | 1.927 | 1.207 | **37.4%** |
+| Swept | OUT only | 1.926 | 1.204 | **37.5%** |
+| Held | OUT + AUX | 1.889 | 0.867 | **54.1%** |
+| Held | OUT only | 1.890 | 0.865 | **54.2%** |
+| **All settings** | | **1.908** | **1.036** | **45.7%** |
+
+With OUT only, Harmonic used **41.0% less time** with swept controls and
+**71.5% less** with held controls. When OUT and AUX have separate
+buffers, the [oscillator](upstream/plaits/dsp/oscillator/harmonic_oscillator.h)
+renders each 12-frame block in pairs even if the caller reads only OUT.
+
+[Download the 96 engine timings](benchmarks.csv).
+
+### What the figures cover
+
+Both implementations play the same notes with the same controls.
+**Held** fixes the pitch at MIDI note 48 and sets Harmonics, Timbre and
+Morph halfway up. **Swept** moves the pitch between notes 36 and 84
+while varying all three controls. Wavetable uses a narrower sweep on
+both sides. Each model and setting carries equal weight. Savings compare
+the mean render times before rounding.
+
+Complete voices render 256-frame requests. OUT + AUX mixes the two signals
+equally into one channel. OUT only uses the main signal. Plaits 1.2 renders
+in 12-frame blocks. JamesOS can group work across several blocks while
+preserving the same 12-frame control timing. This lets a complete voice
+use less time per sample than calling the engine alone every 12 frames.
+
+Both CSV files give times in nanoseconds per sample. The voice file also
+gives cycles per sample. Its `jamesos_max_tile_us` column records the longest
+64-frame interval in microseconds. The first of four intervals includes
+rendering the full 256-frame request.
+
+The original uses `-O2` with floating-point contraction disabled.
+JamesOS uses its [FM-1 compiler settings](build/pi32v2.json).
+The savings include both code and compiler optimisations.
 
 ## Sound
 
-JamesOS uses 24-sample chunks for Harmonic and Modal. Their waveforms
-can differ from official Plaits, especially when the controls move. If you
-need close agreement with the original, start with those two engines.
-The [waveform comparison with official Plaits](https://github.com/aarongrando/jamesos-plaits/blob/b18ebb2646a200a75f39ee1b0c7b5fecd0066d78/README.md#sound)
-describes the differences in the earlier JamesOS package.
+**Bit-identical** means every bit of each raw floating-point OUT and AUX
+sample matches, including the sign of zero, and every 16-bit voice sample
+matches. There is no rounding allowance. The reference is
+[Mutable Instruments Plaits 1.2](https://github.com/pichenettes/eurorack/tree/f4cfa7697095a28d292bff758beb51deb49b5a86/plaits)
+with [stmlib](https://github.com/pichenettes/stmlib/tree/e3bd7c9cc00e4364166f9905c0509b6ffd0535ec).
+
+The clock, controls, trigger timing and random seed must agree. The FM-1
+runs at 44.1 kHz. The same match holds with both sides at the module’s
+nominal 48 kHz rate and 47,872.34 Hz tuning correction. The
+[clock settings](tools/compare_original.py) apply to both implementations.
+
+Harmonic and Modal follow the original 12-frame control timing. If you
+turn OSC MIX all the way to one side and back, the oscillators and
+filters on the other side have kept their place.
+
+**Six-operator FM switching** is the one exception. The three banks share
+one engine. In the original, another model can overwrite the 12 samples
+FM has queued, causing a click when you return. JamesOS preserves them.
+Only those first 12 frames can differ when you return from a model
+outside the three banks. With that block preserved on both sides, the
+switches match bit for bit too.
 
 ## Using it in a firmware
 
@@ -101,17 +206,25 @@ the drum and modal engines through their C++ headers.
    For example, with `additive_engine.s` in the object directory, run
    `python3 build/r3_schedule.py /path/to/llvm/bin additive_engine.o additive_engine`.
    The script uses pi32v2 LLVM's Clang and llvm-objdump, checks instruction
-   dependencies and replaces the object in place. Leave Python assertions
-   enabled. Skip this step for other architectures.
+   dependencies and replaces the object in place. Its last pass,
+   [r3_order.py](build/r3_order.py), compiles a small search helper with the
+   C compiler of the build machine (`cc`, or the one named in `HOST_CC`).
+   Leave Python assertions enabled. Skip this step for other architectures.
 6. After clearing the audio pool, call `fm1_plaits_waves_init(&crc)` once
    with a `uint32_t crc` before starting audio. A zero return indicates
    failure. Use [the C interface](plaits_c_api.h) to initialise each voice,
    start a note and render audio.
 
-To compare the default DSP settings with a JamesOS checkout, run
-`JAMESOS_ROOT=/path/to/JamesOS python3 tools/test_pi32v2.py`. When Plaits
-is mounted at `firmware/plaits`, the comparison finds JamesOS automatically.
-It reads the firmware's build script and needs no cross-compiler.
+On R3, place the eight FM operator callbacks and the two feedback loops
+(`RenderLoop<2>` and `RenderLoop<3>`) in audio RAM. Their definitions are in
+[operator.h](upstream/plaits/dsp/fm/operator.h). Include `.pool*` in the audio
+pool and keep `.pool.fm1_sine_pairs` aligned to 4,096 bytes. The FM-1 profile
+uses the space before that boundary for `.pool.fm1_linear`. Initialise these
+tables with the other wave data before audio starts.
+
+When calling the C++ engines directly, supply both output buffers even if
+you only read one. On other processors, disable floating-point contraction
+and reassociation to preserve the original rounding order.
 
 On FM-1 and SMK-37 Pro, `FM1_SIX_OP_PACK_BANKS=1` stores the 96 six-operator factory
 patches in three indexed banks and expands each patch when first selected.

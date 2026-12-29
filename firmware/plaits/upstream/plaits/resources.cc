@@ -32,6 +32,9 @@
 
 #include "plaits/resources.h"
 #include "plaits_host.h"
+#if FM1_PLAITS_EXPAND_PITCH_AND_SHAPE
+#include "stmlib/dsp/units.h"
+#endif
 /* (the fast-constant and Braids wavetable hooks come from the port header) */
 #if FM1_PLAITS_PACK_SINE
 #include <string.h>
@@ -44,6 +47,23 @@
 #endif
 
 namespace plaits {
+
+#if FM1_PLAITS_EXPAND_PITCH_AND_SHAPE
+// Use the padding before the 4096-byte boundary of the sine table.
+#if defined(FM1_DEVICE)
+__attribute__((section(".pool.fm1_linear"), aligned(4)))
+#endif
+int16_t lut_ws_linear[257];
+#endif
+
+#if FM1_PLAITS_SINE_PAIRS
+// R3 selects a pair by replacing address bits 3 to 11. Allocate the
+// aligned array before the large wave bank to keep padding out of the pool.
+#if defined(FM1_DEVICE)
+__attribute__((section(".pool.fm1_sine_pairs")))
+#endif
+__attribute__((aligned(4096))) float fm1_sine_pairs[1024];
+#endif
 
 #if FM1_PLAITS_PACK_SYX
 #if defined(FM1_DEVICE) && FM1_PLAITS_SYX_DECODE_TO_BSS
@@ -77,16 +97,28 @@ uint8_t fm1_syx_bank_2_storage[SYX_BANK_2_SIZE]
 #elif FM1_SIX_OP_PACK_BANKS
 #include "plaits/syx_patches.inc"
 
-// Only immutable factory records reach this decoder. Each offset addresses
-// one complete patch. Every group contains a mask and at most eight literals.
+// Only immutable factory records reach this decoder. Each entry starts
+// on a byte boundary and has one byte of lookahead, even at the bank end.
 void DecodeFactoryPatch(const uint8_t* bank, int index, uint8_t* syx) {
   const uint8_t* entry = bank + 2 * index;
   const uint8_t* data = bank + (entry[0] | (entry[1] << 8));
   static_assert(sizeof(syx_defaults) == 128, "DX7 bulk patch size");
-  for (size_t i = 0; i < sizeof(syx_defaults); i += 8) {
-    uint8_t mask = *data++;
-    for (size_t j = i; j < i + 8; ++j, mask >>= 1) {
-      syx[j] = (mask & 1) ? *data++ : syx_defaults[j];
+  uint32_t bit = 0;
+  for (size_t i = 0; i < sizeof(syx_defaults); ++i) {
+    const uint8_t* p = data + (bit >> 3);
+    const uint32_t code = ((p[0] << 8 | p[1]) >> (7 - (bit & 7))) & 511;
+    if (code < 256) {
+      syx[i] = syx_defaults[i];
+      bit += 1;
+    } else if (code < 448) {
+      syx[i] = (code - 256) >> 1;
+      bit += 8;
+    } else if (code < 480) {
+      syx[i] = code - 448 + 96;
+      bit += 9;
+    } else {
+      syx[i] = syx[i - 17];  // Same field in the previous operator.
+      bit += 4;
     }
   }
 }
@@ -3712,7 +3744,9 @@ const float lut_svf_shift[] = {
    9.996083544e-01,  9.996303357e-01,  9.996510834e-01,  9.996706665e-01,
    9.996891506e-01,  9.997065972e-01,  9.997230647e-01,  9.997386078e-01,
    9.997532786e-01,  9.997671260e-01,  9.997801962e-01,  9.997925329e-01,
-   9.998041771e-01,  9.998151678e-01,  9.998255416e-01,  9.998353332e-01,
+   9.998041771e-01,  9.998151678e-01,
+#if !FM1_PLAITS_EXPAND_PITCH_AND_SHAPE
+   9.998255416e-01,  9.998353332e-01,
    9.998445753e-01,  9.998532986e-01,  9.998615323e-01,  9.998693039e-01,
    9.998766393e-01,  9.998835630e-01,  9.998900981e-01,  9.998962664e-01,
    9.999020885e-01,  9.999075839e-01,  9.999127708e-01,  9.999176666e-01,
@@ -3745,7 +3779,10 @@ const float lut_svf_shift[] = {
    9.999998088e-01,  9.999998195e-01,  9.999998296e-01,  9.999998392e-01,
    9.999998482e-01,  9.999998567e-01,  9.999998648e-01,  9.999998724e-01,
    9.999998795e-01,
+#endif
 };
+static_assert(sizeof(lut_svf_shift) / sizeof(float) == LUT_SVF_SHIFT_SIZE,
+              "String compensation table size");
 const float lut_4x_downsampler_fir[] = {
    2.442415000e-02,  9.297315000e-02,  1.671293800e-01,  2.154733200e-01,
 };
@@ -3895,6 +3932,7 @@ const int16_t lut_ws_inverse_sin[] = {
    29060,  29561,  30153,  30921,
    32767,
 };
+#if !FM1_PLAITS_EXPAND_PITCH_AND_SHAPE
 const int16_t lut_ws_linear[] = {
   -32767, -32511, -32255, -31999,
   -31743, -31487, -31231, -30975,
@@ -3962,6 +4000,7 @@ const int16_t lut_ws_linear[] = {
    31743,  31999,  32255,  32511,
    32767,
 };
+#endif
 const int16_t lut_ws_bump[] = {
        0,    -36,   -150,   -348,
     -636,  -1017,  -1496,  -2074,
@@ -4283,23 +4322,26 @@ const int8_t* const lookup_table_i8_table[] = {
 #if PLAITS_SIGNE_WAVES
 #include "plaits/signe_waves.inc"
 
-// Read exactly one wave, including its four interpolation guards. Eight
-// groups of 16 differences have integral word lengths. No byte-addressed
+// Read exactly one wave, including its four interpolation guards. Four
+// or eight groups of 16 differences occupy whole words. No byte-addressed
 // or unaligned input, division, or scratch owned by the other audio core.
 bool UnpackWave(unsigned wave, int16_t* out) {
   if (wave >= 192) return false;
   // Logical waves can share a slot. Validate both levels at boot.
   wave = wave_slots[wave];
   if (wave + 1 >= sizeof(wave_offsets) / sizeof(*wave_offsets)) return false;
-  unsigned start = wave_offsets[wave], end = wave_offsets[wave + 1];
-  if (end > sizeof(wave_data) / sizeof(*wave_data) || start + 8 > end)
-    return false;
+  const unsigned entry = wave_offsets[wave];
+  const unsigned start = entry & 0x7fff, end = wave_offsets[wave + 1] & 0x7fff;
+  const unsigned groups = (entry & 0x8000) ? 4 : 8;
+  if (end > sizeof(wave_data) / sizeof(*wave_data) ||
+      start + 4 + groups / 2 > end) return false;
+  int16_t* const base = out;
   const uint16_t* src = wave_data + start;
   for (int i = 0; i < 4; ++i) *out++ = *src++;
   const uint16_t* widths = src;
-  src += 4;
+  src += groups / 2;
   uint32_t x = out[-1], d = x - out[-2], dd = d - (out[-2] - out[-3]);
-  for (unsigned j = 0; j < 8; ++j) {
+  for (unsigned j = 0; j < groups; ++j) {
     unsigned bits = (widths[j >> 1] >> ((j & 1) * 8)) & 255;
     if (bits - 1 >= 16 || bits > unsigned(wave_data + end - src)) return false;
     uint32_t word = 0, available = 0;
@@ -4317,6 +4359,9 @@ bool UnpackWave(unsigned wave, int16_t* out) {
       available -= bits;
     }
   }
+  if (groups == 4) {
+    for (int k = 68; k < 132; ++k) base[k] = base[135 - k];
+  }
   return src == wave_data + end;
 }
 #elif FM1_PLAITS_PACK_WAVES
@@ -4324,21 +4369,6 @@ int16_t wav_integrated_waves[FM1_PLAITS_WAVE_SAMPLE_COUNT]
     FM1_PLAITS_WAVE_POOL_ATTR;
 #include "plaits/wav_integrated_waves_packed.inc"
 
-#if !FM1_PLAITS_WAVES_STACK_SCRATCH
-#if FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS
-#if defined(FM1_PATTERN_DEVICE) && FM1_PATTERN_DEVICE
-extern "C" uint8_t br_ps_target_arena[];
-#define fm1_waves_delta_scratch br_ps_target_arena
-static_assert(FM1_PLAITS_WAVES_MAX_DELTA_BYTES <= 7756u, "boot workspace too small");
-#else
-static uint8_t fm1_waves_delta_scratch[FM1_PLAITS_WAVES_MAX_DELTA_BYTES]
-    __attribute__((aligned(4), used));
-#endif
-#else
-static uint8_t fm1_waves_delta_scratch[FM1_PLAITS_WAVES_MAX_DELTA_BYTES]
-    FM1_PLAITS_WAVE_POOL_ATTR;
-#endif
-#endif
 #else
 const int16_t wav_integrated_waves[] FM1_FAST_CONST = {
   -20556, -20706, -20806, -20857,
@@ -10692,55 +10722,69 @@ static_assert(sizeof(float) == sizeof(uint32_t) &&
                   __FLT_RADIX__ == 2 && __FLT_MANT_DIG__ == 24 &&
                   __FLT_MAX_EXP__ == 128,
               "sine pack requires IEEE-754 float32");
-static_assert(LUT_SINE_SIZE == 641, "sine pack payload is for 641 samples");
+static_assert(LUT_SINE_SIZE == 641, "one sine period and a quarter-wave guard");
 
 #if FM1_SIX_OP_SINE_SLOPE_TABLE
 #if FM1_SIX_OP_SINE_SLOPE_TEST
 uint32_t fm1_sine_slopes_test_enabled = 1u;
 #endif
-#if defined(FM1_DEVICE)
+#if FM1_PLAITS_SINE_PAIRS
+#if !PLAITS_SIGNE_VOICES
+// The two boards have different amounts free in the general RAM and
+// buffer pool. Both calculate the exact same coefficients once at boot.
+#if defined(BR_PRODUCT_SMK37) && BR_PRODUCT_SMK37
+FoldPair fold_main[513];
+#else
+FoldPair fold_main[513] FM1_PLAITS_WAVE_POOL_ATTR;
+#endif
+float fold_b[513] FM1_PLAITS_WAVE_POOL_ATTR;
+float fold_a[258];
+// The doubled Hermite coefficients used by FoldHermite. Keep the
+// subtraction and addition order even under the device's FP settings.
+static FM1_PLAITS_RESOURCE_INIT_ATTR FoldPair FoldCoefficients(
+    const float* table) {
+#pragma clang fp reassociate(off)
+  const float x0 = table[1];
+  const float v = 2.0f * (x0 - table[2]);
+  const float c = table[2] - table[0];
+  const float w = c + v;
+  const float a = w + v + (table[3] - x0);
+  return {a, w + a};
+}
+#endif
+#elif defined(FM1_DEVICE)
 float fm1_sine_slopes[512] __attribute__((section(".bss.fm1_sine_slopes"), aligned(4), used));
 #else
 float fm1_sine_slopes[512];
 #endif
-// The low 23 phase bits are shifted left by nine before conversion to
-// float. Move the exact power-of-two normalization to table setup. Both
-// the differences and the scaled differences are normal or zero.
-static FM1_PLAITS_RESOURCE_INIT_ATTR void fm1_lut_sine_slopes_init() {
-  for (uint32_t i = 0u; i < 512u; ++i) {
-    fm1_sine_slopes[i] = lut_sine[i + 1u] - lut_sine[i];
-#if FM1_PLAITS_SCALE_SINE_SLOPES
-    fm1_sine_slopes[i] *= 1.0f / 4294967296.0f;
-#endif
-  }
-}
-#endif
 
-static FM1_PLAITS_RESOURCE_INIT_ATTR uint32_t fm1_lut_sine_word(
-    uint32_t index) {
-  /* The 641-entry source is one 512-sample cycle plus a 128-sample guard. */
-  const uint32_t phase = index > 512u ? index - 512u : index;
-  uint32_t quarter_index;
-  bool negative = false;
-  if (phase <= 128u) {
-    quarter_index = phase;
-  } else if (phase <= 256u) {
-    quarter_index = 256u - phase;
-  } else if (phase <= 384u) {
-    quarter_index = phase - 256u;
-    negative = true;
-  } else {
-    quarter_index = 512u - phase;
-    negative = true;
+static FM1_PLAITS_RESOURCE_INIT_ATTR void fm1_lut_sine_slopes_init() {
+#if FM1_PLAITS_SINE_PAIRS && !PLAITS_SIGNE_VOICES
+  for (size_t i = 0; i < 513; ++i) {
+    fold_main[i] = FoldCoefficients(lut_fold + i);
+    const FoldPair p = FoldCoefficients(lut_fold_2 + i);
+    // On this table the rounded cubic term is the same at i and 509-i.
+    // Keep the upper half and the three stencils at the right edge.
+    if (i >= 255) fold_a[i - 255] = p.a;
+    fold_b[i] = p.b_neg;
   }
-  uint32_t bits = fm1_lut_sine_quarter_bits[quarter_index];
-  if (negative) bits ^= UINT32_C(0x80000000);
-  if (index == fm1_lut_sine_correction_indices[0])
-    bits = fm1_lut_sine_correction_bits[0];
-  else if (index == fm1_lut_sine_correction_indices[1])
-    bits = fm1_lut_sine_correction_bits[1];
-  return bits;
+#endif
+  // The low 23 phase bits are shifted left by nine before conversion to
+  // float. The differences and their scaled values are normal or zero.
+  for (uint32_t i = 0u; i < 512u; ++i) {
+    float step = lut_sine[i + 1u] - lut_sine[i];
+#if FM1_PLAITS_SCALE_SINE_SLOPES
+    step *= 1.0f / 4294967296.0f;
+#endif
+#if FM1_PLAITS_SINE_PAIRS
+    fm1_sine_pairs[2 * i] = lut_sine[i];
+    fm1_sine_pairs[2 * i + 1] = step;
+#else
+    fm1_sine_slopes[i] = step;
+#endif
+  }
 }
+#endif
 
 static FM1_PLAITS_RESOURCE_INIT_ATTR uint32_t fm1_lut_sine_crc_word(
     uint32_t crc, uint32_t bits) {
@@ -10753,10 +10797,37 @@ static FM1_PLAITS_RESOURCE_INIT_ATTR uint32_t fm1_lut_sine_crc_word(
 }
 
 static FM1_PLAITS_RESOURCE_INIT_ATTR bool fm1_lut_sine_init() {
+  // For t = pi/256 the second difference of sin(i*t) is
+  // -4*sin(t/2)^2 * sin(i*t). Accumulate the first quadrant in Q43.
+  // Taking the Q31 sample times the Q44 coefficient and shifting by 32
+  // gives the Q43 correction. The resulting floats match all 129 words.
+  constexpr uint64_t kFirst = 107941592287ull;  // round(sin(t) * 2^43)
+  constexpr uint32_t kCurvature = 2649318509u;  // round(4*sin(t/2)^2 * 2^44)
+  float* const sine = fm1_lut_sine_storage;
+  uint64_t difference = kFirst;
+  uint64_t value = 0;
+  uint32_t sample = 0;
+  sine[0] = 0.0f;
+  for (uint32_t i = 1; i <= 128; ++i) {
+    const uint64_t product = static_cast<uint64_t>(kCurvature) * sample;
+    difference -= (product + 0x80000000u) >> 32;
+    value += difference;
+    sample = static_cast<uint32_t>((value + 2048u) >> 12);
+    const float y = static_cast<float>(sample) * (1.0f / 2147483648.0f);
+    sine[i] = y;
+    sine[256 - i] = y;
+    sine[512 + i] = y;
+    sine[256 + i] = -y;
+    sine[512 - i] = -y;
+  }
+  for (uint32_t i = 0; i < 2; ++i) {
+    memcpy(&sine[fm1_lut_sine_correction_indices[i]],
+           &fm1_lut_sine_correction_bits[i], sizeof(float));
+  }
   uint32_t crc = 0xffffffffu;
   for (uint32_t i = 0; i < LUT_SINE_SIZE; ++i) {
-    const uint32_t bits = fm1_lut_sine_word(i);
-    memcpy(&fm1_lut_sine_storage[i], &bits, sizeof(bits));
+    uint32_t bits;
+    memcpy(&bits, &sine[i], sizeof(bits));
     crc = fm1_lut_sine_crc_word(crc, bits);
   }
   return (crc ^ 0xffffffffu) == FM1_PLAITS_PACKED_SINE_CRC32;
@@ -10800,11 +10871,134 @@ static FM1_PLAITS_RESOURCE_INIT_ATTR bool fm1_plaits_syx_init() {
 }
 #endif  // FM1_PLAITS_PACK_SYX
 
+#if FM1_PLAITS_PACK_WAVES && !PLAITS_SIGNE_WAVES
+// Most integrated waves are recalculated at boot by integer arithmetic, so
+// they do not depend on the compiler's floating-point settings.
+//
+// Add one sine to a source wave. The pitch counts half cycles per wave.
+static FM1_PLAITS_RESOURCE_INIT_ATTR void AddWaveSine(
+    int64_t* x, uint32_t pitch, uint32_t weight) {
+  for (uint32_t n = 0; n < 128u; ++n) {
+    const int32_t sine = static_cast<int32_t>(
+        lut_sine[(2u * pitch * n) & 511u] * 1073741824.0f);
+    x[n] += (static_cast<int64_t>(sine) * weight) >> 16;
+  }
+}
+
+// A saw has every harmonic k at 1/k (power 1). A triangle has the odd ones
+// at 1/k^2 (power 2), here all with the same sign.
+static FM1_PLAITS_RESOURCE_INIT_ATTR void AddWaveSeries(
+    int64_t* x, uint32_t pitch, uint32_t power, uint32_t weight,
+    uint32_t limit) {
+  for (uint32_t k = 1; pitch * k < limit; k += power) {
+    AddWaveSine(x, pitch * k, (weight << 24) / (power == 2 ? k * k : k));
+  }
+}
+
+static FM1_PLAITS_RESOURCE_INIT_ATTR void AddWaveFormula(
+    int64_t* x, uint32_t row) {
+  static const uint8_t partials[] = {2, 6, 4, 8, 12, 16, 20, 24, 32};
+  const uint8_t* const formula = fm1_waves_formula;
+  const uint32_t group = row >> 3;
+  const uint32_t i = row & 7u;
+  if (group == 6 || group == 7) {
+    uint32_t levels = fm1_waves_drawbars[row - 48u];
+    for (uint32_t k = 0; k < 9; ++k, levels >>= 4) {
+      const uint32_t level = k == 8 ? fm1_waves_top_drawbar[row - 48u]
+                                    : levels & 15u;
+      AddWaveSine(x, partials[k], level << 16);
+    }
+  } else if (group == 8 || group == 9) {
+    // A triangle with a saw on top, then the other way around.
+    const uint32_t power = 10u - group;
+    const uint32_t first = group == 8 ? (i ? 2 : 8) : (i ? 1 : 2);
+    AddWaveSeries(x, 2, power, first, 128);
+    AddWaveSeries(x, formula[48u + i], 3u - power,
+                  group == 9 && i ? 2 : 1, 128);
+  } else if (group < 14) {
+    const uint32_t a = formula[group < 6 ? row : row - 24u];
+    if (group == 5) {
+      for (uint32_t k = a & 15u; k <= (a & 15u) + (a >> 4); ++k) {
+        AddWaveSeries(x, 2 * k, 2, 1, i ? 128 : 100);
+      }
+    } else if (group == 3 || group == 4) {
+      for (uint32_t k = 1; k <= a; ++k) {
+        const uint32_t weight = group == 3 ? 1u : 4u * k - 2u;
+        AddWaveSine(x, 2 * k, weight << 16);
+        if (group == 4) AddWaveSine(x, 8 * k, weight << 15);
+      }
+    } else {
+      for (uint32_t k = 0; k < (group == 2 ? 4u : 1u); ++k) {
+        AddWaveSine(x, a + 4 * k, 0x20000u >> ((k & 1u) | (group != 2)));
+      }
+    }
+  }
+  for (uint32_t n = 0; n < 128u; ++n) {
+    if (group == 11) x[n] *= 128u - n;
+    if (group == 14) x[n] = 1 << 24;
+    if ((group == 10 && ((n + 1u) & 127u) >= formula[72u + i]) ||
+        (group == 14 && ((n + 1u) & 127u) >= formula[80u + i])) x[n] = 0;
+  }
+}
+
+// Test the sign word only: shorter than a 64-bit comparison on both targets.
+static inline bool Negative(int64_t x) {
+  return static_cast<int32_t>(x >> 32) < 0;
+}
+
+static FM1_PLAITS_RESOURCE_INIT_ATTR void CenterWave(int64_t* x) {
+  int64_t sum = 0;
+  for (uint32_t n = 0; n < 128u; ++n) sum += x[n];
+  for (uint32_t n = 0; n < 128u; ++n) x[n] -= sum >> 7;
+}
+
+// Remove the mean of the source wave, scale its peak to 1024, sum it, then
+// center the result and round it.
+static FM1_PLAITS_RESOURCE_INIT_ATTR bool IntegrateWave(
+    int64_t* x, int16_t* out) {
+  CenterWave(x);
+  int64_t peak = 0;
+  int64_t sum = 0;
+  for (uint32_t n = 0; n < 128u; ++n) {
+    const int64_t v = x[n];
+    if (Negative(peak - v)) peak = v;
+    if (Negative(peak + v)) peak = -v;
+    x[n] = sum += v;
+  }
+  CenterWave(x);
+  // Drop the same low bits from numerator and divisor for a 32-bit divide.
+  // A 17-bit divisor and a 15-bit result fit. Truncating the divisor can
+  // only raise the quotient, and by at most one. Check the full product.
+  const int64_t unit = peak * 2;
+  uint32_t high = static_cast<uint32_t>(unit >> 16);
+  if (!high) return false;
+  uint32_t shift = 0;
+  for (; high > 1; high >>= 1) ++shift;
+  const uint32_t divisor = static_cast<uint32_t>(unit >> shift);
+  for (uint32_t n = 0; n < 128u; ++n) {
+    const int64_t v = x[n];
+    // The original rounds one near tie down that the float32 sine table
+    // places just above the middle. Raise the threshold by 1/8192.
+    const int64_t rest = (Negative(v) ? -v : v) * 2048 + peak - (peak >> 12);
+    const uint32_t top =
+        static_cast<uint32_t>(static_cast<uint64_t>(rest) >> shift);
+    int32_t value = static_cast<int32_t>(top / divisor);
+    if (Negative(rest - unit * value)) --value;
+    out[(n + 4u) & 127u] = Negative(v) ? -value : value;
+  }
+  return true;
+}
+#endif  // FM1_PLAITS_PACK_WAVES
+
 }  // namespace plaits
 
 #if FM1_PLAITS_PACK_WAVES
 extern "C" FM1_PLAITS_RESOURCE_INIT_ATTR int fm1_plaits_waves_init(
     uint32_t *crc32_out) {
+#if FM1_PLAITS_PACK_SINE
+  // The recalculated waves read the finished sine table.
+  if (!plaits::fm1_lut_sine_init()) return 0;
+#endif
 #if PLAITS_SIGNE_WAVES
   // Validate all the data at boot with the original sample-by-sample
   // checksum, before the workers can use either this bank or the sine LUT.
@@ -10812,115 +11006,76 @@ extern "C" FM1_PLAITS_RESOURCE_INIT_ATTR int fm1_plaits_waves_init(
   uint32_t crc = 0xffffffffu;
   for (int w = 0; w < 192; ++w) {
     if (!plaits::UnpackWave(w, wave)) return 0;
-    for (int i = 0; i < 132; ++i)
-      crc = fm1_plaits_wavepack::crc32_sample(crc, wave[i]);
+    for (int i = 0; i < 132; ++i) {
+      crc ^= static_cast<uint16_t>(wave[i]);
+      for (unsigned bit = 0; bit < 16; ++bit)
+        crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
   }
   crc ^= 0xffffffffu;
   if (crc32_out) *crc32_out = crc;
   if (crc != 0x281ea4d3u) return 0;
 #else
-#if defined(FM1_PATTERN_DEVICE) && FM1_PATTERN_DEVICE && FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS && !FM1_PLAITS_WAVES_STACK_SCRATCH
-  /* Scratch aliases the pattern bank after boot. Never touch it twice. */
-  static uint8_t scratch_consumed;
-  if (scratch_consumed) return 0;
-  scratch_consumed = 1;
-#endif
-  using fm1_plaits_wavepack::crc32_sample;
-  using fm1_plaits_wavepack::decode_wave_block;
-
-#if FM1_PLAITS_WAVES_STACK_SCRATCH
-  static_assert(FM1_PLAITS_WAVES_MAX_DELTA_BYTES <= 8192u,
-                "wave decoder stack scratch exceeds the bounded boot frame");
-  struct WaveScratchWithCanaries {
-    uint32_t before;
-    uint8_t bytes[FM1_PLAITS_WAVES_MAX_DELTA_BYTES];
-    uint32_t after;
-  } wave_scratch;
-  static_assert(sizeof(WaveScratchWithCanaries) <= 8200u,
-                "wave decoder scratch and canaries exceed the boot bound");
-  wave_scratch.before = 0x46a8d15bu;
-  wave_scratch.after = 0xb9572ea4u;
-  uint8_t *const delta_scratch = wave_scratch.bytes;
-#else
-  uint8_t *const delta_scratch = plaits::fm1_waves_delta_scratch;
-#endif
-
-  uint32_t packed_offset = 0;
-  uint32_t sample_offset = 0;
-  uint32_t crc = 0xffffffffu;
-  bool valid = true;
-  for (uint32_t block = 0; block < FM1_PLAITS_WAVE_BLOCK_COUNT; ++block) {
-    const uint32_t compressed_size = plaits::fm1_waves_block_sizes[block];
-    const uint32_t sample_count =
-        (FM1_PLAITS_WAVES_STORED_SAMPLES - sample_offset < FM1_PLAITS_WAVE_BLOCK_SAMPLES)
-            ? FM1_PLAITS_WAVES_STORED_SAMPLES - sample_offset
-            : FM1_PLAITS_WAVE_BLOCK_SAMPLES;
-    if (compressed_size > FM1_PLAITS_WAVES_PACKED_SIZE - packed_offset ||
-        !decode_wave_block(
-            plaits::fm1_waves_packed + packed_offset, compressed_size,
-            delta_scratch, FM1_PLAITS_WAVES_MAX_DELTA_BYTES,
-            plaits::wav_integrated_waves + sample_offset, sample_count)) {
-      valid = false;
-      break;
-    }
-    packed_offset += compressed_size;
-    sample_offset += sample_count;
-  }
-#if FM1_PLAITS_WAVES_STACK_SCRATCH
-  if (wave_scratch.before != 0x46a8d15bu ||
-      wave_scratch.after != 0xb9572ea4u) {
-    return 0;
-  }
-#endif
-  if (!valid || packed_offset != FM1_PLAITS_WAVES_PACKED_SIZE ||
-      sample_offset != FM1_PLAITS_WAVES_STORED_SAMPLES) {
-    return 0;
-  }
-
-  // Expand in place from the last wave. Every earlier row has at most 128
-  // stored samples and occupies 132 samples after restoring its guards.
-  // The signed offset selects a reflected (+) or inverted reflected (-)
-  // half-wave. A zero offset carries a full period.
-  static_assert(sizeof(plaits::fm1_waves_reflections) * 132u ==
-                FM1_PLAITS_WAVE_SAMPLE_COUNT, "wave reflection table");
-  static_assert(FM1_PLAITS_WAVES_STORED_SAMPLES <= FM1_PLAITS_WAVE_SAMPLE_COUNT,
-                "encoded waves exceed destination");
   int16_t* const waves = plaits::wav_integrated_waves;
-  for (uint32_t row = sizeof(plaits::fm1_waves_reflections); row-- > 0;) {
-    const int key = plaits::fm1_waves_reflections[row];
-    const uint32_t start = key < 0 ? -key : key;
-    const uint32_t count = start ? 64u : 128u;
-    if (start > 64u || sample_offset < count) return 0;
-    sample_offset -= count;
-    if (sample_offset > row * 132u) return 0;
+  // Unpack the stored samples to the start of the bank. Every row made from
+  // them lies behind them, and the last rows are written first.
+  static_assert(FM1_PLAITS_WAVES_STORED_SAMPLES <= 96u * 132u,
+                "stored samples reach the rows made from them");
+  if (!fm1_plaits_wavepack::decode_waves(
+          plaits::fm1_waves_packed, sizeof(plaits::fm1_waves_packed),
+          waves, FM1_PLAITS_WAVES_STORED_SAMPLES)) return 0;
+  for (uint32_t row = FM1_PLAITS_WAVE_SAMPLE_COUNT / 132u; row-- > 0;) {
     int16_t* const dst = waves + row * 132u;
-    for (uint32_t k = count; k-- > 0;) {
-      dst[start + k] = waves[sample_offset + k];
-    }
-    if (start) {
-      for (uint32_t k = 0; k < 64u; ++k) {
-        const int value = dst[start + k];
-        dst[(start - 1u - k) & 127u] = key < 0 ? -value : value;
+    if (row >= 96u && row < 112u) {
+      for (uint32_t k = 0; k < 128u; ++k) {
+        dst[k] = waves[(row - 96u) * 128u + k];
       }
+    } else if (row >= 120u && row < 176u) {
+      // Half a period, mirrored about the gap before sample 4.
+      for (uint32_t k = 0; k < 64u; ++k) {
+        dst[4u + k] = dst[(3u - k) & 127u] =
+            waves[16u * 128u + (row - 120u) * 64u + k];
+      }
+    } else {
+      // Eight 8-bit waves, then four with half the period. Rows 187 and 189
+      // to 191 play the matching long wave twice as fast.
+      const uint32_t i = row & 7u;
+      const int16_t* source = waves + (16u * 128u + 56u * 64u) + i * 128u;
+      uint32_t mask = 127;
+      const uint32_t fast = row >= 184u && ((0xe8u >> i) & 1u);
+      if (row >= 184u && !fast) {
+        source = waves + (24u * 128u + 56u * 64u) + (i - (i > 3u)) * 64u;
+        mask = 63;
+      }
+      int64_t x[128];
+      for (uint32_t k = 0; k < 128u; ++k) {
+        x[k] = row < 176u ? 0 : static_cast<int64_t>(
+            source[(k << fast) & mask]) * (1 << 24);
+      }
+      if (row < 176u) plaits::AddWaveFormula(x, row);
+      if (!plaits::IntegrateWave(x, dst)) return 0;
     }
     for (uint32_t k = 0; k < 4u; ++k) dst[128 + k] = dst[k];
   }
-  if (sample_offset) return 0;
-  for (uint32_t i = 0; i < FM1_PLAITS_WAVE_SAMPLE_COUNT; ++i) {
-    crc = crc32_sample(crc, waves[i]);
-  }
-  crc ^= 0xffffffffu;
+  const uint32_t crc = fm1_plaits_wavepack::wave_crc32(
+      waves, FM1_PLAITS_WAVE_SAMPLE_COUNT);
   if (crc32_out) *crc32_out = crc;
   if (crc != FM1_PLAITS_WAVES_PACKED_CRC32) return 0;
 #endif  // PLAITS_SIGNE_WAVES
+#if FM1_PLAITS_EXPAND_PITCH_AND_SHAPE
+  stmlib::InitPitchRatios();
+  // The linear waveshaper is a signed ramp scaled by 32767. Halfway
+  // values round away from zero, including both quarter points.
+#pragma clang loop unroll(disable)
+  for (int i = -128; i <= 128; ++i) {
+    plaits::lut_ws_linear[i + 128] = i * 256 + (i < -64) - (i > 64);
+  }
+#endif
 #if FM1_PLAITS_PACK_SYX
   if (!plaits::fm1_plaits_syx_init()) return 0;
 #endif
-#if FM1_PLAITS_PACK_SINE
-  if (!plaits::fm1_lut_sine_init()) return 0;
-#if FM1_SIX_OP_SINE_SLOPE_TABLE
+#if FM1_PLAITS_PACK_SINE && FM1_SIX_OP_SINE_SLOPE_TABLE
   plaits::fm1_lut_sine_slopes_init();
-#endif
 #endif
   return 1;
 }

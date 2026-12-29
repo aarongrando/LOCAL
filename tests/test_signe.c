@@ -769,9 +769,17 @@ static void check_lanes(void)
         assert(audible && sg.note[0]==(p?50:38));
         fm1_in.notes=0; play_ms(16); assert(!sg.note[0]);
     }
-    tap(BTN_HOME); host_encoder[ENC_SELECT]=15; play_ms(20);
+    /* The preferred Wire starts below centre. A fast turn catches
+     * the centre detent before the next turn can brighten it. */
+    tap(BTN_HOME);
+    int wire=*sg_shape(0,2);
+    host_encoder[ENC_SELECT]=15; play_ms(20);
+    assert(wire<0 && !*sg_shape(0,2));
+    host_encoder[ENC_SELECT]=15; play_ms(20);
     assert(sg.page==SG_HOME && sg_lane()==2 && *sg_shape(0,2)==15 && sg_filter()==64);
     host_encoder[ENC_SELECT]=-15; play_ms(20);
+    host_encoder[ENC_SELECT]=wire; play_ms(20);
+    assert(*sg_shape(0,2)==wire);
     tap(BTN_HOME); host_encoder[ENC_PRESETS]=1;play_ms(16);
     tap(BTN_PLAY);score_fixture(0);sg_raise_shelf();play_ms(245);
     assert(sg_shelves() && sa.rise==SA_POP);
@@ -925,6 +933,36 @@ static void turn_tone(int d)
     play_ms(30);
     assert(sg_shelves() && sg_lane()==id/3 && sg_instrument()%3==((int)(id%3)+3+d%3)%3 && sg_filter()==filter);
 }
+/* Reaching the bypass or high-pass on a new attack can click while
+ * the previous note is still ringing. Exercise the actual modulation
+ * after each shelf change, including the key tracking on Voice. */
+static void check_tone_attack(unsigned p)
+{
+    const uint8_t air[]={0,sg.space[1],127};
+    unsigned drive=sg.space[2];
+    sg.space[2]=127; sg_mix(); br_snapshot(p);
+    assert(br_cached_sound[p].drive);
+    sg.space[2]=0;
+    for(unsigned i=0;i<3;i++) {
+        sg.space[1]=air[i]; sg_mix(); br_snapshot(p);
+        /* Floor moves its filter with the LFO as well as the attack.
+         * Compare both ends of the envelope at the same LFO phase. */
+        for(unsigned phase=0;phase<4;phase++) {
+            br_mod_state_t m={.note=72,.velocity=110,.phase={phase<<30}};
+            br_sound_t rest,attack;
+            br_fx_config_t fx;
+            int32_t pitch;
+            br_mod_effective(&m,&br_cached_mod[p],&br_cached_sound[p],
+                             &br_cached_fx[p],BR_MOD_Q15,&rest,&fx,&pitch);
+            m.env=BR_MOD_Q15;
+            br_mod_effective(&m,&br_cached_mod[p],&br_cached_sound[p],
+                             &br_cached_fx[p],BR_MOD_Q15,&attack,&fx,&pitch);
+            assert(attack.filter>rest.filter && attack.filter<63);
+            assert(!rest.drive && !attack.drive);
+        }
+    }
+    sg.space[1]=air[1]; sg.space[2]=drive; sg_mix(); br_snapshot(p);
+}
 static void check_tones(void)
 {
     /* A request for an absent model silently plays engine zero.
@@ -973,6 +1011,9 @@ static void check_tones(void)
             sg_state before=sg_user;
             sg_raise_shelf(); play_ms(11);
             assert(!memcmp(&before,&sg_user,sizeof before) && sg_shelves() && sg.page==p);
+            /* Visit all three in shelf order from whichever sound opened. */
+            if(sg_instrument()%3) turn_tone(-(int)(sg_instrument()%3));
+            int neighbour=br_map_note((p+1)%3,60);
             for(unsigned n=0;n<SG_TONES;n++) {
                 unsigned other=(p+1)%3;
                 uint32_t rev=br_part[other].sound.preset;
@@ -984,6 +1025,7 @@ static void check_tones(void)
                 assert(br_part[p].sound.voice_mode==(p==1?2:1));
                 assert(br_part[other].sound.preset==rev && !(br_part[p].revision&1));
                 assert(!sg.variant && sg_filter()==64);
+                check_tone_attack(p);
                 /* Trim follows the colour. The saved mixer mark must
                  * never move. Silence, the match point and the full
                  * end of the fader survive every ALGORITHM setting. */
@@ -1020,7 +1062,7 @@ static void check_tones(void)
             assert(br_map_note(p,60)==48);
             tap(BTN_OCT_UP); assert(br_map_note(p,60)==60);
             tap(BTN_OCT_UP); tap(BTN_OCT_UP);
-            assert(br_map_note(p,60)==72 && br_map_note((p+1)%3,60)==60 && sg.dial.key==6);
+            assert(br_map_note(p,60)==72 && br_map_note((p+1)%3,60)==neighbour && sg.dial.key==6);
             tap(BTN_OCT_DOWN);
         }
         tap(BTN_HOME);
@@ -1268,6 +1310,7 @@ static void check_drawn_place(void)
     memset(sg_flash,0xff,sizeof sg_flash);
     sg_memory_boot();
     for(unsigned i=0;i<SG_SCENES;i++) sg_user.place[i].tempo=90+i;
+    sg_level_turn(-8);
     assert(sg_commit());
     unsigned serial=sg_store.serial;
     static const uint8_t order[]={2,0,3,3,1};
@@ -1275,12 +1318,105 @@ static void check_drawn_place(void)
         sg_drawn=order[k];
         sg_memory_boot();
         assert(sg_user.selected==order[k] && sg.dial.scene==order[k] && sg.tempo==90u+order[k]);
+        assert(sg_saved.attenuation==(order[k]==0?24:0));
         assert(sg_prepare() && sg_commit() && sg_store.serial==serial);
         for(unsigned i=0;i<SG_SCENES;i++) assert(sg_user.place[i].tempo==90+i);
     }
     sg_drawn=-1;
     memset(sg_flash,0xff,sizeof sg_flash);
     sg_memory_boot();
+}
+/* What SEL SELECT does to a finished stereo block. The first pass ends
+ * any ramp, the second must be the resting gain, exact at full level. */
+static void check_band_gain(unsigned level)
+{
+    int32_t band[512];
+    assert(!sg_amb_flash && !sg_join.left && sg_amb.attenuation==127-level);
+    for(unsigned pass=0;pass<2;pass++) {
+        for(unsigned i=0;i<512;i++) band[i]=i&1?-6000:8000;
+        sg_ambience(band,256,4096);
+    }
+    for(unsigned i=0;i<512;i++) {
+        int dry=i&1?-6000:8000;
+        assert(band[i]==(level==127?dry:dry*(int)(level*258>>3)>>12));
+    }
+}
+static void trim_band(void)
+{
+    tap(BTN_SEL); assert(sg.page==SG_MIX);
+    host_encoder[ENC_SELECT]=-13; play_ms(20);
+    assert(sg_saved.attenuation==39); check_band_gain(88);
+}
+static void check_level_travel(void)
+{
+    if(br_playing) tap(BTN_PLAY);
+    memset(sg_flash,0xff,sizeof sg_flash);
+    sg_memory_boot(); assert(sg_prepare()); tap(BTN_HOME);
+    for(unsigned playing=0;playing<2;playing++) {
+        if(br_playing!=playing) tap(BTN_PLAY);
+        assert(br_playing==playing && !sg.dial.scene); check_band_gain(127);
+        uint8_t mix[2][4],space[2][3],level[2][3],saved[sizeof sg_saved.level];
+        for(unsigned leg=0;leg<3;leg++) {
+            unsigned at=leg&1,to=!at;
+            if(leg==2) {
+                /* Back where we began: the strips and the place are as left. */
+                assert(!memcmp(mix[0],sg.mix,4) && !memcmp(space[0],sg.space,3));
+                for(unsigned p=0;p<3;p++) assert(br_part[p].sound.level==level[0][p]);
+                break;
+            }
+            /* Give each place its own strip and AMBIANCE, then trim. */
+            unsigned strip=sg.mix[at],air=sg.space[1];
+            tap(BTN_SEL); host_encoder[ENC_KNOB1+at]=-2; play_ms(24);
+            tap(BTN_FX); host_encoder[ENC_KNOB4]=playing?-2:2; play_ms(24);
+            assert(sg.mix[at]==strip-6 && sg.space[1]==(playing?air-6:air+6));
+            trim_band();
+            memcpy(mix[at],sg.mix,4); memcpy(space[at],sg.space,3);
+            memcpy(saved,sg_saved.level,sizeof saved);
+            for(unsigned p=0;p<3;p++) level[at][p]=br_part[p].sound.level;
+            int step=(int)to-(int)at;
+            /* Look at the other place, then leave with HOME. */
+            tap(BTN_ENV); host_encoder[ENC_SELECT]=step; play_ms(20);
+            assert(sg.browse==1+to && sg.dial.scene==at); check_band_gain(88);
+            tap(BTN_HOME); play_ms(20);
+            assert(!sg.browse && sg.dial.scene==at); check_band_gain(88);
+            /* Turn away and back. ENV on the same place goes nowhere. */
+            tap(BTN_ENV); host_encoder[ENC_SELECT]=step; play_ms(20);
+            host_encoder[ENC_SELECT]=-step; play_ms(20);
+            tap(BTN_ENV); play_ms(20);
+            assert(!sg.browse && sg.dial.scene==at); check_band_gain(88);
+            assert(!memcmp(mix[at],sg.mix,4) && !memcmp(space[at],sg.space,3));
+            /* Now go. */
+            tap(BTN_ENV); host_encoder[ENC_SELECT]=step; play_ms(20);
+            tap(BTN_ENV); play_ms(20);
+            assert(!sg.browse && sg.dial.scene==to && sg_user.selected==to && br_playing==playing);
+            assert(!sg_saved.attenuation); check_band_gain(127);
+            assert(!memcmp(saved,sg_saved.level,sizeof saved));
+            assert(sg_amb.place==to && sg_amb.air==sg.space[1] && sg_amb.weight==sg.space[1]);
+        }
+    }
+    /* The whole route: a closed level is silent, the next place is not. */
+    audible=0; play_ms(1500); assert(audible);
+    tap(BTN_SEL); host_encoder[ENC_SELECT]=-100; play_ms(20); check_band_gain(0);
+    audible=0; play_ms(1500); assert(br_playing && !audible);
+    tap(BTN_ENV); host_encoder[ENC_SELECT]=1; play_ms(20); tap(BTN_ENV);
+    play_ms(1500); assert(br_playing && sg.dial.scene==1 && audible); check_band_gain(127);
+    /* A trim written to flash does not come back after a later move. */
+    tap(BTN_PLAY); assert(!br_playing);
+    for(unsigned move=0;move<2;move++) {
+        if(!move) trim_band();
+        else { tap(BTN_ENV); host_encoder[ENC_SELECT]=-1; play_ms(20); tap(BTN_ENV); }
+        tap(BTN_HOME);
+        for(unsigned n=0;sg_store.changed && n<150;n++) play_ms(100);
+        assert(sg_store.valid && !sg_store.changed);
+        uint8_t kept[sizeof sg_saved.level];
+        memcpy(kept,sg_saved.level,sizeof kept);
+        sg_memory_boot(); assert(sg_prepare());
+        assert(sg.dial.scene==!move && sg_saved.attenuation==(move?0:39));
+        assert(!memcmp(kept,sg_saved.level,sizeof kept));
+        play_ms(20); check_band_gain(move?127:88);
+    }
+    if(br_playing) tap(BTN_PLAY);
+    puts("Instrument level kept in place, full on every arrival.");
 }
 /* A key from a stop is heard and forgotten. Only PLAY starts the count,
  * also under a held key, and the next key brings in the band. */
@@ -1323,11 +1459,11 @@ static void check_scales(void)
     sg_memory_boot(); play_ms(20); tap(BTN_PLAY);
     for(unsigned scene=0;scene<SG_SCENES;scene++) {
         sg_user.selected=scene; sg_recall(); assert(sg_prepare()); play_ms(12);
-        int tonic=sg_tonic(&sg.dial,2);
-        for(unsigned n=24;n<100;n++) assert(br_map_note(2,n)==n);
+        int tonic=sg_tonic(&sg.dial,2),transpose=12*sg_octave(scene,2);
+        for(int n=24;n<100;n++) assert(br_map_note(2,n)==n+transpose);
         for(unsigned key=0;key<SG_KEYS;key++) for(unsigned scale=0;scale<SG_SCALE_COUNT;scale++) {
             sg_scale[0]=key; sg_scale[1]=scale; sg_keep_scale();
-            int root=tonic+(int)key-SG_OWN_KEY;
+            int root=tonic+(int)key-SG_OWN_KEY+transpose;
             assert(root%12==(int)sg_scale_root() && __builtin_popcount(sg_scale_notes())==7);
             for(unsigned d=0;d<16;d++) {
                 unsigned note=br_map_note(2,tonic+sg_pitch(d));
@@ -1394,12 +1530,14 @@ static void check_scales(void)
     fm1_in.buttons=0; play_ms(40);
     assert(sg.browse && !sg_scale[0] && sg_scale[1]==SG_SCALE_COUNT-1);
     tap(BTN_HOME); tap(BTN_EDIT);
-    /* Held at rest EDIT still resets the place, and its key with it. */
+    /* Held at rest EDIT resets the notes. The key and scale stay. */
+    int tuned=sg_tuning[0];
     host_pressed=fm1_in.buttons=1u<<BTN_EDIT; play_ms(2000);
     assert(sg.page==SG_EDIT && sg.cue==sg_reset_cue && sg.meter==63);
-    play_ms(1); assert(!strcmp(sg.cue,"PLACE RESET"));
-    fm1_in.buttons=0; play_ms(20);
-    assert(!sg.page && sg_scale[0]==SG_OWN_KEY && !sg_scale[1] && !sg_tuning[0]);
+    frame(41);
+    play_ms(1); assert(sg.cue && !strcmp(sg.cue,"NOTES RESET"));
+    fm1_in.buttons=0; play_ms(20); frame(42);
+    assert(!sg.page && !sg_scale[0] && sg_scale[1]==SG_SCALE_COUNT-1 && sg_tuning[0]==tuned);
     /* A long press with the band playing is neither a tap nor a reset. */
     tap(BTN_PLAY); sg.tempo=99;
     host_pressed=fm1_in.buttons=1u<<BTN_EDIT; play_ms(2100);
@@ -1630,10 +1768,10 @@ static void check_memory(void)
     tap(BTN_REC); assert(!sg.pressing && !br_playing);
     host_pressed=fm1_in.buttons=1u<<BTN_EDIT; play_ms(2100);
     fm1_in.buttons=0; play_ms(900);
-    assert(sg.tempo==82 && !sg.pressing && !sg_current()->count);
-    assert(sg_filter()==64 && br_master.fx.filter==64);
+    assert(sg.tempo==92 && !sg.pressing && !sg_current()->count);
+    assert(sg_filter()==127 && br_master.fx.filter==127);
     sg_memory_boot(); play_ms(10);
-    assert(sg.dial.scene==1 && sg.tempo==82 && !sg.pressing);
+    assert(sg.dial.scene==1 && sg.tempo==92 && !sg.pressing);
     tap(BTN_PLAY); assert(!br_playing);
     sg_scene(-1); play_ms(10);
     assert(sg.tempo==130 && sg.tape.on && sg.variant && sg.mix[1]==80);
@@ -2969,6 +3107,44 @@ static void check_layers(void)
     }
 }
 
+/* Exercise the second oscillator in isolation. A missing or silent layer,
+ * a shared phase, a transposed strike or a dead velocity control all fail. */
+static void check_undertones(void)
+{
+    unsigned saved=sg_half_beat;
+    sg_half_beat=0x80000000u/22050;
+    for(unsigned id=0;id<36;id++) {
+        const sg_undertone *t=sg_under+id;
+        br_env_t hard={0},soft={0};
+        hard.velocity=127; soft.velocity=19;
+        uint32_t step=sg_increment((47+id%21)*128+59);
+        unsigned n=173;
+        hard.course.age=soft.course.age=(441*t->rise+9)/10;
+        int16_t loud[173]={0},quiet[173]={0};
+        sg_render_under(&hard,t,step,1,loud,n);
+        sg_render_under(&soft,t,step,1,quiet,n);
+        assert(hard.course.carrier==n*(uint32_t)(((uint64_t)step*t->pitch)>>12));
+        assert(hard.course.mod==n*(uint32_t)(((uint64_t)step*t->mod)>>12));
+        assert(hard.course.blend>soft.course.blend && soft.course.blend>0);
+        assert(hard.course.blend<.14f && memcmp(loud,quiet,sizeof loud));
+        int peak=0;
+        for(unsigned i=0;i<n;i++) if(abs(loud[i])>peak) peak=abs(loud[i]);
+        assert(peak>300);
+        /* Turn the knob to zero while a note rings. After one ramp,
+         * the samples from the primary voice pass through intact. */
+        sg_render_under(&hard,t,step,0,loud,n);
+        memcpy(quiet,loud,sizeof quiet);
+        sg_render_under(&hard,t,step,0,loud,n);
+        assert(!memcmp(loud,quiet,sizeof loud));
+        /* Let the short strikes clear. Pads keep their slower voice. */
+        soft.course.age=44100*2;
+        sg_render_under(&soft,t,step,1,quiet,n);
+        assert((soft.course.blend>0)==(t->sustain>0));
+        assert((soft.course.motion!=0)==(t->speed!=0));
+    }
+    sg_half_beat=saved;
+}
+
 static void check_keys_presence(void)
 {
     memset(sg_flash,0xff,sizeof sg_flash); sg_memory_boot(); sg_stop();
@@ -2984,13 +3160,16 @@ static void check_keys_presence(void)
         assert(sg_user.tone[SG_PORTER][1]==n);
         unsigned level=br_part[1].sound.level;
         assert(level>=64 && level<=80); /* Leveled against the other places. */
-        /* Neither Feeling nor Ambiance changes the Porter filters. */
+        /* The lead sits above the keys on Porter. Both keep their
+         * cutoffs as Feeling and Ambiance change. */
+        unsigned keys=br_part[1].sound.filter,lead=br_part[2].sound.filter;
+        assert(lead>keys);
         unsigned ambiance=sg.space[1];
         for(unsigned value=0;value<128;value++) {
             sg.local[0]=value;
             for(unsigned air=0;air<=127;air+=127) {
                 sg.space[1]=air; sg_mix();
-                assert(br_part[1].sound.filter==46 && br_part[2].sound.filter==45);
+                assert(br_part[1].sound.filter==keys && br_part[2].sound.filter==lead);
             }
         }
         sg.local[0]=64; sg.space[1]=ambiance; sg_mix();
@@ -3035,9 +3214,27 @@ static void check_keys_presence(void)
         if(c->part!=1 || c->env.stage==BR_ENV_OFF) continue;
         assert(c->env.course.age && c->env.course.age<prior);
         assert(c->env.course.body>0 && c->env.course.bloom>0);
+        assert(c->env.course.carrier && c->env.course.blend>0);
+        assert(c->header!=br_dsp[1].plaits);
         count++;
     }
     assert(count==2 && snapshot[7]==delay_mask);
+    /* Sound changes start the next note. They must not retune an
+     * already borrowed Clav into Tines while a chord is still held. */
+    unsigned colour=br_effective_sound[1].sg_colour;
+    unsigned model=sg_tones[0][1][colour%3].bank.model;
+    sg_select_instrument(3);
+    play_ms(64);
+    assert(br_effective_sound[1].sg_colour!=colour);
+    count=0;
+    for(unsigned v=0;v<BR_CHORD_VOICES;v++) {
+        br_chord_voice_t *c=&br_chord_voice[v];
+        if(c->part!=1 || c->env.stage==BR_ENV_OFF) continue;
+        assert(c->sounding.colour==colour && c->model==model);
+        assert(c->env.course.age>=6500);
+        count++;
+    }
+    assert(count==2);
     fm1_in.notes=0; play_ms(100); lead_in=was;
     puts("Porter Keys accents matched live and on the first repeat for all three colours");
 }
@@ -3304,7 +3501,7 @@ static void check_shared(void)
         tap(BTN_PLAY);
     }
     tap(BTN_EDIT); assert(sg_saved.idea[3].gap[0]);
-    /* Only the reset at rest makes a place forget. */
+    /* Only the reset of the notes at rest makes a place forget. */
     fm1_in.buttons=host_pressed=1u<<BTN_EDIT; play_ms(2100);
     fm1_in.buttons=0; play_ms(30);
     assert(!sg_saved.idea[3].gap[0] && sg_commit());
@@ -3513,6 +3710,7 @@ int main(int argc,char **argv)
     if(argc==2 && !strcmp(argv[1],"--tracks")) {
         play_ms(21); check_tracks(); return 0;
     }
+    if(argc==2 && !strcmp(argv[1],"--level")) { play_ms(21); check_level_travel(); return 0; }
     if(argc==2 && !strcmp(argv[1],"--song")) {
         play_ms(21); sg_stop(); check_song_model(); check_motif_bank(); return 0;
     }
@@ -3577,8 +3775,8 @@ int main(int argc,char **argv)
             if(page!=SG_HOME) tap(page==SG_MIX?BTN_SEL:BTN_FX);
             sg_recipe before=sg.dial;
             unsigned id=sg_instrument();
-            int base=sg_filter();
-            int delta=page==SG_FX?-12:page==SG_MIX?-1:1;
+            int base=sg_filter(),shape=*sg_shape(n,sg_lane());
+            int delta=page==SG_FX?-12:page==SG_MIX || shape==SG_SHAPE?-1:1;
             host_encoder[ENC_SELECT]=delta;
             play_ms(10);
             assert(sg.page==page && !sg.tape.on);
@@ -3588,9 +3786,9 @@ int main(int argc,char **argv)
             } else if(page==SG_MIX) {
                 assert(sg_filter()==base && sg_instrument()==id);
                 assert(sg_saved.attenuation==3 && sg.cue && !strcmp(sg.cue,"INSTRUMENT LEVEL"));
-            } else assert(sg_filter()==base && sg_instrument()==id && *sg_shape(n,sg_lane())==1 && strstr(sg.cue,"CHARACTER"));
+            } else assert(sg_filter()==base && sg_instrument()==id && *sg_shape(n,sg_lane())==shape+delta && strstr(sg.cue,"CHARACTER"));
             host_encoder[ENC_SELECT]=-delta; play_ms(10);
-            assert(sg_instrument()==id && br_master.fx.filter==base);
+            assert(sg_instrument()==id && br_master.fx.filter==base && *sg_shape(n,sg_lane())==shape);
             assert(!memcmp(&before,&sg.dial,sizeof before) && !host_encoder[ENC_SELECT]);
         }
         int pinned=!!sg_tracks[sg_lane()].locked;
@@ -3978,6 +4176,7 @@ int main(int argc,char **argv)
     check_phrase(8,32);
     check_phrase(1,36);
     check_phrase_memory();
+    check_level_travel();
     check_drawn_place();
     check_key_at_rest();
     check_scales();
@@ -3986,6 +4185,7 @@ int main(int argc,char **argv)
     check_shelves();
     check_note_strip();
     check_layers();
+    check_undertones();
     check_keys_presence();
     check_sustains();
     check_tail_joins();

@@ -1229,7 +1229,14 @@ extern volatile uint32_t br_fx_output_prescaled;
 static inline uint32_t fm1_usb_audio_full_now(void)
 {
 #if FELUCCA_UAC && BR_USB_AUDIO_FULL
+#ifdef BR_SIGNE
+    /* LOCAL mixes the field recordings before MASTER. Keep their gain
+     * ramps in the same units across stream starts and stops. The tap
+     * itself skips the ring when no computer is recording. */
+    return 1u;
+#else
     return fm1_usb_audio_full && uac.feed;
+#endif
 #else
     return 0u;
 #endif

@@ -705,7 +705,7 @@ static void check_clear(void)
     vary();
     assert(sg.variant);
     sg.undo=0;
-    /* EDIT has no tap and clears nothing, however long it is held. */
+    /* EDIT clears nothing while the band plays, however long it is held. */
     tap(BTN_EDIT); hold(BTN_EDIT,3300);
     assert(br_playing && sg.variant && !sg_tracks[2].cleared && !sg.undo && !sg.cue);
     /* A tap of SEQ is the roll. Letting go of the count keeps the part. */
@@ -867,6 +867,178 @@ static void check_rewound_calls(void)
     puts("Keys and Bass took new directions after STOP, PLAY and clear/undo");
 }
 
+/* EDIT held at rest forgets what was played in this place: the line, the
+ * locks, the REC loop, the figures and the favourite. The settings of the
+ * place, the shared ones and the other three places stay, on screen and in
+ * the journal. */
+static struct {
+    sg_state user; sg_history saved;
+    sg_index part[24]; uint8_t take[4]; sg_event event[SG_CAPACITY];
+    uint8_t mix[4],space[3],scale[2],reverb,tempo;
+    int8_t tuning[12];
+} kept;
+static void keep_all(void)
+{
+    kept.user=sg_user; kept.saved=sg_saved;
+    memcpy(kept.part,sg_archive.part,sizeof kept.part);
+    memcpy(kept.take,sg_archive.take,sizeof kept.take);
+    memcpy(kept.event,sg_archive.note,sizeof kept.event);
+    memcpy(kept.mix,sg.mix,sizeof kept.mix); memcpy(kept.space,sg.space,sizeof kept.space);
+    memcpy(kept.scale,sg_scale,sizeof kept.scale);
+    kept.reverb=sg.reverb; kept.tempo=sg.tempo;
+    for(unsigned n=0;n<12;n++) kept.tuning[n]=sg_tuning[n];
+}
+#define KEPT(now,then) assert(!memcmp(&(now),&(then),sizeof(now)))
+/* What was played in one place, exactly as it was. */
+static void notes_kept(unsigned s)
+{
+    KEPT(sg_user.place[s].line,kept.user.place[s].line);
+    KEPT(sg_user.place[s].loop,kept.user.place[s].loop);
+    assert(sg_user.place[s].count==kept.user.place[s].count && sg_archive.take[s]==kept.take[s]);
+    KEPT(sg_user.phase[s],kept.user.phase[s]);
+    KEPT(sg_saved.phrase[s],kept.saved.phrase[s]);
+    KEPT(sg_saved.accents[s],kept.saved.accents[s]);
+    KEPT(sg_saved.extra[s],kept.saved.extra[s]);
+    KEPT(sg_saved.idea[s],kept.saved.idea[s]);
+    /* Clearing another place moves these in the shared archive. */
+    for(unsigned id=6*s;id<6*s+6;id++) {
+        unsigned at=0;
+        for(unsigned i=0;i<id;i++) at+=kept.part[i].count;
+        KEPT(sg_archive.part[id],kept.part[id]);
+        assert(!memcmp(sg_archive.note+sg_offset(id),kept.event+at,kept.part[id].count*sizeof(sg_event)));
+    }
+}
+static void only_notes_gone(unsigned s)
+{
+    sg_place_state *p=&sg_user.place[s];
+    const sg_place_state *q=&kept.user.place[s];
+    assert(!p->line.on && !p->count && !sg_archive.take[s]);
+    assert(!sg_saved.phrase[s].count && !sg_saved.idea[s].gap[0]);
+    for(unsigned j=0;j<SG_THEMES;j++) assert(!sg_saved.bank[s][j].weight);
+    for(unsigned id=6*s;id<6*s+6;id++) assert(!sg_archive.part[id].count && !sg_archive.part[id].bars);
+    /* The key and scale travel in held, with the split of the two sends. */
+    KEPT(p->held,q->held); KEPT(p->mix,q->mix); KEPT(p->space,q->space);
+    assert(p->tempo==q->tempo && p->local==q->local);
+    assert(p->dial.scene==s && p->dial.weight==q->dial.weight &&
+           p->dial.drift==q->dial.drift && p->dial.key==q->dial.key);
+    assert(sg_user.selected==s);
+    KEPT(sg_user.filter_offset,kept.user.filter_offset); KEPT(sg_user.voice,kept.user.voice);
+    KEPT(sg_user.tone,kept.user.tone); KEPT(sg_user.octave,kept.user.octave);
+    KEPT(sg_user.midi,kept.user.midi);
+    KEPT(sg_saved.level,kept.saved.level); KEPT(sg_saved.shape,kept.saved.shape);
+    assert(sg_saved.attenuation==kept.saved.attenuation);
+    for(unsigned j=0;j<SG_SCENES;j++) if(j!=s) {
+        KEPT(sg_user.place[j],kept.user.place[j]);
+        KEPT(sg_saved.bank[j],kept.saved.bank[j]); KEPT(sg_saved.detail[j],kept.saved.detail[j]);
+        KEPT(sg_saved.tail[j],kept.saved.tail[j]); KEPT(sg_saved.cast[j],kept.saved.cast[j]);
+        KEPT(sg_saved.bass[j],kept.saved.bass[j]);
+        assert(sg_saved.stress[j]==kept.saved.stress[j] && sg_user.kept[j]==kept.user.kept[j]);
+        notes_kept(j);
+    }
+    /* The knobs and the pitches in use, not only their saved copies. */
+    KEPT(sg.mix,kept.mix); KEPT(sg.space,kept.space);
+    assert(sg.reverb==kept.reverb && sg.tempo==kept.tempo);
+    assert(sg_scale[0]==kept.scale[0] && sg_scale[1]==kept.scale[1]);
+    for(unsigned n=0;n<12;n++) assert(sg_tuning[n]==kept.tuning[n]);
+}
+#undef KEPT
+/* A lead line and a locked bass, a loop if asked, then every setting moved
+ * while the song waits at STOP. */
+static void fill_place(unsigned scene,int loop)
+{
+    lead_in=1; track_start(scene);
+    paired_run(2);
+    lead_in=0;
+    host_encoder[ENC_PRESETS]=1; play_ms(20); assert(sg_lane()==0);
+    track_key(33,3,56); track_key(36,8,57);
+    reach(16); tap(BTN_SAVE); assert(sg_tracks[0].locked);
+    if(loop) { reach(34); tap(BTN_REC); assert(sg.cued); }
+    reach(5); tap(BTN_PLAY); assert(!br_playing && sg.song==SG_KEPT);
+    tap(BTN_HOME); turn_tone(1); tap(BTN_OCT_UP);
+    host_encoder[ENC_KNOB1]=-7-(int)scene; host_encoder[ENC_KNOB2]=-5; host_encoder[ENC_KNOB3]=4;
+    host_encoder[ENC_KNOB4]=6; host_encoder[ENC_SELECT]=3; play_ms(20);
+    tap(BTN_SEL); host_encoder[ENC_KNOB2]=-4; host_encoder[ENC_KNOB4]=-6; host_encoder[ENC_SELECT]=-3; play_ms(20);
+    tap(BTN_HOME); tap(BTN_FX);
+    host_encoder[ENC_KNOB1]=5; host_encoder[ENC_KNOB2]=-6; host_encoder[ENC_KNOB3]=2;
+    host_encoder[ENC_KNOB4]=3; host_encoder[ENC_SELECT]=-20; play_ms(20);
+    tap(BTN_HOME); tap(BTN_EDIT);
+    host_encoder[ENC_KNOB1]=2; host_encoder[ENC_KNOB2]=4; play_ms(20);
+    tap(BTN_HOME);
+    /* check_shared and check_motif_bank teach these two by hand. */
+    sg_saved.idea[scene]=(sg_idea){{4,7,5},{2,2}};
+    sg_saved.bank[scene][0]=(sg_theme){.head={{4,7,5},{2,2}},.weight=8};
+    assert(sg_scale[0]==SG_OWN_KEY+2 && sg_scale[1]==4 && sg_filter()!=64 && sg.reverb!=sg.space[1]);
+    assert(sg_octave(scene,0)==1 && sg_user.tone[scene][0] && *sg_shape(scene,0) && sg_saved.attenuation);
+    assert(sg_saved.phrase[scene].count && sg_archive.part[6*scene].count);
+    assert(!!sg_current()->count==loop && !!sg_archive.take[scene]==loop);
+}
+static void check_note_reset(void)
+{
+    static const uint8_t with[]={BTN_SEQ,BTN_FX,BTN_LFO,BTN_SAVE};
+    for(unsigned scene=0;scene<SG_SCENES;scene++) {
+        memset(sg_flash,0xff,sizeof sg_flash);
+        sg_memory_boot(); play_ms(20); sg_stop();
+        fill_place((scene+1)%SG_SCENES,0);
+        fill_place(scene,1);
+        if(!scene) {
+            keep_all();
+            /* A tap is the page. */
+            tap(BTN_EDIT); assert(sg.page==SG_EDIT);
+            tap(BTN_EDIT); assert(!sg.page); notes_kept(scene);
+            /* Too short for the reset, too long for a tap. */
+            hold(BTN_EDIT,1990); assert(!sg.page && !sg.cue); notes_kept(scene);
+            /* Another button ends the hold, whichever goes down first, and
+             * letting go of it does not start the hold again. */
+            for(unsigned i=0;i<2*sizeof with;i++) {
+                unsigned edit=1u<<BTN_EDIT,other=1u<<with[i/2],first=i&1?other:edit;
+                host_pressed=fm1_in.buttons=first; play_ms(100);
+                host_pressed=(edit|other)&~first; fm1_in.buttons=edit|other; play_ms(2100);
+                fm1_in.buttons=edit; host_released=other; play_ms(2100);
+                assert(!sg.cue || strcmp(sg.cue,"NOTES RESET"));
+                fm1_in.buttons=0; host_released=edit; play_ms(15);
+                tap(BTN_HOME); sg.hidden=0; notes_kept(scene);
+            }
+            /* So does a white key, also after it comes up. */
+            host_pressed=fm1_in.buttons=1u<<BTN_EDIT; play_ms(600);
+            host_note_pressed=fm1_in.notes=control_key(3,0); play_ms(60);
+            fm1_in.notes=0; play_ms(2500);
+            fm1_in.buttons=0; host_released=1u<<BTN_EDIT; play_ms(15); notes_kept(scene);
+            /* While the band plays it does nothing at all. */
+            tap(BTN_PLAY); assert(br_playing && sg.performing==SG_PLAYING);
+            hold(BTN_EDIT,3300);
+            assert(br_playing && !sg.page && sg_tracks[0].locked); notes_kept(scene);
+            tap(BTN_PLAY); assert(!br_playing && sg.song==SG_KEPT); play_ms(600);
+        }
+        assert(sg_commit());
+        keep_all();
+        unsigned serial=sg_store.serial,filter=sg_filter();
+        host_pressed=fm1_in.buttons=1u<<BTN_EDIT; play_ms(2000);
+        assert(sg.cue && !strcmp(sg.cue,"RESET NOTES") && sg.meter==63); notes_kept(scene);
+        play_ms(1); assert(sg.cue && !strcmp(sg.cue,"NOTES RESET"));
+        /* Once per press, however long it lasts. */
+        play_ms(2500); assert(!sg.cue || strcmp(sg.cue,"RESET NOTES"));
+        fm1_in.buttons=0; host_released=1u<<BTN_EDIT; play_ms(40);
+        assert(!br_playing && !sg.cued && !sg.song && !sg.tape.on && !sg.take.count);
+        assert(!sg_layers() && !sg_tracks[0].locked && !sg_undo_ready());
+        assert_empty_score(); only_notes_gone(scene);
+        assert(sg_filter()==filter && br_master.fx.filter==filter);
+        /* PLAY finds nothing to repeat. */
+        tap(BTN_PLAY); assert_count_only(); tap(BTN_PLAY); assert(!br_playing);
+        /* The same after a restart, from what the device wrote by itself. */
+        for(unsigned n=0;sg_store.changed && n<150;n++) play_ms(100);
+        assert(!sg_store.changed && !sg_store.blocked && sg_store.serial>serial);
+        sg_memory_boot(); assert(!sg_store.blocked); only_notes_gone(scene);
+        play_ms(44); assert_count_only();
+        /* A new line starts from its first key. */
+        track_key(4,5,60); assert(sg.take.count==1 && sg.performing==SG_PLAYING);
+        tap(BTN_PLAY);
+    }
+    memset(sg_flash,0xff,sizeof sg_flash);
+    sg_memory_boot(); play_ms(20); sg_stop();
+    lead_in=1;
+    puts("EDIT forgot the notes of one place and kept its settings, the other places and a playing band");
+}
+
 static void check_tracks(void)
 {
     check_hands();
@@ -877,7 +1049,7 @@ static void check_tracks(void)
     check_pairs();
     check_late_edit();
     check_overhold();
-    check_clear(); check_song(); check_rewound_calls(); check_names();
+    check_clear(); check_song(); check_note_reset(); check_rewound_calls(); check_names();
     check_ribbon_clock();
     check_archive();
 }

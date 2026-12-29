@@ -49,11 +49,20 @@ class WavetableEngine : public Engine {
       bool* already_enveloped);
   
  private:
-  // One table step of the blended wave, as a cubic in the phase fraction.
-  struct Cell { float a, b, c, d; };
+  // The increments of one block.
+  struct Ramp {
+    float f0;
+    float x;
+    float y;
+    float z;
+    float lp_coefficient;
+    bool bend;
+  };
 
-  void Blend(const int16_t* const* waves, float x, float y, float z);
-  void RenderBlend(float f0, float* out, float* aux, size_t size);
+  template<bool moving>
+  void RenderRun(const Ramp& ramp, float* out, float* aux, size_t size);
+  void RenderLoops(
+      const Ramp& ramp, bool moving, float* out, float* aux, size_t size);
 
   float phase_;
   
@@ -72,21 +81,9 @@ class WavetableEngine : public Engine {
   
   // Maps a (bank, X, Y) coordinate to a waveform index.
   // This allows all waveforms to be reshuffled by the user to create new maps.
-#if PLAITS_SIGNE_WAVES
-  struct LocalWaves;
-  LocalWaves* cache_;
-#else
-  const int16_t** wave_map_;
-#endif
-  inline const int16_t* const* Corner(int z, int xy);
+  struct WaveData;
+  WaveData* data_;
 
-  // The blend of the eight waves around a position that holds.
-  Cell* cells_;
-  const int16_t* const* blend_waves_;
-  float blend_x_;
-  float blend_y_;
-  float blend_z_;
-  
   Differentiator diff_out_;
   
   DISALLOW_COPY_AND_ASSIGN(WavetableEngine);

@@ -12,13 +12,27 @@
 #ifndef PLAITS_PROFILE_FM1_SMK37_H_
 #define PLAITS_PROFILE_FM1_SMK37_H_
 
-/* An instrument with a fixed set of patches can leave the other engine
- * constructors and their resources unreferenced. Model IDs and the state
- * layout stay the same. The normal FM-1 and SMK-37 keep every engine. */
+/* The LOCAL bank uses a fixed set of six-operator patches and decodes
+ * corners of its wave bank directly into the active voice arena. */
 #if defined(BR_SIGNE) && defined(FM1_DEVICE)
 #define PLAITS_SIGNE_VOICES 1
 #define PLAITS_SIGNE_WAVES 1
-#define FM1_SIX_OP_PACK_BANKS 0   /* its few patches are their own table */
+#define FM1_SIX_OP_PACK_BANKS 0
+#define FM1_PLAITS_EXPAND_PITCH_AND_SHAPE 0
+/* The kit supplies one block at a time. Use the compact hat paths to
+ * leave room for the dedicated second voice in LOCAL. */
+#define FM1_PLAITS_HIHAT_RINGMOD_STEADY_SAW 0
+#define FM1_PLAITS_HIHAT_LOCAL_STATE 0
+#endif
+
+/* On the FM-1 only, trading 1542 bytes of RAM for flash lets both R3
+ * toolchains keep the faster render loops. These tables are rebuilt with
+ * the other wave data, before the audio core starts. */
+#if !defined(FM1_PLAITS_EXPAND_PITCH_AND_SHAPE) && \
+    defined(BR_PRODUCT_FM1) && BR_PRODUCT_FM1 && \
+    defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM && \
+    (!defined(FM1_PLAITS_PACK_WAVES) || FM1_PLAITS_PACK_WAVES)
+#define FM1_PLAITS_EXPAND_PITCH_AND_SHAPE 1
 #endif
 
 #ifndef FM1_PLAITS_SIX_OP_SHARE_POSTPROCESS
@@ -31,13 +45,7 @@
 #define FM1_PLAITS_VOICE_DECAY_CACHE 1   /* voice: decay law recomputed only when its inputs change */
 #endif
 #ifndef FM1_PLAITS_DIRECT_OUTPUT
-#if defined(PLAITS_SIGNE_VOICES) && PLAITS_SIGNE_VOICES
-/* LOCAL feeds quantized voices back into its effects. Preserve its gate
- * rounding here, since even a single step can change the feedback tail. */
-#define FM1_PLAITS_DIRECT_OUTPUT 0
-#else
 #define FM1_PLAITS_DIRECT_OUTPUT 1   /* voice: raw frames gated, mixed and written straight to the caller */
-#endif
 #endif
 #ifndef FM1_PLAITS_SQUARE_SUM_TABLE
 #define FM1_PLAITS_SQUARE_SUM_TABLE 1   /* hi-hat: square-sum from a table */

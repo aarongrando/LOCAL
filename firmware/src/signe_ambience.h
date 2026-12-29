@@ -199,6 +199,15 @@ static void sg_bridge(int32_t *out,unsigned frames,unsigned gain)
     }
     sg_join.gain=gain;
 }
+/* Quarter gain through Downshore's opening setting, the highest of
+ * the four. Square the taper to restore full gain by 100. Leave the
+ * balance and timing of loops and passing sounds alone. */
+static unsigned sg_amb_trim(unsigned level)
+{
+    unsigned trim=level<=SG_AMB_LEVEL?level*level:4096u+(level-SG_AMB_LEVEL)*98u;
+    unsigned gain=32+br_clip((int)level-68,0,32);
+    return trim*gain*gain>>12;
+}
 static void sg_mix_field(int32_t *out,uint32_t frames,uint32_t master_q12)
 {
 #ifdef SIGNE_HOST
@@ -261,10 +270,8 @@ static void sg_mix_field(int32_t *out,uint32_t frames,uint32_t master_q12)
         sg_amb_run.wait=0;
         sg_amb_run.seed+=frames;
     }
-    /* The upper half of Ambiance adds up to 8 dB of lift. The last
-     * half of a filter sweep puts the surroundings further away. */
-    uint32_t trim=level<=SG_AMB_LEVEL?level*level:4096u+(level-SG_AMB_LEVEL)*98u;
-    uint32_t scale=((uint32_t)env*master_q12>>12)*trim>>12;
+    uint32_t scale=((uint32_t)env*master_q12>>12)*sg_amb_trim(level)>>12;
+    /* The last half of a filter sweep puts the surroundings further away. */
     unsigned depth=sg_amb_run.depth;
     if(depth>32) scale=scale*(224-3*depth)/128;
     /* Let the quieter texture ebb between the main loop's repetitions. */

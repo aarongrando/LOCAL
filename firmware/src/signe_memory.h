@@ -92,9 +92,10 @@ typedef struct {
     uint8_t tone[SG_SCENES][3];
     uint8_t phase[SG_SCENES][8]; /* Two strikes per byte, zero for unshifted lines. */
     uint8_t octave[SG_SCENES]; /* One up bit and one down bit per part. */
-    /* The first page stores global routing. Without its marker, a record cannot arm the
-     * receiver. */
-    uint8_t midi[4], routed;
+    /* The first page is present on every save. Its old MIDI marker
+     * was zero before routing, one after routing. Two also remembers
+     * that the opening sounds have been set. */
+    uint8_t midi[4], setup;
 } sg_state;
 static sg_state sg_user;
 enum { SG_NOTES_OUT, SG_KIT_OUT, SG_CLOCK, SG_TRANSPORT };
@@ -184,12 +185,18 @@ static struct {
 
 #include "signe_archive.h"
 
-static void sg_defaults(unsigned i)
+/* Forget the performance, including the REC copy and the figures the
+ * band learned here. Tuning, voices and their individual settings stay. */
+static void sg_clear_notes(unsigned i)
 {
     sg_archive.take[i]=0;
     for(unsigned p=6*i;p<6*i+6;p++) sg_file_track(p,0,0);
     sg_place_state *p=&sg_user.place[i];
-    memset(p,0,sizeof *p);
+    p->line=(sg_line){0};
+    p->count=0;
+    memset(p->loop,0,sizeof p->loop);
+    sg_user.kept[i]=0;
+    memset(sg_user.phase[i],0,sizeof sg_user.phase[i]);
     memset(&sg_saved.phrase[i],0,sizeof sg_saved.phrase[i]);
     memset(sg_saved.accents[i],0,4);
     memset(sg_saved.extra[i],0,SG_STRIKES);
@@ -199,16 +206,21 @@ static void sg_defaults(unsigned i)
     sg_saved.stress[i]=0;
     memset(sg_saved.cast[i],0,sizeof sg_saved.cast[i]);
     memset(sg_saved.bass[i],0,sizeof sg_saved.bass[i]);
+    sg_saved.idea[i]=(sg_idea){0};
+}
+static void sg_defaults(unsigned i)
+{
+    sg_place_state *p=&sg_user.place[i];
+    memset(p,0,sizeof *p);
+    sg_clear_notes(i);
     memset(sg_saved.level[i],0,sizeof sg_saved.level[i]);
     memset(sg_saved.shape[i],0,sizeof sg_saved.shape[i]);
-    sg_saved.idea[i]=(sg_idea){0};
     p->dial=(sg_recipe){.scene=i,.weight=72,.drift=37,.key=6};
     sg_pattern(&p->dial,0);
-    memset(sg_user.phase[i],0,sizeof sg_user.phase[i]);
     memset(sg_user.tone[i],0,sizeof sg_user.tone[i]);
     sg_user.filter_offset[i]=0;
     sg_user.octave[i]=0;
-    sg_user.voice[i]=sg_user.kept[i]=0;
+    sg_user.voice[i]=0;
     p->tempo=sg_records[i].tempo;
     p->mix[0]=p->mix[1]=p->mix[2]=92; p->mix[3]=110;
     static const uint8_t sends[SG_SCENES][3]={
@@ -428,7 +440,7 @@ static int sg_valid(void)
         return 1;
     }
     if(sg_io.data.selected>=SG_SCENES) return 0;
-    if(sg_io.data.routed) for(unsigned k=0;k<4;k++)
+    if(sg_io.data.setup) for(unsigned k=0;k<4;k++)
         if(sg_io.data.midi[k]>sg_midi_max(k))return 0;
     for(unsigned i=0;i<SG_SCENES;i++) {
         const sg_place_state *p=&sg_io.data.place[i];
@@ -504,7 +516,7 @@ static int sg_read_songs(void)
     sg_drop_tracks();
     memset(&sg_archive,0,sizeof sg_archive);
     memset(&sg_store,0,sizeof sg_store);
-    sg_user.routed=0;
+    sg_user.setup=0;
     sg_user.selected=0;
     sg_saved.ambience=sg_saved.attenuation=0;
     for(unsigned i=0;i<SG_SCENES;i++) sg_defaults(i);
@@ -531,18 +543,65 @@ static int sg_read_songs(void)
        !sg_mark(scan.pending-1,SG_SPENT,scan.serial-1)) sg_store.blocked=1;
     return !sg_store.blocked;
 }
+/* The shared band trim belongs to this visit. Browsing, preparing
+ * the same place and changing parts must leave it alone. */
+static void sg_enter_place(unsigned scene)
+{
+    if(sg_user.selected!=scene) sg_saved.attenuation=0;
+    sg_user.selected=scene;
+}
+/* Change sound the same way on first use and under ALGORITHM.
+ * The fader goes with its sound. Character belongs to the lane. */
+static int sg_pick_sound(unsigned scene,unsigned lane,unsigned choice,uint8_t *mix)
+{
+    /* Slot and signed percent of travel from the centre detent. */
+#define SG_START(t,n) {t,((n)*SG_SHAPE+((n)<0?-50:50))/100}
+    static const struct { uint8_t slot; int8_t character; } band[SG_SCENES][3]={
+        [SG_PORTER]={ SG_START(0,-80), SG_START(1,-100), SG_START(0,-40) }, /* Finger, Reed, Wire */
+        [SG_SURF]  ={ SG_START(0, 40), SG_START(1, -80), SG_START(1,-50) }, /* Deep, Velvet, Kalimba */
+        [SG_WOODS] ={ SG_START(0, 75), SG_START(0, -60), SG_START(1,-15) }, /* Bow, Rosewood, Bronze */
+        [SG_TRAIN] ={ SG_START(0,100), SG_START(1, -90), SG_START(1,100) }  /* Sub, Brass, Talkbox */
+    };
+#undef SG_START
+    uint8_t *slot=&sg_user.tone[scene][lane];
+    unsigned prior=*slot;
+    int8_t *turn=sg_saved.shape[scene]+SG_TONES*lane;
+    if(!mix) {
+        choice=band[scene][lane].slot;
+        turn[choice]=band[scene][lane].character;
+        mix=&sg_user.place[scene].mix[lane];
+    } else {
+        turn[choice]=turn[prior];
+    }
+    if(prior==choice) return 0;
+    uint8_t *levels=sg_saved.level[scene]+SG_TONES*lane;
+    if(*mix!=92) levels[prior]=*mix+1;
+    *mix=levels[choice]?levels[choice]-1:92;
+    *slot=choice;
+    return 1;
+}
+static void sg_opening_sounds(void)
+{
+    for(unsigned i=0;i<SG_SCENES;i++) for(unsigned p=0;p<3;p++)
+        sg_pick_sound(i,p,0,0);
+    /* Bronze starts one octave down. Keep the bass and keys registers. */
+    sg_user.octave[SG_WOODS]=(sg_user.octave[SG_WOODS]&~(3u<<4))|(2u<<4);
+}
 static void sg_memory_boot(void)
 {
 #ifdef SIGNE_HOST
     (void)sg_read_songs();
 #endif
-    if(!sg_user.routed) {
+    if(!sg_user.setup) {
         sg_user.midi[SG_NOTES_OUT]=SG_TX_KEYS|SG_TX_BAND;
         sg_user.midi[SG_KIT_OUT]=1;
         sg_user.midi[SG_CLOCK]=sg_user.midi[SG_TRANSPORT]=SG_OFF;
-        sg_user.routed=1;
     }
-    sg_user.selected=sg_draw_place(); /* Before the checksum: a start saves nothing. */
+    if(sg_user.setup<2) {
+        sg_opening_sounds();
+        sg_user.setup=2;
+    }
+    sg_enter_place(sg_draw_place()); /* Before the checksum: a start saves nothing. */
     sg_store.checksum=sg_checksum();
     /* Never start connected equipment by switching the FM-1 on. */
     sg_store.recall=sg_external() || sg_user.midi[SG_TRANSPORT]==SG_OUT?SG_LOAD:SG_LOAD_BEAT;

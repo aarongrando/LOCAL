@@ -41,6 +41,7 @@ PLAITS_COLD_INIT_ATTR void HiHatEngine::Init(BufferAllocator* allocator) {
   const bool runs = allocator->free() >= kMaxRunSize * 2 * sizeof(float);
   temp_buffer_ = allocator->Allocate<float>(
       (runs ? kMaxRunSize : kMaxBlockSize) * 2);
+  std::fill(&temp_buffer_[0], &temp_buffer_[runs ? kMaxRunSize : 0], 0.0f);
   // Both hat models consume normalized Plaits controls. -1 is outside that
   // domain, so the first render always computes the coefficients.
   cached_tone_ = -1.0f;
@@ -55,12 +56,41 @@ PLAITS_COLD_INIT_ATTR void HiHatEngine::Reset() {
   
 }
 
+PLAITS_COLD_INIT_ATTR void HiHatEngine::SaveState(SavedState* dest) const {
+  hi_hat_1_.SaveState(&dest->hi_hat_1);
+  hi_hat_2_.SaveState(&dest->hi_hat_2);
+}
+
+PLAITS_COLD_INIT_ATTR void HiHatEngine::RestoreState(const SavedState& src) {
+  hi_hat_1_.RestoreState(src.hi_hat_1);
+  hi_hat_2_.RestoreState(src.hi_hat_2);
+}
+
 void HiHatEngine::Render(
     const EngineParameters& parameters,
     float* out,
     float* aux,
     size_t size,
     bool* already_enveloped) {
+  if (!size) return;
+  // Ring ramps and the shared noise clock both advance in whole blocks.
+  // Handle a partial final block once, without retriggering either hat.
+  if (__builtin_expect(parameters.in_blocks && size % kBlockSize, 0)) {
+    const size_t full = size - size % kBlockSize;
+    EngineParameters tail = parameters;
+    if (full) {
+      RenderRun(parameters, out, aux, full);
+      tail.trigger &= ~TRIGGER_RISING_EDGE;
+    }
+    tail.in_blocks = false;
+    RenderRun(tail, out + full, aux + full, size - full);
+    return;
+  }
+  RenderRun(parameters, out, aux, size);
+}
+
+void HiHatEngine::RenderRun(
+    const EngineParameters& parameters, float* out, float* aux, size_t size) {
   const float f0 = EngineNoteToFrequency(parameters);
   const bool sustain = false;  // Unreachable here; see plaits_config.h.
 
@@ -80,8 +110,7 @@ void HiHatEngine::Render(
         SemitonesToRatio(-decay * 84.0f);
     coefficients.cut_decay = 1.0f - 0.0025f *
         SemitonesToRatio(-decay * 36.0f);
-#if 1 && \
-    1
+#if !PLAITS_ORIGINAL_CLOCK
     /* These are per-sample VCA coefficients. Preserve the 44.1 kHz time
      * constant at any non-reference source rate by scaling coefficient loss
      * in proportion to the rate change. The loss is at most 0.003, so this
@@ -110,47 +139,36 @@ void HiHatEngine::Render(
   const fm1_drum_profile_scope_t main_scope =
       fm1_drum_profile_begin(FM1_DRUM_PROFILE_MAIN, static_cast<uint32_t>(size));
 #endif
-  // OUT and AUX are two separate hi-hats. The one the caller does not read
-  // only keeps its noise clock running (see HiHat::SkipRender); read again,
-  // it starts from rest instead of resuming a held tail.
-  if (parameters.resume & ENGINE_SKIP_OUT) hi_hat_1_.Init();
-  if (parameters.resume & ENGINE_SKIP_AUX) hi_hat_2_.Init();
-  const bool read[2] = {
-      !(parameters.skip & ENGINE_SKIP_OUT), !(parameters.skip & ENGINE_SKIP_AUX)
-  };
   const bool trigger = parameters.trigger & TRIGGER_RISING_EDGE;
-  if (read[0]) {
-    hi_hat_1_.RenderMetal(
-        sustain, trigger, parameters.accent, f0, tone, decay, coefficients,
-        temp_buffer_, temp_buffer_ + size, out, size);
-  }
-  if (read[1]) {
-    hi_hat_2_.RenderMetal(
-        sustain, trigger, parameters.accent, f0, tone, decay, coefficients,
-        temp_buffer_, temp_buffer_ + size, aux, size);
-  }
+  // On R3 the first hat marks its edges in the scratch buffer, and the second
+  // hat adds to its output. The first hat's filter clears the output of the
+  // second, whose filter clears the scratch buffer for the next call. The kit
+  // does not keep that buffer.
+  hi_hat_1_.RenderMetal(
+      sustain, trigger, parameters.accent, f0, tone, decay, coefficients,
+      temp_buffer_, temp_buffer_ + size, out, size, steady, aux);
+  hi_hat_2_.RenderMetal(
+      sustain, trigger, parameters.accent, f0, tone, decay, coefficients,
+      temp_buffer_, temp_buffer_ + size, aux, size, parameters.in_blocks,
+      temp_buffer_);
   // The hats take turns drawing from the random sequence.
   HatNoise noise(f0, parameters.harmonics);
   const size_t block = parameters.in_blocks ? kBlockSize : size;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM && \
+    FM1_PLAITS_HIHAT_LOCAL_STATE
+  hi_hat_1_.RenderNoisePair(
+      hi_hat_2_, coefficients, noise, out, aux, size, block);
+#else
   for (size_t i = 0; i < size; i += block) {
-    const float before = hi_hat_1_.noise_clock();
-    if (read[0]) {
-      hi_hat_1_.RenderNoise(
-          sustain, parameters.accent, decay, coefficients, noise, out + i, block);
-    } else {
-      hi_hat_1_.SkipRender(noise, block);
-    }
-    if (read[1]) {
-      hi_hat_2_.RenderNoise(
-          sustain, parameters.accent, decay, coefficients, noise, aux + i, block);
-    } else {
-      hi_hat_2_.SkipRender(
-          noise, block, before, hi_hat_1_.noise_clock());
-    }
+    hi_hat_1_.RenderNoise(
+        sustain, parameters.accent, decay, coefficients, noise, out + i, block);
+    hi_hat_2_.RenderNoise(
+        sustain, parameters.accent, decay, coefficients, noise, aux + i, block);
   }
+#endif
   Random::Seed(noise.rng);
-  if (read[0]) hi_hat_1_.RenderHighPass(out, size);
-  if (read[1]) hi_hat_2_.RenderHighPass(aux, size);
+  hi_hat_1_.RenderHighPass(out, size);
+  hi_hat_2_.RenderHighPass(aux, size);
 #if FM1_DRUM_PROFILE
   fm1_drum_profile_end(main_scope);
   const fm1_drum_profile_scope_t aux_scope =

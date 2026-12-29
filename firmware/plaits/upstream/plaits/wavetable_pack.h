@@ -9,7 +9,7 @@
 #define FM1_PLAITS_PACK_WAVES 1
 #endif
 
-/* Decode the long sine lookup table at boot from its exact quarter-wave form. */
+/* Reconstruct the original sine words at boot from the first quadrant. */
 #ifndef FM1_PLAITS_PACK_SINE
 #define FM1_PLAITS_PACK_SINE 1
 #endif
@@ -62,19 +62,6 @@
 #define FM1_PLAITS_SYX_DECODE_TO_BSS 0
 #endif
 
-/* Keep decoder scratch off .pool when this boot-only stack option is enabled. */
-#ifndef FM1_PLAITS_WAVES_STACK_SCRATCH
-#define FM1_PLAITS_WAVES_STACK_SCRATCH 0
-#endif
-
-/* Optional placement for the boot-only delta decoder scratch. When enabled,
- * the scratch is zero-initialized in .bss rather than consuming the runtime
- * audio .pool. The waveform initializer overwrites each decoded block before
- * reading it and completes before CPU1 starts. */
-#ifndef FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS
-#define FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS 1
-#endif
-
 /* Keep boot-only resource reconstruction small without changing DSP codegen. */
 
 #if defined(__clang__)
@@ -97,21 +84,7 @@
 #if FM1_PLAITS_SYX_DECODE_TO_BSS && !FM1_PLAITS_PACK_SYX
 #error "FM1_PLAITS_SYX_DECODE_TO_BSS requires packed SysEx banks"
 #endif
-#if FM1_PLAITS_WAVES_STACK_SCRATCH && !FM1_PLAITS_PACK_WAVES
-#error "FM1_PLAITS_WAVES_STACK_SCRATCH requires packed waveform decoding"
-#endif
-#if FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS != 0 && \
-    FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS != 1
-#error "FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS must be zero or one"
-#endif
-#if FM1_PLAITS_WAVES_BOOT_SCRATCH_BSS && \
-    (!FM1_PLAITS_PACK_WAVES || FM1_PLAITS_WAVES_STACK_SCRATCH)
-#error "BSS waveform scratch requires packed waves and stack scratch disabled"
-#endif
-
 #define FM1_PLAITS_WAVE_SAMPLE_COUNT 25344u
-#define FM1_PLAITS_WAVE_BLOCK_SAMPLES 3840u
-#define FM1_PLAITS_WAVE_BLOCK_COUNT 4u
 
 #if FM1_PLAITS_PACK_WAVES
 /* Call after .pool has been cleared and before CPU1 is started. */
@@ -206,15 +179,12 @@ struct WaveReader {
 // Restore one run of 64 residuals at a time. The first two codes are
 // literals. The remaining ones have a unary quotient and a Rice remainder,
 // except that five successive ones introduce a full 16-bit literal.
-static inline FM1_PLAITS_RESOURCE_INIT_ATTR bool decode_wave_block(
+static inline FM1_PLAITS_RESOURCE_INIT_ATTR bool decode_waves(
     const uint8_t* src, uint32_t src_size,
-    uint8_t* scratch, uint32_t capacity,
     int16_t* dst, uint32_t sample_count) {
-  if (!src || !scratch || !dst || !sample_count || sample_count % 64u ||
-      sample_count > FM1_PLAITS_WAVE_BLOCK_SAMPLES ||
-      sample_count > capacity / 2u) return false;
   WaveReader reader = {src, src_size, 0, 0};
   for (uint32_t start = 0; start < sample_count; start += 64u) {
+    int16_t* run = dst + start;
     uint32_t width = 0;
     for (uint32_t i = 0; i < 64u; ++i) {
       uint32_t q = 5;
@@ -226,19 +196,11 @@ static inline FM1_PLAITS_RESOURCE_INIT_ATTR bool decode_wave_block(
           if (!bit) break;
         }
       }
-      uint32_t value;
-      if (!reader.Read(q == 5 ? 16 : width, &value)) return false;
-      if (q != 5) value |= q << width;
-      if (value > 65535u) return false;
-      scratch[start + i] = static_cast<uint8_t>(value);
-      scratch[sample_count + start + i] = static_cast<uint8_t>(value >> 8);
-    }
-
-    // Unpack zigzag residuals from the two byte planes.
-    int16_t* run = dst + start;
-    for (uint32_t i = 0; i < 64u; ++i) {
-      const uint32_t x = scratch[start + i] |
-          (static_cast<uint32_t>(scratch[sample_count + start + i]) << 8);
+      uint32_t x;
+      if (!reader.Read(q == 5 ? 16 : width, &x)) return false;
+      if (q != 5) x |= q << width;
+      if (x > 65535u) return false;
+      // Undo the zigzag order of signed residuals.
       run[i] = bits_to_i16(static_cast<uint16_t>((x >> 1) ^ (0u - (x & 1u))));
     }
     uint32_t mode, code = 0;
@@ -265,17 +227,25 @@ static inline FM1_PLAITS_RESOURCE_INIT_ATTR bool decode_wave_block(
   return !reader.remaining && !reader.bits;
 }
 
-static inline FM1_PLAITS_RESOURCE_INIT_ATTR uint32_t crc32_sample(
-    uint32_t crc, int16_t sample) {
-  const uint16_t bits = (uint16_t)sample;
-  const uint8_t bytes[2] = {(uint8_t)bits, (uint8_t)(bits >> 8)};
-  for (uint32_t b = 0; b < 2u; ++b) {
-    crc ^= bytes[b];
-    for (uint32_t bit = 0; bit < 8u; ++bit) {
-      crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+// Construct the byte table after the last wave, so the compiler can
+// reuse its scratch space. The sample order is always low byte first.
+static inline __attribute__((always_inline)) uint32_t wave_crc32(
+    const int16_t* samples, uint32_t count) {
+  uint32_t table[256];
+  for (uint32_t i = 0; i < 256; ++i) {
+    uint32_t v = i;
+    for (uint32_t bit = 0; bit < 8; ++bit) {
+      v = (v >> 1) ^ (0xedb88320u & (0u - (v & 1u)));
     }
+    table[i] = v;
   }
-  return crc;
+  uint32_t crc = 0xffffffffu;
+  for (uint32_t i = 0; i < count; ++i) {
+    crc ^= static_cast<uint16_t>(samples[i]);
+    crc = (crc >> 8) ^ table[crc & 255u];
+    crc = (crc >> 8) ^ table[crc & 255u];
+  }
+  return crc ^ 0xffffffffu;
 }
 
 }  // namespace fm1_plaits_wavepack

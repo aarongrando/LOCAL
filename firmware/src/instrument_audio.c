@@ -1191,6 +1191,8 @@ typedef struct {
     struct {
         uint32_t phase[3], age, turn;
         float body, bloom, hit, trim;
+        uint32_t carrier, mod, motion;
+        float blend, index;
     } course;
 } br_env_t;
 
@@ -2158,7 +2160,12 @@ BR_COLD_SIZE static void br_env_start_state(br_env_t *e, uint32_t note, uint32_t
                 (int32_t)BR_ENV_VELOCITY_RAMP_SAMPLES;
         }
     }
-    if (!amp) memset(&e->course, 0, sizeof e->course);
+    if (!amp) {
+        /* Let the slow undulation continue from strike to strike. */
+        uint32_t motion = e->course.motion;
+        memset(&e->course, 0, sizeof e->course);
+        e->course.motion = motion;
+    }
     e->course.age = e->course.turn = 0;
     e->stage = BR_ENV_ATTACK; e->note = note;
     e->lpg_gate_remaining = s->amp_mode ? br_lpg_gate_samples(s->lpg_gate) : 0u;
@@ -4667,6 +4674,9 @@ typedef struct {
     int32_t lpg;
     uint32_t gen_header, gen_arena;          /* lenders' br_dsp_generation when bound */
     uint8_t part, root, note, velocity, rank, pending, gate, model;   /* part 255: idle; model 255: not built */
+#ifdef BR_SIGNE
+    sg_pair starting, sounding;
+#endif
     uint8_t go;                              /* its start block has come (set by the audit) */
     uint8_t fresh;                           /* 1..254: waiting on room it has yet to take, for that many blocks;
                                               * 255: started on it at `due`, not in a load reading yet */
@@ -5080,7 +5090,12 @@ BR_SETUP_SIZE static void br_chord_voice_audit(uint32_t n)
     for (uint32_t v = 0u; v < BR_CHORD_VOICES; ++v) {
         br_chord_voice_t *c = &br_chord_voice[v];
         /* A note asked in this block: the engine it will start on is fixed now, however many blocks it waits. */
-        if (c->part != 255u && c->pending && c->start == 255u) c->start = (uint8_t)br_chord_start_model(c);
+        if (c->part != 255u && c->pending && c->start == 255u) {
+            c->start = (uint8_t)br_chord_start_model(c);
+#ifdef BR_SIGNE
+            c->starting = sg_pair_for(&br_effective_sound[c->part]);
+#endif
+        }
         /* A started fresh voice is in the reading once a new one has come, BR_CHORD_FRESH_SEEN blocks on. */
         if (c->fresh == 255u && (c->part == 255u || (reading && br_start_half - c->due >= BR_CHORD_FRESH_SEEN)))
             c->fresh = 0u;
@@ -5379,6 +5394,9 @@ static void br_chord_voice_mix(uint32_t p, int32_t *row, uint32_t n)
                 c->env.stage = BR_ENV_OFF;
             }
             c->model = (uint8_t)model;
+#ifdef BR_SIGNE
+            c->sounding = c->starting;
+#endif
             {
                 uint32_t timbre = br_bound(s->timbre, 127u), color = br_bound(s->color, 127u);
                 pitch = br_mpe_voice(p, c->channel, (int32_t)br_map_pitch_q7(p, c->note), &timbre, &color);
@@ -5400,18 +5418,25 @@ static void br_chord_voice_mix(uint32_t p, int32_t *row, uint32_t n)
             if (plaits_quiet(c->header)) { c->part = 255u; c->late_off = 0u; c->shed = 0u; continue; }
         }
         {   /* a tail plays its old note without the new note's channel */
+#ifdef BR_SIGNE
+            if (c->sounding.colour == s->sg_colour) c->sounding = sg_pair_for(s);
+            uint32_t timbre = c->sounding.timbre, color = c->sounding.color;
+            uint32_t harmonics = c->sounding.harmonics, aux = c->sounding.aux;
+#else
             uint32_t timbre = s->timbre, color = s->color;
+            uint32_t harmonics = s->plaits_harmonics, aux = s->plaits_aux;
+#endif
             uint32_t channel = !tail && br_mpe_part == p + 1u ? c->channel : 0u;
             if (channel) { timbre = br_bound(timbre, 127u); color = br_bound(color, 127u); }
             pitch = br_mpe_voice(p, channel, (int32_t)br_map_pitch_q7(p, note), &timbre, &color);
         plaits_render(c->header, c->model, pitch,
             br_fine_q15(p, BR_FINE_TIMBRE, timbre),
             br_fine_q15(p, BR_FINE_COLOR, color),
-            br_fine_q15(p, BR_FINE_HARMONICS, s->plaits_harmonics),
-            (uint16_t)br_scale_7bit_q15_exact(br_bound(s->plaits_aux, 127u)), samples, n);
+            br_fine_q15(p, BR_FINE_HARMONICS, harmonics),
+            (uint16_t)br_scale_7bit_q15_exact(br_bound(aux, 127u)), samples, n);
         }
         if (c->env.stage == BR_ENV_OFF) continue;
-        sg_layer_render(&c->env, pitch, s, samples, n);
+        sg_call_pair(&c->env, pitch, c->sounding.colour, c->sounding.layer, samples, n);
         br_env_refresh(&c->env, s, 1u);
         {   /* envelope, LPG and gain arithmetic as the track's own voice */
             uint32_t calibration = br_audio_preset_gain(BR_FIRST_PLAITS + c->model);   /* its own engine's */

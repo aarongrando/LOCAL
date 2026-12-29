@@ -9,8 +9,15 @@ static struct {
     unsigned left, join;
     int32_t l, r;
 } sg_ring;
+static struct {
+    uint32_t phase;
+    float low[2], high_gain[2], low_gain[2];
+    uint8_t send;
+} sg_trem;
+
 static void sg_ring_clear(void)
 {
+    memset(&sg_trem, 0, sizeof sg_trem);
     rv2_init(&br_gr_rv, br_gr_pool16, br_gr_pool32);
     br_gr_rv.sync_pre = br_gr_sync_pre;
     memset(br_gr_sync_pre, 0, sizeof br_gr_sync_pre);

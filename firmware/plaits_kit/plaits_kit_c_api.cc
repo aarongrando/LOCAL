@@ -4,6 +4,9 @@
  * Copyright for upstream DSP remains with Emilie Gillet under MIT.
  */
 #include "plaits_kit_c_api.h"
+#ifdef BR_SIGNE
+#include "../src/signe_kits.h"
+#endif
 #include "../hal/fm1_audio_rate.h"
 #include <stddef.h>
 #include <new>
@@ -71,6 +74,9 @@ struct Lane {
   float cached_note;
   float cached_note_frequency;
   uint32_t note_frequency_valid;
+#ifdef BR_SIGNE
+  float skin, rim;
+#endif
   float fifo[kFifo];
 };
 /* One engine per lane. A lane is monophonic and its engine is rebuilt on every
@@ -309,6 +315,11 @@ static void trigger_lane(KitState *s, uint32_t lane, uint32_t voice_id,
   if (!l->velocity) l->velocity = 1u;
   l->gate_edge = 1u;
   l->age = l->silent = 0u;
+#ifdef BR_SIGNE
+  l->skin = 0.0f;
+  // A little mallet impulse on the soft kick, proportional to touch.
+  l->rim = lane ? 0.0f : .82f * unit(l->velocity);
+#endif
   l->clap_remaining = recipe(voice_id).extra_strikes;
   l->clap_wait = kClapWaitFrames; /* additional strikes remain 10 ms apart */
   l->fifo_count = 0u;
@@ -321,6 +332,29 @@ struct SourceParameters {
   plaits::EngineParameters p;
   uint32_t lane;
 };
+#ifdef BR_SIGNE
+// A second mode under the kit, like the struck shell in Moth's Bongo LPG
+// and the fine metal in Sandglass. Excite it from the actual hit. It shares
+// the lane's trigger, velocity, tail fade and choke, and needs no new hit.
+struct Ring { float step, damping, gain; };
+static inline Ring sympathetic_mode(uint32_t voices, uint32_t lane) {
+  // Step is 2 sin(pi * Hz / 44100). Left to right: skin, rim, hat, plate.
+  static const Ring modes[4][4] = {
+    {{.2558f,.080f,.104f},{.0333f,.11f,.050f},{.41f,.60f,.033f},{.29f,.42f,.039f}}, // Porter St
+    {{.1850f,.095f,.099f},{.0641f,.12f,.042f},{.46f,.58f,.036f},{.33f,.39f,.032f}}, // Downshore
+    {{.1400f,.120f,.082f},{.0470f,.14f,.049f},{.37f,.64f,.034f},{.25f,.45f,.037f}}, // Hudson
+    {{.1980f,.110f,.096f},{.0419f,.13f,.044f},{.43f,.56f,.030f},{.31f,.47f,.037f}}  // Undercity
+  };
+  switch (voices) {
+    case SG_KIT_PORTER: return modes[0][lane];
+    case SG_KIT_SURF: return modes[1][lane];
+    case SG_KIT_WOODS: return modes[2][lane];
+    case SG_KIT_TRAIN: return modes[3][lane];
+    default: return {0, 0, 0};
+  }
+}
+#endif
+
 static void render_source(KitState *s, uint32_t lane, const br_sound_t *sound,
                          uint32_t count, float *dst, SourceParameters &params) {
   Lane *l = &s->lane[lane];
@@ -853,6 +887,23 @@ static uint32_t render_keyed_impl(void *state, const br_sound_t *sound,
     }
     const uint32_t lane_gain = clamp127(lane_level[lane]);
     const float output_scale = lane_gain_output_scale(lane_gain);
+    // Retire from the dry peak, as before. A longer tail here would
+    // advance a noise generator and change the next hit.
+#ifdef BR_SIGNE
+    const Ring mode = sympathetic_mode(sound->drum_voice_mask, lane);
+    const auto ring = [l, mode](float v) {
+      l->skin += mode.step * l->rim;
+      l->rim += mode.step * (v - l->skin - mode.damping * l->rim);
+      return mode.gain * l->rim;
+    };
+    const auto scaled = [ring, output_scale](float v) {
+      return scale_float_output_by_lane_gain(v + ring(v), output_scale);
+    };
+#else
+    const auto scaled = [output_scale](float v) {
+      return scale_float_output_by_lane_gain(v, output_scale);
+    };
+#endif
     if (lane_gate_frames && lane_gate_frames[lane] &&
         (!l->gate_frames || lane_gate_frames[lane] < l->gate_frames))
       l->gate_frames = lane_gate_frames[lane];
@@ -936,7 +987,7 @@ static uint32_t render_keyed_impl(void *state, const br_sound_t *sound,
 #pragma clang loop unroll_count(4)
 #endif
           for (; i < sourced_end; ++i) {
-            last_output = scale_float_output_by_lane_gain(*src++, output_scale);
+            last_output = scaled(*src++);
             out[i] += last_output;
             lane_key[i] += last_output;
           }
@@ -945,7 +996,7 @@ static uint32_t render_keyed_impl(void *state, const br_sound_t *sound,
 #pragma clang loop unroll_count(4)
 #endif
           for (; i < sourced_end; ++i) {
-            last_output = scale_float_output_by_lane_gain(*src++, output_scale);
+            last_output = scaled(*src++);
             out[i] += last_output;
           }
         }
@@ -966,6 +1017,11 @@ static uint32_t render_keyed_impl(void *state, const br_sound_t *sound,
           BR_PLAITS_SRC_CUBIC_CACHE_ARG(&source_cubic_cache));
       if (lifetime_frames && l->age >= lifetime_frames && !l->gate_fade)
         l->gate_fade = 64u;
+#ifdef BR_SIGNE
+      float shell = ring(value);
+      if (l->gate_fade) shell *= static_cast<float>(l->gate_fade) * (1.0f / 64.0f);
+      if (l->choked) shell *= static_cast<float>(l->choke_remaining) * (1.0f / 64.0f);
+#endif
       if (l->gate_fade) {
         value *= static_cast<float>(l->gate_fade) * (1.0f / 64.0f);
         --l->gate_fade;
@@ -979,6 +1035,9 @@ static uint32_t render_keyed_impl(void *state, const br_sound_t *sound,
       }
       float av = value < 0.0f ? -value : value;
       if (av > peak) peak = av;
+#ifdef BR_SIGNE
+      value += shell;
+#endif
       const int32_t sample = scale_float_output_by_lane_gain(value, output_scale);
       out[i] += sample;
       if (key && lane == key_lane) key[i] += sample;

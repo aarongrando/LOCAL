@@ -164,15 +164,571 @@ class SyntheticBassDrum {
     noise_.Init();
   }
 
-  // The pitch waits while a trigger holds the phase, then takes one call to
-  // arrive.
+  // Group blocks only when the next stock pitch step rounds away.
+  // A longer ramp then stays at exactly the same frequency, too.
   bool at_pitch(float f0) const {
-    return __builtin_fabsf(f0_ - f0) <= 1.0e-6f * f0;
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+#pragma clang fp reassociate(off)
+#endif
+    return f0_ + (f0 - f0_) / static_cast<float>(kBlockSize) == f0_;
   }
 
   void SetFullRateFilter() { click_.SetFullRate(); }
   void SetRate2PreviousOutput(float value) { rate2_previous_output_ = value; }
   
+#if defined(FM1_TOOLCHAIN_PI32V2_LLVM) && FM1_TOOLCHAIN_PI32V2_LLVM
+  // Click and attack noise, scaled by their envelope. They depend on neither
+  // the oscillator nor the output filter, so R3 renders them into the output
+  // first. Returns the random state after the block.
+  template <bool rate2>
+  __attribute__((noinline)) uint32_t RenderTransient(
+      uint32_t rng, float level, float* wet, size_t size) {
+#pragma clang fp reassociate(off)
+    const int width_step = rate2 ? 2 : 1;
+    const int stride = rate2 ? 2 : 1;
+    // Both rates use the host's filter and mix order, each with its
+    // own fixed click coefficients.
+    stmlib::Svf click_filter;
+    click_filter.set_f_q_uncached<stmlib::FREQUENCY_FAST>(
+        (rate2 ? 10000.0f : 5000.0f) / kSampleRate, 2.0f);
+    float g = click_filter.g();
+    float r = click_filter.r(), h = click_filter.h();
+    const float base_decay = 1.0f - 1.0f / (0.005f * kSampleRate);
+    float decay = rate2 ? base_decay * base_decay : base_decay;
+    float env_f = rate2 ? 0.19f : 0.1f;
+    float lp_f = rate2 ? 0.0975f : 0.05f;
+    float hp_f = rate2 ? 0.009975f : 0.005f;
+    float word_scale = (rate2 ? 0.5f : 1.0f) / 4294967296.0f;
+    uint32_t multiplier = 1664525u * 1664525u;
+    uint32_t increment = 1013904223u * (1664525u + 1u);
+    float one = 1.0f;
+    KeepValue(env_f, h, word_scale, hp_f, multiplier, g, one, r, increment,
+        lp_f, decay);
+
+    // Click and transient use the same pulse as the body, which steps the
+    // stored width later.
+    int width = body_env_pulse_width_;
+    float env = transient_env_;
+    float env_lp = transient_env_lp_;
+    float click_lp = click_.lp_;
+    float click_hp = click_.hp_;
+    float s1 = click_.state_1_;
+    float s2 = click_.state_2_;
+    float noise_lp = noise_.lp_;
+    float noise_hp = noise_.hp_;
+    // With a constant input the click filter comes to rest. It then only
+    // offsets the noise. That sum is held in units of the random words.
+    float rest = 0.0f, rest_level = 0.0f;
+    const auto quiet = [&]() __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+      rng = rng * multiplier + increment;
+      float n = static_cast<float>(rng);
+      n -= noise_lp;
+      n *= lp_f;
+      noise_lp += n;
+      float m = noise_lp - noise_hp;
+      m *= hp_f;
+      noise_hp += m;
+      env *= decay;
+      float e = env - env_lp;
+      e *= env_f;
+      env_lp += e;
+      float y = noise_lp - noise_hp;
+      y += rest;
+      y *= env_lp;
+      y *= rest_level;
+      *wet++ = y;
+    };
+    const auto step = [&](bool settled) __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+      if (!settled) {
+        // The click uses the width after decrement. Its input rises
+        // to one on the last held sample, before envelope decay starts.
+        if (width > width_step) {
+          click_lp += (0.0f - click_lp) * (rate2 ? 0.19f : 0.1f);
+        } else {
+          click_lp += (1.0f - click_lp) * (rate2 ? 0.75f : 0.5f);
+        }
+        ONE_POLE(click_hp, click_lp, (rate2 ? 0.0784f : 0.04f));
+      }
+      const float pulse = settled ? one : click_lp;
+      const float d = g * (((pulse - click_hp) - r * s1 - g * s1 - s2) * h);
+      const float bp = d + s1;
+      s1 = d + bp;
+      const float click_out = g * bp + s2;
+      s2 = g * bp + click_out;
+      rng = rng * multiplier + increment;
+      float sample;
+      if (rate2) {
+        const float a = static_cast<float>(KitRandomWord(&rng));
+        const float b = static_cast<float>(KitRandomWord(&rng));
+        sample = (a + b) * word_scale;
+      } else {
+        sample = static_cast<float>(rng) * word_scale;
+      }
+      ONE_POLE(noise_lp, sample, lp_f);
+      ONE_POLE(noise_hp, noise_lp, hp_f);
+      if (!settled && width) {
+        width = std::max(0, width - width_step);
+      } else {
+        env *= decay;
+      }
+      ONE_POLE(env_lp, env, env_f);
+      *wet = (click_out + (noise_lp - noise_hp)) * env_lp * level;
+      wet += stride;
+    };
+    const float hp_step = (rate2 ? 0.0784f : 0.04f) * (click_lp - click_hp);
+    if (!width && click_lp == 1.0f && click_hp + hp_step == click_hp) {
+      if (rate2) {
+        for (; size >= 2; size -= 2) {
+          step(true);
+          step(true);
+        }
+      } else {
+        const float d = g * (((one - click_hp) - r * s1 - g * s1 - s2) * h);
+        const float bp = d + s1;
+        const float out = g * bp + s2;
+        // The scales are exact while neither product is subnormal.
+        if (d + bp == s1 && g * bp + out == s2 && env_lp > 1.0e-20f &&
+            (level == 0.0f || level > 1.0e-10f)) {
+          const float unit = 4294967296.0f;
+          rest = out * unit;
+          rest_level = level * word_scale;
+          noise_lp *= unit;
+          noise_hp *= unit;
+          for (size_t n = size >> 1; n; --n) {
+            quiet();
+            quiet();
+          }
+          size &= 1;
+          noise_lp *= word_scale;
+          noise_hp *= word_scale;
+        }
+      }
+    }
+    while (size) {
+      step(false);
+      --size;
+    }
+    transient_env_ = env;
+    transient_env_lp_ = env_lp;
+    click_.lp_ = click_lp;
+    click_.hp_ = click_hp;
+    click_.state_1_ = s1;
+    click_.state_2_ = s2;
+    noise_.lp_ = noise_lp;
+    noise_.hp_ = noise_hp;
+    return rng;
+  }
+
+  // The oscillator, its envelopes and the output filter. The transient is
+  // already in the output. Returns the random state after the block.
+  template <bool rate2>
+  __attribute__((noinline)) uint32_t RenderBody(
+      uint32_t rng, float f0_increment, float fm_decay, float body_decay,
+      float fm_amount, float dirtiness, float tone_f, float* out,
+      size_t size) {
+#pragma clang fp reassociate(off)
+    // Both random words of a pair are drawn at each step, then the pair
+    // of the transient is skipped.
+    uint32_t multiplier = 1664525u * 1664525u;
+    uint32_t increment = 1013904223u * (1664525u + 1u);
+    // Hold the phase noise in units of the random words. The powers of two
+    // cancel in the product with dirtiness. A step of the noise is a
+    // multiple of 2^-65 and dirtiness is zero or at least 2^-30, so all of
+    // these products are normal numbers and round as before.
+    const float unit = rate2 ? 8589934592.0f : 4294967296.0f;
+    float noise = phase_noise_ * unit;
+    float dirt = dirtiness * (1.0f / unit);
+    float noise_center = -0.5f * unit;
+    float noise_f = rate2 ? 0.003996f : 0.002f;
+    float env_f = rate2 ? 0.19f : 0.1f;
+    float clean = 1.0f - dirtiness;
+    float one = 1.0f, half = 0.5f, quarter = 0.25f, sine_offset = 0.75f;
+    float word_scale = 1073741824.0f;
+    float bias = 0.6f, drive = -3.0f, two = 2.0f, leak = -0.3f;
+    KeepValue(bias, body_decay, one, fm_decay, increment, half, sine_offset,
+        word_scale, two, quarter, drive, multiplier, clean, leak, tone_f,
+        f0_increment, fm_amount);
+#if FM1_PLAITS_SINE_PAIRS
+    const float* table = fm1_sine_pairs;
+    KeepValue(table);
+#else
+    const float* table = lut_sine;
+    const float* slopes = fm1_sine_slopes;
+    KeepValue(table, slopes);
+#endif
+    float phase = phase_;
+    float fm = fm_;
+    float fm_lp = fm_lp_;
+    float env = body_env_;
+    float env_lp = body_env_lp_;
+    float f0 = rate2 ? 2.0f * f0_ : f0_;
+    float low = tone_lp_;
+    float previous = rate2_previous_output_;
+    const auto step = [&](bool steady) __attribute__((always_inline)) {
+#pragma clang fp reassociate(off)
+      float random;
+      if (rate2) {
+        const float a = static_cast<float>(KitRandomWord(&rng));
+        const float b = static_cast<float>(KitRandomWord(&rng));
+        random = a + b;
+      } else {
+        random = static_cast<float>(rng);
+      }
+      rng = rng * multiplier + increment;
+      if (!steady) f0 += f0_increment;
+      random += noise_center;
+      random -= noise;
+      random *= noise_f;
+      noise += random;
+      fm *= fm_decay;
+      float increment = f0 * (one + fm_amount * fm_lp);
+      if (!steady) increment = FiniteMin(increment, rate2 ? one : half);
+      float midpoint = phase + (rate2 ? half * increment : increment);
+      if (rate2) {
+        if (midpoint >= one) midpoint -= one;
+        phase += increment;
+        if (phase >= one) phase -= one;
+      } else {
+        phase = midpoint;
+      }
+      float fd = fm - fm_lp;
+      fd *= env_f;
+      fm_lp += fd;
+      env *= body_decay;
+      float ed = env - env_lp;
+      const float jitter = noise * dirt;
+      float ph = midpoint + jitter;
+      ed *= env_f;
+      env_lp += ed;
+      if (rate2) {
+        if (ph >= one) ph -= one;
+      } else if (__builtin_expect(phase >= one || ph >= one, 0)) {
+        // The modulated and clean phases wrap separately. If the clean
+        // phase wraps, apply jitter only after rounding its subtraction.
+        if (phase >= one) {
+          phase -= one;
+          ph = phase + jitter;
+        }
+        if (ph >= one) ph -= one;
+      }
+      // For ph in [0.5, 1], 1 - ph is exact. The triangle is held at a
+      // quarter of its size, which scales the quotient by one.
+      float triangle = one - ph;
+      triangle = FiniteMin(ph, triangle);
+      triangle -= quarter;
+      float twice = triangle + triangle;
+      float bend = quarter + __builtin_fabsf(triangle);
+      // The sum is in [1/2, 2) and a multiple of 2^-24, so its word is exact.
+      float turn = ph + sine_offset;
+      turn *= word_scale;
+      const uint32_t word = static_cast<int32_t>(turn);
+      float dry_gain = leak * env_lp;
+      float transient = *out;
+      float sine = twice / bend;
+      uint32_t index = (word >> 21) & ((1 << kSineLUTBits) - 1);
+      __asm__("" : "+r"(index));
+#if FM1_PLAITS_SINE_PAIRS
+      const float* pair = table + 2 * index;
+      __asm__("" : "+r"(pair));
+      float l = pair[0];
+      float delta = pair[1];
+      float part = static_cast<float>(word << 11);
+      delta *= part;
+      l += delta;
+      l -= sine;
+      l *= clean;
+      sine += l;
+      sine -= bias;
+      sine *= env_lp;
+      float body = drive * sine;
+      float knee = two + __builtin_fabsf(sine);
+      body /= knee;
+      body += dry_gain;
+      body -= transient;
+      body -= low;
+      body *= tone_f;
+      low += body;
+#else
+      float l = table[index];
+      // Finish interpolating the clean sine before blending it with
+      // the distorted one. Apply the VCA before the transient.
+      const float delta = slopes[index] * static_cast<float>(word << 11);
+      const float shape = (sine + clean * ((l + delta) - sine)) - bias;
+      const float value = shape * env_lp;
+      const float body = drive * value / (two + __builtin_fabsf(value));
+      const float error = ((body + dry_gain) - transient) - low;
+      low += tone_f * error;
+#endif
+      if (rate2) {
+        *out++ = previous + quarter * (low - previous);
+        *out++ = previous + sine_offset * (low - previous);
+        previous = low;
+      } else {
+        *out++ = low;
+      }
+    };
+#if FM1_PLAITS_SINE_PAIRS
+    // Both FM states only fall towards zero, so the pitch of a steady
+    // block is highest now. Ramps and clipped pitches step one by one.
+    if (!rate2 && f0 + f0_increment == f0 &&
+        f0 * (one + fm_amount * std::max(fm, fm_lp)) < 0.499f) {
+      const size_t pairs = size >> 1;
+      if (pairs) {
+        // The phase is held in units of 2^-30 here, so the sine word needs
+        // no scale. This only moves values up, away from the subnormal range.
+        const float turn_unit = 1073741824.0f;
+        // The assembly loads these by offset, next to float operations.
+        struct {
+          uint32_t multiplier, increment;
+          float noise_center, noise_f, fm_decay, fm_amount, one, f0, env_f;
+          float body_decay, dirt, quarter, sine_offset;
+          uint32_t exponent;
+          const float* table;
+          float clean, bias, drive, two, leak, tone_f, fm;
+        } data = {
+          multiplier, increment,
+          noise_center, noise_f, fm_decay, fm_amount, 1.0f, f0 * turn_unit,
+          env_f, body_decay, dirt * turn_unit, 0.25f * turn_unit,
+          0.75f * turn_unit, 1u << 23, fm1_sine_pairs, clean, bias, drive,
+          two, leak, tone_f, fm
+        };
+        register float low_r __asm__("r5") = low;
+        register float* out_r __asm__("r6") = out;
+        register void* constants __asm__("r7") =
+            reinterpret_cast<char*>(&data) + 64;
+        register float noise_r __asm__("r8") = noise;
+        register float fm_lp_r __asm__("r9") = fm_lp;
+        register float env_lp_r __asm__("r10") = env_lp;
+        register float phase_r __asm__("r11") = phase * turn_unit;
+        register size_t n __asm__("r12") = pairs;
+        register uint32_t rng_r __asm__("r13") = rng;
+        register float cycle_r __asm__("r14") = turn_unit;
+        register float env_r __asm__("r15") = env;
+        // The steps of the function above, twice. The quotient of the bent
+        // sine is doubled by halving its divisor in the exponent. That is
+        // exact, as the divisor is at least a quarter turn. The table of
+        // 512 pairs is aligned to its 4096 bytes, so the index is inserted
+        // into its address.
+        __asm__ volatile(
+            ".Lbody%=:\n"
+            "r0 = utof(r13)\n"
+            "r1 = [r7+-64]\n"
+            "r2 = [r7+-60]\n"
+            "r13 = r13 * r1\n"
+            "r13 = r13 + r2\n"
+            "r3 = [r7+-56]\n"
+            "r0 = r0 + r3 (f)\n"
+            "r0 = r0 - r8 (f)\n"
+            "r4 = [r7+-52]\n"
+            "r0 = r0 * r4 (f)\n"
+            "r8 = r8 + r0 (f)\n"
+            "r1 = [r7+20]\n"
+            "r3 = [r7+-48]\n"
+            "r1 = r1 * r3 (f)\n"
+            "[r7+20] = r1\n"
+            "r1 = r1 - r9 (f)\n"
+            "r2 = [r7+-44]\n"
+            "r2 = r2 * r9 (f)\n"
+            "r3 = [r7+-40]\n"
+            "r2 = r3 + r2 (f)\n"
+            "r4 = [r7+-36]\n"
+            "r2 = r4 * r2 (f)\n"
+            "r11 = r11 + r2 (f)\n"
+            "r4 = [r7+-32]\n"
+            "r1 = r1 * r4 (f)\n"
+            "r9 = r9 + r1 (f)\n"
+            "r3 = [r7+-28]\n"
+            "r15 = r15 * r3 (f)\n"
+            "r0 = r15 - r10 (f)\n"
+            "r0 = r0 * r4 (f)\n"
+            "r10 = r10 + r0 (f)\n"
+            "r2 = [r7+-24]\n"
+            "r2 = r8 * r2 (f)\n"
+            "r3 = r11 + r2 (f)\n"
+            "iff (r11 >= r14) goto .Lwrap0%=\n"
+            "iff (r3 >= r14) goto .Lwrap0%=\n"
+            ".Lin0%=:\n"
+            "r1 = [r7+-16]\n"
+            "r1 = r3 + r1 (f)\n"
+            "r0 = r14 - r3 (f)\n"
+            "r1 = ftoi(r1) (trunc)\n"
+            "r4 = [r7+-8]\n"
+            "r0 = fmin(r3, r0)\n"
+            "r2 = r1 >> 21\n"
+            "r1 = r1 << 11\n"
+            "r4 <= insert(r2, p:3, l:9)\n"
+            "r2 = [r7+-20]\n"
+            "r1 = utof(r1)\n"
+            "r0 = r0 - r2 (f)\n"
+            "r3 = r0 & 0x7FFFFFFF\n"
+            "r3 = r2 + r3 (f)\n"
+            "r2 = [r4+4]\n"
+            "r2 = r2 * r1 (f)\n"
+            "r4 = [r4+0]\n"
+            "r1 = [r7+-12]\n"
+            "r3 = r3 - r1\n"
+            "r2 = r4 + r2 (f)\n"
+            "r0 = r0 / r3 (f)\n"
+            "r2 = r2 - r0 (f)\n"
+            "r3 = [r7+-4]\n"
+            "r2 = r2 * r3 (f)\n"
+            "r0 = r0 + r2 (f)\n"
+            "r4 = [r7+0]\n"
+            "r0 = r0 - r4 (f)\n"
+            "r0 = r0 * r10 (f)\n"
+            "r1 = [r7+4]\n"
+            "r1 = r1 * r0 (f)\n"
+            "r0 = r0 & 0x7FFFFFFF\n"
+            "r2 = [r7+8]\n"
+            "r0 = r2 + r0 (f)\n"
+            "r1 = r1 / r0 (f)\n"
+            "r3 = [r7+12]\n"
+            "r3 = r3 * r10 (f)\n"
+            "r1 = r1 + r3 (f)\n"
+            "r4 = [r6+0]\n"
+            "r1 = r1 - r4 (f)\n"
+            "r1 = r1 - r5 (f)\n"
+            "r2 = [r7+16]\n"
+            "r1 = r1 * r2 (f)\n"
+            "r5 = r5 + r1 (f)\n"
+            "[r6++=4] = r5\n"
+            "r0 = utof(r13)\n"
+            "r1 = [r7+-64]\n"
+            "r2 = [r7+-60]\n"
+            "r13 = r13 * r1\n"
+            "r13 = r13 + r2\n"
+            "r3 = [r7+-56]\n"
+            "r0 = r0 + r3 (f)\n"
+            "r0 = r0 - r8 (f)\n"
+            "r4 = [r7+-52]\n"
+            "r0 = r0 * r4 (f)\n"
+            "r8 = r8 + r0 (f)\n"
+            "r1 = [r7+20]\n"
+            "r3 = [r7+-48]\n"
+            "r1 = r1 * r3 (f)\n"
+            "[r7+20] = r1\n"
+            "r1 = r1 - r9 (f)\n"
+            "r2 = [r7+-44]\n"
+            "r2 = r2 * r9 (f)\n"
+            "r3 = [r7+-40]\n"
+            "r2 = r3 + r2 (f)\n"
+            "r4 = [r7+-36]\n"
+            "r2 = r4 * r2 (f)\n"
+            "r11 = r11 + r2 (f)\n"
+            "r4 = [r7+-32]\n"
+            "r1 = r1 * r4 (f)\n"
+            "r9 = r9 + r1 (f)\n"
+            "r3 = [r7+-28]\n"
+            "r15 = r15 * r3 (f)\n"
+            "r0 = r15 - r10 (f)\n"
+            "r0 = r0 * r4 (f)\n"
+            "r10 = r10 + r0 (f)\n"
+            "r2 = [r7+-24]\n"
+            "r2 = r8 * r2 (f)\n"
+            "r3 = r11 + r2 (f)\n"
+            "iff (r11 >= r14) goto .Lwrap1%=\n"
+            "iff (r3 >= r14) goto .Lwrap1%=\n"
+            ".Lin1%=:\n"
+            "r1 = [r7+-16]\n"
+            "r1 = r3 + r1 (f)\n"
+            "r0 = r14 - r3 (f)\n"
+            "r1 = ftoi(r1) (trunc)\n"
+            "r4 = [r7+-8]\n"
+            "r0 = fmin(r3, r0)\n"
+            "r2 = r1 >> 21\n"
+            "r1 = r1 << 11\n"
+            "r4 <= insert(r2, p:3, l:9)\n"
+            "r2 = [r7+-20]\n"
+            "r1 = utof(r1)\n"
+            "r0 = r0 - r2 (f)\n"
+            "r3 = r0 & 0x7FFFFFFF\n"
+            "r3 = r2 + r3 (f)\n"
+            "r2 = [r4+4]\n"
+            "r2 = r2 * r1 (f)\n"
+            "r4 = [r4+0]\n"
+            "r1 = [r7+-12]\n"
+            "r3 = r3 - r1\n"
+            "r2 = r4 + r2 (f)\n"
+            "r0 = r0 / r3 (f)\n"
+            "r2 = r2 - r0 (f)\n"
+            "r3 = [r7+-4]\n"
+            "r2 = r2 * r3 (f)\n"
+            "r0 = r0 + r2 (f)\n"
+            "r4 = [r7+0]\n"
+            "r0 = r0 - r4 (f)\n"
+            "r0 = r0 * r10 (f)\n"
+            "r1 = [r7+4]\n"
+            "r1 = r1 * r0 (f)\n"
+            "r0 = r0 & 0x7FFFFFFF\n"
+            "r2 = [r7+8]\n"
+            "r0 = r2 + r0 (f)\n"
+            "r1 = r1 / r0 (f)\n"
+            "r3 = [r7+12]\n"
+            "r3 = r3 * r10 (f)\n"
+            "r1 = r1 + r3 (f)\n"
+            "r4 = [r6+0]\n"
+            "r1 = r1 - r4 (f)\n"
+            "r1 = r1 - r5 (f)\n"
+            "r2 = [r7+16]\n"
+            "r1 = r1 * r2 (f)\n"
+            "r5 = r5 + r1 (f)\n"
+            "[r6++=4] = r5\n"
+            "if (--r12 != 0) goto .Lbody%=\n"
+            "goto .Lrest%=\n"
+            ".Lwrap0%=:\n"
+            "iff (r11 < r14) goto .Lheld0%=\n"
+            "r11 = r11 - r14 (f)\n"
+            "r3 = r11 + r2 (f)\n"
+            ".Lheld0%=:\n"
+            "iff (r3 < r14) goto .Lin0%=\n"
+            "r3 = r3 - r14 (f)\n"
+            "if (r7 != 0) goto .Lin0%=\n"
+            ".Lwrap1%=:\n"
+            "iff (r11 < r14) goto .Lheld1%=\n"
+            "r11 = r11 - r14 (f)\n"
+            "r3 = r11 + r2 (f)\n"
+            ".Lheld1%=:\n"
+            "iff (r3 < r14) goto .Lin1%=\n"
+            "r3 = r3 - r14 (f)\n"
+            "if (r7 != 0) goto .Lin1%=\n"
+            ".Lrest%=:\n"
+            : "+r"(low_r), "+r"(out_r), "+r"(noise_r), "+r"(fm_lp_r),
+              "+r"(env_lp_r), "+r"(phase_r), "+r"(n), "+r"(rng_r),
+              "+r"(env_r)
+            : "r"(constants), "r"(cycle_r)
+            : "r0", "r1", "r2", "r3", "r4", "memory");
+        low = low_r;
+        out = out_r;
+        noise = noise_r;
+        fm_lp = fm_lp_r;
+        env_lp = env_lp_r;
+        phase = phase_r * (1.0f / turn_unit);
+        rng = rng_r;
+        fm = data.fm;
+        env = env_r;
+        size &= 1;
+      }
+    }
+#endif  // FM1_PLAITS_SINE_PAIRS
+    while (__builtin_expect(size != 0, rate2)) {
+      step(false);
+      --size;
+    }
+    phase_ = phase;
+    phase_noise_ = noise * (1.0f / unit);
+    fm_ = fm;
+    fm_lp_ = fm_lp;
+    body_env_ = env;
+    body_env_lp_ = env_lp;
+    f0_ = f0;
+    tone_lp_ = low;
+    if (rate2) rate2_previous_output_ = previous;
+    return rng;
+  }
+#endif
+
   inline float DistortedSine(float phase, float phase_noise, float dirtiness) {
     phase += phase_noise * dirtiness;
     MAKE_INTEGRAL_FRACTIONAL(phase);
@@ -442,128 +998,54 @@ class SyntheticBassDrum {
       // Full rate uses one draw for phase and one for noise. The
       // half-rate kit uses a pair for each. Compose two KitRandomWord
       // steps modulo 2^32 to keep the two passes on the same sequence.
-      // The transient pass leaves rng at the end of the block.
       constexpr uint32_t multiplier = 1664525u * 1664525u;
       constexpr uint32_t increment = 1013904223u * (1664525u + 1u);
       uint32_t phase_rng = rng;
       if (!rate2) KitRandomWord(&phase_rng);
       const size_t n = updates;
       const int width_step = rate2 ? 2 : 1;
-      // Click and transient use the same pulse as the body. Carry a
-      // separate counter so the body sees the original pulse width.
-      int transient_width = body_pulse_width;
-      float* wet = out;
-      const float rg = click_r + click_g;
-      const float gh = click_g * click_h;
-      const bool settled = !body_pulse_width && click_lp == 1.0f &&
-          click_hp + (rate2 ? 0.0784f : 0.04f) * (click_lp - click_hp) == click_hp;
-      for (size_t j = 0; j < n; ++j) {
-        if (!settled) {
-          // The click uses the width after decrement. Its input rises
-          // to one on the last held sample, before envelope decay starts.
-          if (transient_width > width_step) {
-            click_lp += (0.0f - click_lp) * (rate2 ? 0.19f : 0.1f);
-          } else {
-            click_lp += (1.0f - click_lp) * (rate2 ? 0.75f : 0.5f);
-          }
-          ONE_POLE(click_hp, click_lp, (rate2 ? 0.0784f : 0.04f));
-        }
-        const float d = gh * (click_lp - ((click_s2 + rg * click_s1) + click_hp));
-        const float bp = d + click_s1;
-        click_s1 = d + bp;
-        const float click_out = click_g * bp + click_s2;
-        click_s2 = click_g * bp + click_out;
-        rng = rng * multiplier + increment;
-        float sample;
-        if (rate2) {
-          const float a = static_cast<float>(KitRandomWord(&rng));
-          const float b = static_cast<float>(KitRandomWord(&rng));
-          sample = (a + b) * (0.5f / 4294967296.0f);
-        } else {
-          sample = static_cast<float>(rng) * (1.0f / 4294967296.0f);
-        }
-        ONE_POLE(noise_lp, sample, rate2 ? 0.0975f : 0.05f);
-        ONE_POLE(noise_hp, noise_lp, rate2 ? 0.009975f : 0.005f);
-        if (transient_width) {
-          transient_width = std::max(0, transient_width - width_step);
-        } else {
-          transient_env *= rate2 ? transient_env_decay_rate2 : transient_env_decay;
-        }
-        ONE_POLE(transient_env_lp, transient_env, rate2 ? 0.19f : 0.1f);
-        *wet = (transient_env_lp * transient_level) *
-            (noise_hp - (noise_lp + click_out));
-        wet += rate2 ? 2 : 1;
-      }
-      // The oscillator pass reads the transient at each output frame
-      // (or first frame of a kit pair). Preserve R3's rounding order.
-      const auto render_body = [&](bool pulse) __attribute__((always_inline)) {
-#pragma clang fp reassociate(off)
-        for (size_t j = 0; j < n; ++j) {
-          float random;
-          if (rate2) {
-            const float a = static_cast<float>(KitRandomWord(&phase_rng));
-            const float b = static_cast<float>(KitRandomWord(&phase_rng));
-            random = (a + b) * (0.5f / 4294967296.0f);
-          } else {
-            random = static_cast<float>(phase_rng) * (1.0f / 4294967296.0f);
-          }
-          phase_rng = phase_rng * multiplier + increment;
-          phase_noise += ((-0.5f - phase_noise) + random) *
-              (rate2 ? 0.003996f : 0.002f);
+      // The transient pass leaves rng at the end of the block.
+      rng = RenderTransient<rate2>(rng, transient_level, out, n);
+      const auto held_updates = [&](int width) {
+        return static_cast<size_t>(rate2 ? (width + 1) >> 1 : width);
+      };
+      for (size_t left = n; left; ) {
+        // The pulses last a whole number of updates. A held phase is one at
+        // a frequency of zero, and a held envelope decays by one.
+        const bool phase_held = fm_pulse_width_ != 0;
+        const bool body_held = body_env_pulse_width_ != 0;
+        size_t m = left;
+        if (phase_held) m = std::min(m, held_updates(fm_pulse_width_));
+        if (body_held) m = std::min(m, held_updates(body_env_pulse_width_));
+        left -= m;
+        float ramp = f0_;
+        if (phase_held) {
+          phase_ = 0.25f;
+          f0_ = 0.0f;
           // The kit ramp advances through the held pulse. Full rate
           // starts its ramp on the first free-running sample.
-          if (rate2) f0_value += f0_increment;
-          float midpoint;
-          if (pulse && fm_pulse_width) {
-            fm_pulse_width = std::max(0, fm_pulse_width - width_step);
-            midpoint = phase = 0.25f;
-          } else {
-            if (!rate2) f0_value += f0_increment;
-            fm_state *= rate2 ? fm_decay_rate2 : fm_decay;
-            const float fm = 1.0f + (fm_envelope_amount * 3.5f) * fm_lp;
-            const float step = FiniteMin(f0_value * fm, rate2 ? 1.0f : 0.5f);
-            midpoint = phase + (rate2 ? 0.5f * step : step);
-            if (midpoint >= 1.0f) midpoint -= 1.0f;
-            phase += step;
-            if (phase >= 1.0f) phase -= 1.0f;
-          }
-          ONE_POLE(fm_lp, fm_state, rate2 ? 0.19f : 0.1f);
-          if (pulse && body_pulse_width) {
-            body_pulse_width = std::max(0, body_pulse_width - width_step);
-          } else {
-            body_env *= rate2 ? body_env_decay_rate2 : body_env_decay;
-          }
-          ONE_POLE(body_env_lp, body_env, rate2 ? 0.19f : 0.1f);
-          float ph = midpoint + phase_noise * dirtiness;
-          if (ph >= 1.0f) ph -= 1.0f;
-          // For ph in [0.5, 1], 1 - ph is exact. Scaling it by
-          // four and subtracting one rounds just like 3 - 4 * ph.
-          const float triangle = FiniteMin(ph, 1.0f - ph) * 4.0f - 1.0f;
-          const float sine = (triangle + triangle) /
-              (1.0f + __builtin_fabsf(triangle));
-          const float cell = (ph + 0.75f) * kSineLUTSize;
-          MAKE_INTEGRAL_FRACTIONAL(cell);
-          const int index = cell_integral & ((1 << kSineLUTBits) - 1);
-          const float l = lut_sine[index];
-          const float interp = (l - sine) +
-              (lut_sine[index + 1] - l) * cell_fractional;
-          const float value = ((sine - 0.6f) +
-              (1.0f - dirtiness) * interp) * body_env_lp;
-          const float body = -3.0f * value / (2.0f + __builtin_fabsf(value));
-          const float base = -0.3f * body_env_lp - tone_lp;
-          tone_lp += (rate2 ? tone_f_rate2 : tone_f) * ((base + *out) + body);
           if (rate2) {
-            *out++ = previous_output + 0.25f * (tone_lp - previous_output);
-            *out++ = previous_output + 0.75f * (tone_lp - previous_output);
-            previous_output = tone_lp;
-          } else {
-            *out++ = tone_lp;
+#pragma clang loop unroll(disable)
+            for (size_t j = 0; j < m; ++j) ramp += 0.5f * f0_increment;
           }
         }
-      };
-      if (fm_pulse_width || body_pulse_width) render_body(true);
-      else render_body(false);
-    } else
+        phase_rng = RenderBody<rate2>(
+            phase_rng, phase_held ? 0.0f : f0_increment,
+            phase_held ? 1.0f : rate2 ? fm_decay_rate2 : fm_decay,
+            body_held ? 1.0f : rate2 ? body_env_decay_rate2 : body_env_decay,
+            fm_envelope_amount * 3.5f, dirtiness,
+            rate2 ? tone_f_rate2 : tone_f, out, m);
+        out += rate2 ? 2 * m : m;
+        if (phase_held) f0_ = ramp;
+        const int elapsed = static_cast<int>(m) * width_step;
+        fm_pulse_width_ = std::max(0, fm_pulse_width_ - elapsed);
+        body_env_pulse_width_ = std::max(0, body_env_pulse_width_ - elapsed);
+      }
+      *local_random_state = rng;
+      sustain_gain_ = gain_value;
+      if (rate2) f0_ = f0;
+      return;
+    }
 #endif
     {
       size_t i = 0;
@@ -598,6 +1080,72 @@ class SyntheticBassDrum {
     rate2_previous_output_ = rate2 ? previous_output : rate2_previous_output_;
   }
 
+
+  // What a kick carries from one full-rate render to the next. The
+  // coefficients are recomputed by the next render. The sustain gain is never
+  // used, and the previous half-rate output belongs to the kit.
+  struct SavedState {
+    float f0;
+    float phase;
+    float phase_noise;
+    float fm;
+    float fm_lp;
+    float body_env;
+    float body_env_lp;
+    float transient_env;
+    float transient_env_lp;
+    float tone_lp;
+    float click_lp;
+    float click_hp;
+    stmlib::Svf::History click_filter;
+    float noise_lp;
+    float noise_hp;
+    int32_t body_env_pulse_width;
+    int32_t fm_pulse_width;
+  };
+
+  void SaveState(SavedState* dest) const {
+    dest->f0 = f0_;
+    dest->phase = phase_;
+    dest->phase_noise = phase_noise_;
+    dest->fm = fm_;
+    dest->fm_lp = fm_lp_;
+    dest->body_env = body_env_;
+    dest->body_env_lp = body_env_lp_;
+    dest->transient_env = transient_env_;
+    dest->transient_env_lp = transient_env_lp_;
+    dest->tone_lp = tone_lp_;
+    dest->click_lp = click_.lp_;
+    dest->click_hp = click_.hp_;
+    dest->click_filter.s1 = click_.state_1_;
+    dest->click_filter.s2 = click_.state_2_;
+    dest->noise_lp = noise_.lp_;
+    dest->noise_hp = noise_.hp_;
+    dest->body_env_pulse_width = body_env_pulse_width_;
+    dest->fm_pulse_width = fm_pulse_width_;
+  }
+
+  // Call after Init.
+  void RestoreState(const SavedState& src) {
+    f0_ = src.f0;
+    phase_ = src.phase;
+    phase_noise_ = src.phase_noise;
+    fm_ = src.fm;
+    fm_lp_ = src.fm_lp;
+    body_env_ = src.body_env;
+    body_env_lp_ = src.body_env_lp;
+    transient_env_ = src.transient_env;
+    transient_env_lp_ = src.transient_env_lp;
+    tone_lp_ = src.tone_lp;
+    click_.lp_ = src.click_lp;
+    click_.hp_ = src.click_hp;
+    click_.state_1_ = src.click_filter.s1;
+    click_.state_2_ = src.click_filter.s2;
+    noise_.lp_ = src.noise_lp;
+    noise_.hp_ = src.noise_hp;
+    body_env_pulse_width_ = src.body_env_pulse_width;
+    fm_pulse_width_ = src.fm_pulse_width;
+  }
 
  private:
   float f0_;

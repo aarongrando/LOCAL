@@ -62,57 +62,13 @@ float LPCSpeechSynth::ExcitationFrequency(float prosody_amount, float pitch_shif
 }
 
 float LPCSpeechSynth::GenerateSample(float f, float* excitation) {
-  phase_ += f;
-
-  float this_sample = next_sample_;
-  float next_sample = 0.0f;
-
-  if (phase_ >= 1.0f) {
-    phase_ -= 1.0f;
-    float reset_time = phase_ / f;
-    int reset_sample = static_cast<int>(32.0f * reset_time);
-
-    float discontinuity = 0.0f;
-    if (excitation_pulse_sample_index_ < LUT_LPC_EXCITATION_PULSE_SIZE) {
-      excitation_pulse_sample_index_ -= reset_sample;
-      int8_t s = lut_lpc_excitation_pulse[excitation_pulse_sample_index_];
-      discontinuity = static_cast<float>(s) / 128.0f * pulse_energy_;
-    }
-
-    this_sample += -discontinuity * ThisBlepSample(reset_time);
-    next_sample += -discontinuity * NextBlepSample(reset_time);
-
-    excitation_pulse_sample_index_ = reset_sample;
-  }
-
-  float input = Random::GetSample() > 0 ? noise_energy_ : -noise_energy_;
-  if (excitation_pulse_sample_index_ < LUT_LPC_EXCITATION_PULSE_SIZE) {
-    int8_t s = lut_lpc_excitation_pulse[excitation_pulse_sample_index_];
-    next_sample += static_cast<float>(s) / 128.0f * pulse_energy_;
-    excitation_pulse_sample_index_ += 32;
-  }
-  input += this_sample;
-  input *= 1.5f;
-
-  // Each descending stage consumes its old delay before the next stage
-  // overwrites it. Update the backward wave as soon as its forward wave
-  // is available, so the ten intermediate errors need not stay live.
-  float error = input - k_[9] * s_[9];
-  for (int i = 8; i > 0; --i) {
-    error -= k_[i] * s_[i];
-    s_[i + 1] = s_[i] + k_[i] * error;
-  }
-  error -= k_[0] * s_[0];
-  error = FiniteClamp(error, -2.0f, 2.0f);
-  s_[1] = s_[0] + k_[0] * error;
-  s_[0] = error;
-
-  *excitation = input;
-  next_sample_ = next_sample;
-  return error;
+  uint32_t rng = Random::state();
+  const float value = GenerateWithState(f, &rng, excitation);
+  Random::Seed(rng);
+  return value;
 }
 
-void LPCSpeechSynth::PlayFrame(const Frame& f1, const Frame& f2, float blend) {
+PLAITS_COMPACT void LPCSpeechSynth::PlayFrame(const Frame& f1, const Frame& f2, float blend) {
   float frequency_1 = f1.period == 0
       ? frequency_
       : 1.0f / static_cast<float>(f1.period);
