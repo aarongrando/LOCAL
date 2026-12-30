@@ -207,7 +207,7 @@ def flash_image(app, key, *, smk37=False, models=None):
 def ufw(flash, ota, product, samples=None, *, resources=()):
     """samples: Local's sample file, written by its own loader beside the project area.
     Other loaders and older firmware pass over a file of an unknown type.
-    resources: (name, flash address, data) files instead, for ota-FM-1_906 (split_bank)."""
+    resources: (name, flash address, data) files instead, for ota-FM-1_908 (split_bank)."""
     if samples is not None and resources:
         raise SystemExit("a package has one sample file or addressed resources, not both")
     files = [(0, "flash.bin", flash, 0), (100, "ota.bin", ota, 0)]

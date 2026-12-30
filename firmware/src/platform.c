@@ -2600,13 +2600,21 @@ void fm1_cstart(void)
     }
     /* Stop before normal USB, audio or staging cleanup if we cannot
      * distinguish the player's songs from a damaged or unknown entry. */
-    if (!sg_read_songs()) {
+    int songs = sg_read_songs();  /* 0 = fault, 1 = normal, 2 = session only */
+    if (!songs) {
         fm1_start_note.rescue = FM1_START_RESCUE_SONGS;
         recovery_main();
     }
+    /* Another firmware's data may run on into the staging area. A pending
+     * update would have started before the app, so nothing is due here. */
+    if (songs == FM1_START_STORAGE_OK)
 #endif
     ota_boot_cleanup();
+#ifdef BR_SIGNE
+    fm1_start_note.storage = (uint8_t)songs;
+#else
     fm1_start_note.storage = flash_ok ? FM1_START_STORAGE_OK : FM1_START_STORAGE_NONE;
+#endif
     lcd_init();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     fm1_input_init();

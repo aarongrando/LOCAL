@@ -260,6 +260,12 @@ int main(int argc, char **argv)
     power_on();
     if (!setjmp(entered)) start_gate();
     CHECK(app_started && !recovery_active && !nlines && bank_calls == 1u && song_calls == 1 && freads, "a good bank and journal start the app");
+    CHECK(fm1_start_note.storage == FM1_START_STORAGE_OK, "songs can be saved");
+    power_on(); songs_ok=2;              /* another firmware's bytes: play, but write nothing */
+    if (!setjmp(entered)) start_gate();
+    CHECK(app_started && !recovery_active && !nlines && fm1_start_note.storage == FM1_START_STORAGE_NONE,
+          "other data in the song area starts the app without storage");
+    CHECK(!erases && !progs && !commits, "that start leaves the staging area alone");
     power_on(); songs_ok=0;
     if (!setjmp(entered)) start_gate();
     CHECK(!app_started && recovery_active && song_calls==1 && !erases && !progs && !freads && !commits,

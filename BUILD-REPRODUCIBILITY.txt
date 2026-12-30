@@ -1,4 +1,4 @@
-LOCAL 1.01 for the M-VAVE FM-1, build 9391
+LOCAL 1.01 for the M-VAVE FM-1, build 9394
 GPL-3.0-only. See LICENSE and docs/legal for component notices.
 The USB identifiers 1209:000C and 1209:0002 are shared for private use.
 They are not unique. Use assigned identifiers for distribution.
@@ -16,11 +16,11 @@ export FM1_PINS_STRICT=1
 export FM1_LLVM_VERIFY="$PWD/build-verify"
 mkdir -p "$FM1_LLVM_VERIFY"
 export FM1_LLVM_TU_FLAGS="firmware/src/instrument_audio_unit.c=-mllvm -unroll-threshold=12 -mllvm -inline-threshold=16;firmware/plaits/upstream/plaits/dsp/engine/additive_engine.cc=-mllvm -unroll-threshold=150;firmware/src/dinghy.c=-mllvm -inline-threshold=0;firmware/plaits/upstream/plaits/dsp/engine/grain_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/phase_distortion_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/six_op_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/resonator.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/string.cc=-mllvm -inline-threshold=48"
-python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9391
+python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9394
 
 build/pattern-device-candidate-distribution/fm1-braids-plaits-1.1.fwsc
-FM-1_9679391   813076 bytes
-SHA-256 31f4935a84649961ee06ee17db6aca0d45967fcb4fa95939a29ba2024f6becc3
+FM-1_9679394   813076 bytes
+SHA-256 39dcd8dafa22fb5c0a2a07c503e9a9e80c41cd154c814568b983c95c5ac7c2c5
 
 The bank and generated images are included. To rebuild the combined bank from
 the original ADPCM sounds and Scale artwork, use Node.js 24 at the repository root.
@@ -32,3 +32,9 @@ The knob and place names use the editable pixel rows in tools/signe/scale/letter
 To rebuild the two label fonts, run this command.
 
 python3 tools/signe/scale/labels.py tools/signe/scale/bitmap.py
+
+The combined source archive at https://gjelly.com/LOCAL/releases/LOCAL-build-9394-source.tar.gz
+also includes the browser player. Follow web/BUILD.txt in that archive.
+
+build/web/local.wasm  SHA-256 124ed1cdc2253a675ff3f6b060b98cb5ea84f13ba402a078ea5382e78cf958e3
+build/web/index.html  SHA-256 8ae72688296dd30d1bcb19fabe7101ed1571a023c225e565d2170b586d266981

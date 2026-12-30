@@ -70,10 +70,12 @@ static int ll_finish(int success)
 static int ll_song_space(uint8_t *p)
 {
     sg_scan scan = {0};
+    int ours = 0;
     for (unsigned i = 0; i < SG_ENTRIES; ++i) {
         if (ldr_fread(LL_SONGS+i*SG_ENTRY, p, SG_ENTRY)) return 0;
         if (ll_blank(p, SG_ENTRY)) continue;
         uint32_t magic = ota_rd32(p), format = ota_rd32(p+4), done = ota_rd32(p+SG_ENTRY-4);
+        ours |= sg_trace(magic, done);
         if (sg_known_format(magic, format)) {
             if (sg_draft(done)) continue;
             uint32_t crc = ota_rd32(p+12);
@@ -85,7 +87,11 @@ static int ll_song_space(uint8_t *p)
         } else if (sg_torn_header(p, magic, format)) continue;
         scan.bad |= 1u << (i/SG_PER_SECTOR);
     }
-    return sg_admissible(&scan);
+    /* Another firmware's data stays put. LOCAL starts without saving. */
+#ifdef LOCAL_RETURN_9386
+    ours = 1;  /* 9386 itself would refuse to start over it */
+#endif
+    return !ours || sg_admissible(&scan);
 }
 static int ll_read_sector(uint32_t off, uint8_t *p)
 {

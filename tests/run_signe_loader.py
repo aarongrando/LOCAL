@@ -49,7 +49,7 @@ def synthetic(bank):
     models, resources = make.split_bank(bank)
     flash[make.MODELS_AT:make.MODELS_AT+len(models)] = models
     make.sfc(flash, make.MODELS_AT, len(models), 0x4000, make.KEY)
-    return make.ufw(bytes(flash), ota('ota-FM-1_906'), 'FM-1_9679000', resources=resources)
+    return make.ufw(bytes(flash), ota('ota-FM-1_908'), 'FM-1_9679000', resources=resources)
 
 
 def run(out):
@@ -99,7 +99,7 @@ def run(out):
 
     new = args.real.read_bytes() if args.real else synthetic(bank)
     if args.real:
-        assert vp.validate(new, bank=bank)['loader_identity'] == 'ota-FM-1_906'
+        assert vp.validate(new, bank=bank)['loader_identity'] == 'ota-FM-1_908'
     back = None
     if args.return_file:
         back = args.return_file.read_bytes()
@@ -119,7 +119,7 @@ def run(out):
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--real', type=Path, help='906 package for the new build')
+parser.add_argument('--real', type=Path, help='908 package for the new build')
 choice = parser.add_mutually_exclusive_group()
 choice.add_argument('--return-file', type=Path, help='complete 907 return package')
 choice.add_argument('--from-9386', type=Path, help='original 9386 for a host-only return with a stand-in wrapper')

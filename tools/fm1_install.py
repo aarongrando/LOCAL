@@ -94,10 +94,10 @@ EXIT = {"usage": 2, "badpkg": 2, "ambiguous": 2, "notfound": 3, "model": 6, "los
 RESCUE_IDENTITIES = ("FM-1_000", "SMK-37 Pro_000")
 
 
-# LOCAL's own update loaders. 905 writes one sample file, 906 two addressed ones, and 907 takes a unit on
+# LOCAL's own update loaders. 905 writes one sample file, 906 and 908 two addressed ones, and 907 takes a unit on
 # the 906 layout back to the 905 one. Exact names: any other loader is an app-only update.
-LOCAL_LOADERS = ("ota-FM-1_905", "ota-FM-1_906", "ota-FM-1_907")
-# The IDs of LOCAL's banks in the 906 layout (SG_AMB_ID in firmware/src/signe_ambience_map.h). Add each new
+LOCAL_LOADERS = ("ota-FM-1_905", "ota-FM-1_906", "ota-FM-1_907", "ota-FM-1_908")
+# The IDs of LOCAL's banks in the 906 and 908 layout (SG_AMB_ID in firmware/src/signe_ambience_map.h). Add each new
 # one and keep those already released: an ID missing here means a unit is not recognized, never refused.
 SPLIT_BANKS = (0xBCDD2513,)
 

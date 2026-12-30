@@ -381,9 +381,9 @@ def validate(raw, app=None, loader=None, expected_identity=None, bank=None):
         clears_vm = False
     # Only the bank-first updaters can publish a complete LOCAL. App-only
     # loaders and earlier LOCAL loaders both used the 904 identity.
-    # 905 writes one sample file, 906 the two addressed resources. 907 returns a 906 unit to 9386.
-    split = b"ota-FM-1_906\x00" in expanded
-    require(split == (count == 4), "LOCAL's addressed resources and the 906 loader require each other")
+    # 905 writes one sample file, 906 and 908 the two addressed resources. 907 returns a 906 unit to 9386.
+    split = any(name in expanded for name in (b"ota-FM-1_906\x00", b"ota-FM-1_908\x00"))
+    require(split == (count == 4), "LOCAL's addressed resources and the 906 or 908 loader require each other")
     local = b"ota-FM-1_905\x00" in expanded
     back = b"ota-FM-1_907\x00" in expanded
     if back:

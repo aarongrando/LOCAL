@@ -454,6 +454,8 @@ int main(int argc,char **argv)
     assert(!LDR_LOCAL_WRITE_OK(0xDE000u,1u) && !LDR_LOCAL_WRITE_OK(0xFC000u,1u));
 #ifdef LOCAL_RETURN_9386
     fresh(); refuse();
+    /* 9386 would not start over this, so do not go back to it. */
+    previous(0); memset(device+LL_SONGS,0x21,0x2000); stage(); refuse();
     for (unsigned i=0; i<4; ++i) migrations(i);
     previous(3); memset(device+LL_A+4,255,LL_PAGE-4); refuse();
     previous(3); device[LL_A+LL_PAGE+7]=0; refuse();
@@ -473,6 +475,26 @@ int main(int argc,char **argv)
     fresh(); device[LL_SONGS+SG_ENTRY-1]^=1; refuse();
     fresh(); device[LL_SONGS+SG_ENTRY-4]^=1; stage(); complete();
     fresh(); fault_read=LL_SONGS; refuse();
+    /* Pages that never held a LOCAL song do not block it, and stay put. */
+    for (unsigned pass=0; pass<4; ++pass) {
+        fresh();
+        uint8_t *area=device+LL_SONGS;
+        memset(area,pass==3 ? 0 : 255,0x2000);
+        if (pass==0) for (unsigned i=0;i<0x2000;++i) area[i]=(uint8_t)(i*37+(i>>5));
+        if (pass==1) area[5000]=0x20;
+        if (pass==2) memcpy(area+4096,"\x55\xaa\xaa\x55\x91\x6a",6);
+        stage(); complete();
+        assert(!memcmp(area,before+LL_SONGS,0x2000));
+        stage(); fault_read=LL_SONGS+7*SG_ENTRY; refuse();
+        /* A trace of a song in any page, at either end, still refuses. */
+        for (unsigned i=0;i<16;++i) {
+            fresh(); memset(area,pass==3 ? 0 : 0x21,0x2000);
+            ota_wr32(area+(i/2)*SG_ENTRY+(i&1 ? SG_ENTRY-4 : 0),
+                     !(i&1) ? SG_MAGIC : pass==0 ? SG_DONE : pass==1 ? SG_ARMED : SG_SPENT);
+            stage(); refuse();
+        }
+    }
+    puts("PASS: other data in the song area installs unchanged, any trace of a song refuses");
     /* A cleanly torn SGN1 header is recoverable. Its bytes stay put.
      * A coincidental prefix followed by foreign data must not pass. */
     for (unsigned n=1; n<8; ++n) {

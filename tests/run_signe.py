@@ -49,6 +49,7 @@ for name in ('test_signe_midi', 'test_signe', 'test_signe_display'):
     subprocess.run([str(out/name)], cwd=ROOT, check=True)
 # Interrupting an autosave needs a clean instrument for each run.
 subprocess.run([str(out/'test_signe'), '--save-cuts'], cwd=ROOT, check=True)
+subprocess.run([str(out/'test_signe'), '--foreign'], cwd=ROOT, check=True)
 # The start screen, from a cold start of its own.
 subprocess.run([str(out/'test_signe_display'), 'cover'], cwd=ROOT, check=True)
 subprocess.run([sys.executable, 'tools/signe/start/pack.py', '--check',

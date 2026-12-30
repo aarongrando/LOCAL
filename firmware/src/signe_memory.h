@@ -301,11 +301,12 @@ static void sg_sync(void)
 
 #ifdef SIGNE_HOST
 static uint8_t sg_flash[SG_ENTRIES*SG_ENTRY];
-static int sg_cut=-1, sg_erase_cut=-1, sg_mark_cut=-1;
+static int sg_cut=-1, sg_erase_cut=-1, sg_mark_cut=-1, sg_unread=-1;
 static unsigned sg_erase_start;
 static unsigned sg_erases;
 static int sg_read(unsigned i)
 {
+    if((int)i==sg_unread) return 0;
     memcpy(sg_io.bytes,sg_flash+i*SG_ENTRY,SG_ENTRY);
     return 1;
 }
@@ -490,8 +491,10 @@ static unsigned sg_draw_place(void) { return sg_drawn<0?sg_user.selected:(unsign
  * The same test applies just before recycling an older sector. */
 static int sg_scan_songs(sg_scan *scan)
 {
+    unsigned ours=0;
     for(unsigned i=0;i<SG_ENTRIES;i++) {
-        if(!sg_read(i)) return 0;
+        if(!sg_read(i)) return 0; /* unread is never foreign */
+        ours|=sg_trace(sg_io.magic,sg_io.done);
         if(sg_blank()) continue;
         scan->used|=1u<<i;
         if(sg_owned()) {
@@ -503,13 +506,18 @@ static int sg_scan_songs(sg_scan *scan)
         } else if(sg_torn_header(sg_io.bytes,sg_io.magic,sg_io.format)) continue;
         scan->bad|=1u<<(i/SG_PER_SECTOR);
     }
+    scan->foreign=!ours;
     return sg_admissible(scan);
+}
+/* The same readback guards recall, marker changes and every new page. */
+static __attribute__((noinline)) int sg_read_record(unsigned i,uint32_t serial)
+{
+    return sg_read(i) && sg_io.serial==serial && sg_owned() && sg_valid();
 }
 static int sg_mark(unsigned i,uint32_t word,uint32_t serial)
 {
-    return sg_read(i) && sg_io.serial==serial && sg_owned() && sg_valid() &&
-           (word!=SG_SPENT || sg_io.done==SG_ARMED) && sg_write_mark(i,word) &&
-           sg_read(i) && sg_io.done==word && sg_io.serial==serial && sg_owned() && sg_valid();
+    return sg_read_record(i,serial) && (word!=SG_SPENT || sg_io.done==SG_ARMED) &&
+           sg_write_mark(i,word) && sg_read_record(i,serial) && sg_io.done==word;
 }
 static int sg_read_songs(void)
 {
@@ -527,7 +535,7 @@ static int sg_read_songs(void)
     if(sg_store.valid) {
         unsigned len=1;
         for(unsigned j=0;j<len;j++) {
-            if(!sg_read(sg_store.latest+j) || !sg_owned() || !sg_valid() || sg_io.serial!=sg_store.serial ||
+            if(!sg_read_record(sg_store.latest+j,sg_store.serial) ||
                (j ? sg_io.format!=len+256u*(j+1) : sg_io.format>SG_FOUR)) {
                 sg_store.blocked=1; break;
             }
@@ -541,7 +549,8 @@ static int sg_read_songs(void)
      * a newer song while its sector still has an erase permission. */
     if(!sg_store.blocked && scan.pending && !scan.armed &&
        !sg_mark(scan.pending-1,SG_SPENT,scan.serial-1)) sg_store.blocked=1;
-    return !sg_store.blocked;
+    /* Another firmware's bytes: play from the defaults, stay blocked. */
+    return !sg_store.blocked ? 1 : scan.foreign ? 2 : 0;
 }
 /* The shared band trim belongs to this visit. Browsing, preparing
  * the same place and changing parts must leave it alone. */
@@ -653,9 +662,8 @@ static int sg_commit(void)
         memcpy(sg_io.bytes+16,src,size);
         sg_io.crc=sg_crc(sg_io.bytes,SG_ENTRY-4);
         sg_io.done=SG_DONE;
-        if(!sg_valid() || !sg_program(i+j) || !sg_read(i+j) || sg_io.done!=SG_DONE ||
-           !sg_owned() || sg_io.format!=format || !sg_valid() ||
-           sg_io.serial!=sg_store.serial+1 ||
+        if(!sg_valid() || !sg_program(i+j) || !sg_read_record(i+j,sg_store.serial+1) ||
+           sg_io.done!=SG_DONE || sg_io.format!=format ||
            sg_diff(sg_io.bytes+16,src,size)) return 0;
     }
     if(erase) {

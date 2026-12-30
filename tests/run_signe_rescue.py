@@ -71,7 +71,8 @@ def main():
         cut(platform, 'static void fm1_rescue_word(', '\n}\n', 'fm1_rescue_word', True) +
         cut(platform, 'static int fm1_rescue_command(uint32_t cmd,', '\n}\n', 'fm1_rescue_command', True),
         'gate': cut(platform, '    if (flash_worker_park() == 0) {\n        flash_ok = fl_jedec_known(',
-                    '    ota_boot_cleanup();\n', 'start gate', True),
+                    '    ota_boot_cleanup();\n', 'start gate', True) +
+        cut(platform, '#ifdef BR_SIGNE\n    fm1_start_note.storage = ', '#endif\n', 'storage note', True),
     }
     release = 'if (recovery_active) ota_frame_done();'
     builds = [('actual', ota, None),

@@ -1633,6 +1633,95 @@ static void check_song_rollover(unsigned pages,const uint8_t *base)
 }
 /* Exercise the real journal, including mixed headers at each power cut.
  * First save, append in unused space, then reuse of the older sector. */
+/* Bytes that were never LOCAL's must not stop the instrument, and it must
+ * not touch them. Anything that was once a song still goes to rescue. */
+static void foreign_plays(const char *what)
+{
+    static uint8_t kept[sizeof sg_flash];
+    memcpy(kept,sg_flash,sizeof kept);
+    unsigned erases=sg_erases;
+    assert(sg_read_songs()==2 && sg_store.blocked && !sg_store.valid);
+    if(br_playing) tap(BTN_PLAY); /* power-on begins stopped */
+    assert(!br_playing);
+    sg_memory_boot();
+    for(unsigned wait=0;!br_playing && wait<6000;wait++) play_ms(1);
+    assert(br_playing); audible=0; play_ms(500); assert(br_playing && audible);
+    tap(BTN_PLAY);
+    /* Edit once the tails are gone. */
+    for(unsigned wait=0;!br_engine_quiet() && wait<300;wait++) play_ms(100);
+    assert(!br_playing && br_engine_quiet());
+    sg.tempo=sg.tempo==144?145:144; sg_sync(); assert(sg_store.changed);
+    play_ms(2600);
+    assert(!br_playing && sg.cue && !strcmp(sg.cue,"NOT SAVED"));
+    assert(!sg_commit() && sg_erases==erases && !memcmp(kept,sg_flash,sizeof kept));
+    printf("%s: plays, says NOT SAVED, 8192 bytes unchanged\n",what);
+}
+static void load_songs(const char *name)
+{
+    FILE *f=fopen(name,"rb");
+    assert(f && !fseek(f,0xDE000,SEEK_SET) && fread(sg_flash,1,sizeof sg_flash,f)==sizeof sg_flash && !fclose(f));
+}
+static void check_foreign_songs(void)
+{
+    static uint8_t one[sizeof sg_flash];
+    uint32_t x=0x1234567;
+    play_ms(21);
+    /* The torn header rule, against the formats it stands for. */
+    for(unsigned f=0;f<65536;f++) {
+        uint32_t head[SG_ENTRY/4];
+        static const uint16_t formats[]={SG_SINGLE,SG_PAIR,SG_PERFORMANCES,SG_FOUR,SG_HISTORY,SG_INDEX,SG_EVENTS};
+        unsigned any=0;
+        for(unsigned k=0;k<sizeof formats/sizeof *formats;k++) any|=(f&formats[k])==formats[k];
+        memset(head,0xff,sizeof head);
+        assert(!!sg_torn_header((const uint8_t *)head,SG_MAGIC,f)==!!any);
+    }
+    for(unsigned i=0;i<sizeof sg_flash;i++) { x=x*1664525u+1013904223u; sg_flash[i]=x>>24; }
+    foreign_plays("Full area");
+    memset(sg_flash,0xff,sizeof sg_flash); sg_flash[5000]=0x20;
+    foreign_plays("One byte");
+    memset(sg_flash,0xff,sizeof sg_flash); memcpy(sg_flash+4096,"\x55\xaa\xaa\x55\x91\x6a\x20",7);
+    foreign_plays("Settings tag");
+    memset(sg_flash,0,sizeof sg_flash);
+    foreign_plays("Zeros");
+    /* An unread page is not proof of anything. */
+    for(sg_unread=0;sg_unread<SG_ENTRIES;sg_unread++) assert(!sg_read_songs() && sg_store.blocked);
+    sg_unread=-1;
+    for(unsigned pages=1;pages<=4;pages*=2) {
+        memset(sg_flash,0xff,sizeof sg_flash);
+        assert(sg_read_songs()); song_change(pages,111); assert(sg_commit());
+        memcpy(one,sg_flash,sizeof one);
+        assert(sg_read_songs() && sg_store.valid && !sg_store.blocked);
+        /* Any single damaged bit in the only song: loaded or refused, never fresh. */
+        unsigned stopped=0;
+        for(unsigned bit=0;bit<pages*SG_ENTRY*8;bit++) {
+            sg_flash[bit/8]^=1u<<(bit&7);
+            if(!sg_read_songs()) ++stopped;
+            else assert(sg_store.valid);
+            sg_flash[bit/8]^=1u<<(bit&7);
+        }
+        /* Header, body or completion word lost. */
+        const unsigned spans[][2]={{0,4},{0,16},{0,1020},{16,1008},{1020,4},{8,1016}};
+        for(unsigned value=0;value<2;value++) for(unsigned k=0;k<sizeof spans/sizeof *spans;k++) {
+            memcpy(sg_flash,one,sizeof one);
+            memset(sg_flash+spans[k][0],value?0xa5:0,spans[k][1]);
+            assert(!sg_read_songs() && sg_store.blocked && !sg_commit());
+        }
+        /* Other data beside a sound song is ambiguous. Stop as before. */
+        memcpy(sg_flash,one,sizeof one); sg_flash[7*SG_ENTRY+9]=7;
+        assert(!sg_read_songs());
+        /* A later format has the magic. An armed or retired mark also counts. */
+        memcpy(sg_flash,one,sizeof one); sg_flash[4]=9; assert(!sg_read_songs());
+        for(unsigned k=0;k<2;k++) {
+            uint32_t word=k?SG_SPENT:SG_ARMED;
+            memcpy(sg_flash,one,sizeof one); memset(sg_flash,0,16);
+            memcpy(sg_flash+SG_ENTRY-4,&word,4); assert(!sg_read_songs());
+        }
+        printf("%u-page song: %u single-bit faults stopped, the rest loaded\n",pages,stopped);
+    }
+    memset(sg_flash,0xff,sizeof sg_flash);
+    assert(sg_read_songs() && !sg_store.blocked);
+    puts("PASS: other firmware's bytes play without saving, damaged songs still stop");
+}
 static void check_song_cuts(void)
 {
     static uint8_t base[sizeof sg_flash], projects[sizeof host_project_flash];
@@ -3704,6 +3793,15 @@ int main(int argc,char **argv)
     memset(sg_flash,0xff,sizeof sg_flash);
     host_init_resources(); br_app_init(); fm1_ms=5000;
     if(argc==2 && !strcmp(argv[1],"--save-cuts")) { check_song_cuts(); return 0; }
+    if(argc==2 && !strcmp(argv[1],"--foreign")) { check_foreign_songs(); return 0; }
+    /* The song area of a 1 MiB backup, read only. */
+    if(argc==3 && !strcmp(argv[1],"--backup")) {
+        load_songs(argv[2]);
+        int ok=sg_read_songs();
+        printf("start=%d valid=%u serial=%u blocked=%u used=%02x\n",ok,sg_store.valid,sg_store.serial,
+               sg_store.blocked,sg_store.used);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--archive")) {
         play_ms(21); check_archive(); check_punch(); return 0;
     }

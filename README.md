@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://gjelly.com/LOCAL">Explore Dad’s Attic</a> · <a href="https://gjelly.com/LOCAL/install">Install on FM-1</a> · <a href="BUILD-REPRODUCIBILITY.txt">Build from source</a> · <a href="LICENSE">License</a></p>
 
-[**LOCAL 1.01**](https://github.com/aarongrando/LOCAL/releases/tag/v1.01-build-9391) turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each place has nine instruments, five animated views and its own Small Music Model on the FM-1.
+[**LOCAL 1.01**](https://github.com/aarongrando/LOCAL/releases/tag/v1.01-build-9394) turns the FM-1 into a band you can play with. Start a phrase and leave a gap. The band picks up your rhythm and plays a reply. Each place has nine instruments, five animated views and its own Small Music Model on the FM-1.
 
 <p align="center"><img src="docs/signe/places.png" width="720" alt="Porter St, Downshore, Hudson and Undercity in the Home, Mix and FX views"></p>
 
@@ -28,12 +28,14 @@ Record the full stereo mix over USB. **MASTER** changes the volume in your headp
 
 [Install LOCAL on your FM-1](https://gjelly.com/LOCAL/install) · [What’s new in 1.01](https://github.com/aarongrando/LOCAL/releases/tag/v1.01)
 
-**Using M-Flasher?** [Download LOCAL build 9391](https://github.com/aarongrando/LOCAL/releases/download/v1.01-build-9391/LOCAL-build-9391.fwsc). In the [desktop app](https://jvitkauskas.github.io/m-apps/flasher/guide/), choose **Install firmware** and select the downloaded file. It includes the sounds and artwork for all four places.
+**Using M-Flasher?** [Download LOCAL build 9394](https://github.com/aarongrando/LOCAL/releases/download/v1.01-build-9394/LOCAL-build-9394.fwsc). In the [desktop app](https://jvitkauskas.github.io/m-apps/flasher/guide/), choose **Install firmware** and select the downloaded file. It includes the sounds and artwork for all four places.
 
 <details>
 <summary>Help with Not Saved or CAN’T VERIFY</summary>
 
-**Not Saved** means LOCAL couldn’t confirm your latest changes. Keep the FM-1 on and record the audio if you want to keep the performance.
+**NOT SAVED** means you can play, but LOCAL couldn’t save your changes. This can happen when another firmware has used the song area. Build 9394 leaves that data in place and starts with the default sounds.
+
+**USB RESCUE** after installing an earlier LOCAL build? Connect just this FM-1 and [open the installer](https://gjelly.com/LOCAL/install). It can recognize a problem with the sounds or songs and offer to reinstall LOCAL.
 
 **CAN’T VERIFY** means LOCAL couldn’t start. Leave the storage as it is. Take a picture of the whole screen and [get help](https://github.com/aarongrando/LOCAL/issues).
 

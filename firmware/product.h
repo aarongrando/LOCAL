@@ -68,7 +68,7 @@
 #ifdef LOCAL_RETURN_9386
 #define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_907"
 #else
-#define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_906"
+#define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_908"
 #endif
 #else
 #define BR_PRODUCT_LOADER_IDENTITY   "ota-FM-1_904"

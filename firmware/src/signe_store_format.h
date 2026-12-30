@@ -26,29 +26,40 @@ static int sg_known_format(uint32_t magic, uint32_t format)
  * can leave any subset of the requested bits, in any order. */
 static int sg_torn_header(const uint8_t *p,uint32_t magic,uint32_t format)
 {
-    if((magic&SG_MAGIC)!=SG_MAGIC || !(format&7u)) return 0;
+    if((magic&SG_MAGIC)!=SG_MAGIC) return 0;
     for(unsigned j=8;j<SG_ENTRY;j++) if(p[j]!=255) return 0;
-    return (format&1u) || (format&SG_PAIR)==SG_PAIR || (format&SG_PERFORMANCES)==SG_PERFORMANCES ||
-           (format&SG_FOUR)==SG_FOUR || (format&SG_HISTORY)==SG_HISTORY || (format&SG_EVENTS)==SG_EVENTS;
+    /* Every bit of SG_SINGLE, either paired page or any of the four. */
+    return (format&1u) || ((format&2u) && (format&0x300u)) || ((format&4u) && (format&0x700u));
 }
 /* A blank marker or clean byte prefix has never been published. For
  * mixed final bits retain a fully checksummed body. This also protects
  * a completed song whose marker alone has lost a programmed bit. */
 static int sg_draft(uint32_t done)
 {
-    return done==0xffffffffu || done==0xffffff44u || done==0xffff4f44u || done==0xff4e4f44u;
+    /* All four, the upper bytes still erased. */
+    for(uint32_t erased=0xffffffffu;erased;erased<<=8) if(done==(SG_DONE|erased)) return 1;
+    return 0;
 }
 static int sg_published(uint32_t done,unsigned format)
 {
     uint32_t keep=format<=SG_FOUR ? SG_ARMED : SG_DONE;
     return !sg_draft(done) && ((done&keep)==keep || (format<=SG_FOUR && done==SG_SPENT));
 }
+/* Other firmware may have used these pages. LOCAL writes its magic
+ * first and its completion word last, and an armed or retired word
+ * keeps the same high half. Either one means a song was here, however
+ * damaged. Only when ALL pages lack both may they be left alone and
+ * LOCAL run without saving. Nothing then writes or erases a page. */
+static int sg_trace(uint32_t magic,uint32_t done)
+{
+    return magic==SG_MAGIC || (done|0x20000u)>>16==SG_ARMED>>16;
+}
 /* Both installer and instrument scan all eight pages in order. The
  * installer checks CRCs, the app also checks the musical fields. Only
  * the newest COMPLETE group can vouch for the opposite sector. */
 typedef struct {
     uint32_t serial, candidate;
-    uint8_t next, length, used, bad, valid, latest, armed, first, mark, pending;
+    uint8_t next, length, used, bad, valid, latest, armed, first, mark, pending, foreign;
 } sg_scan;
 static void sg_consider(sg_scan *s,unsigned i,uint32_t format,uint32_t serial,uint32_t done)
 {
