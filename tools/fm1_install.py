@@ -23,7 +23,7 @@ device that answers.
 --identity PREFIX picks the unit by what it answers instead of by port name (which
 swaps with the order the units were connected): every candidate port is asked for
 its identity, the same question --info asks, and the one whose identity starts with
-PREFIX (ignoring case; for example FM-1_9673609, FM-1_967 or "SMK-37 Pro_965") is
+PREFIX (ignoring case; for example FM-1_939NNNN, FM-1_939 or "SMK-37 Pro_965") is
 used. None matching is exit 3 and the identities seen are listed; several matching
 is exit 2 and they are listed; nothing is written in either case. With --port as
 well, only that port is asked, and its identity must still match. A unit in update
@@ -968,7 +968,7 @@ def main(argv=None, backend=None, out=sys.stdout, ask=ask_tty):
     ap.add_argument("--port", metavar="NAME",
                     help="MIDI port to use: its exact name, or part of it when no port has exactly that name")
     ap.add_argument("--identity", metavar="PREFIX",
-                    help="use the unit whose identity starts with PREFIX (e.g. FM-1_9673609, FM-1_967); "
+                    help="use the unit whose identity starts with PREFIX (e.g. FM-1_939NNNN, FM-1_939); "
                          "none or several matching writes nothing")
     ap.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     ap.add_argument("--force", action="store_true",

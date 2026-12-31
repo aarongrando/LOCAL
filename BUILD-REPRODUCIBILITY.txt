@@ -1,14 +1,17 @@
-LOCAL 1.01 for the M-VAVE FM-1, build 9394
+LOCAL 1.01 for the M-VAVE FM-1, build 9408
 GPL-3.0-only. See LICENSE and docs/legal for component notices.
 The USB identifiers 1209:000C and 1209:0002 are shared for private use.
 They are not unique. Use assigned identifiers for distribution.
+
+The package identity is FM-1_939 and the four-digit build number.
+Builds up to 9394 used FM-1_967, which JamesOS also uses.
 
 The Plaits package at feca07082f0fcb88c4858feb332f716559cd8d58 is included in firmware/plaits.
 Use the pi32v2 LLVM 23.1.6 compiler with the three patches and the intermediate
 upstream commit in docs/BUILD.md. The SDK is AC79NN_SDK_V1.2.1_2023-12-13.
 tools/build.py checks its input files. Supply the compiler and SDK separately.
 
-From the repository root, set JIELI_TOOLCHAIN to the compiler
+Start with a clean copy of this source. From the repository root, set JIELI_TOOLCHAIN to the compiler
 directory and AC79_SDK to the SDK directory. Run the following in a shell.
 
 export JIELI_DOCKER=0
@@ -16,11 +19,12 @@ export FM1_PINS_STRICT=1
 export FM1_LLVM_VERIFY="$PWD/build-verify"
 mkdir -p "$FM1_LLVM_VERIFY"
 export FM1_LLVM_TU_FLAGS="firmware/src/instrument_audio_unit.c=-mllvm -unroll-threshold=12 -mllvm -inline-threshold=16;firmware/plaits/upstream/plaits/dsp/engine/additive_engine.cc=-mllvm -unroll-threshold=150;firmware/src/dinghy.c=-mllvm -inline-threshold=0;firmware/plaits/upstream/plaits/dsp/engine/grain_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/phase_distortion_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/engine2/six_op_engine.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/resonator.cc=-mllvm -inline-threshold=48;firmware/plaits/upstream/plaits/dsp/physical_modelling/string.cc=-mllvm -inline-threshold=48"
-python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9394
+python3 -B tools/build.py --pattern-device-candidate --app-opt Oz --target fm1 --diagnostics distribution --build-number 9408
+shasum -a 256 build/pattern-device-candidate-distribution/fm1-braids-plaits-1.1.fwsc
 
 build/pattern-device-candidate-distribution/fm1-braids-plaits-1.1.fwsc
-FM-1_9679394   813076 bytes
-SHA-256 39dcd8dafa22fb5c0a2a07c503e9a9e80c41cd154c814568b983c95c5ac7c2c5
+FM-1_9399408   813076 bytes
+SHA-256 c2baf0047117d75e68446620e5a36c1b0307504ab5f2b031cccf263990544e2e
 
 The bank and generated images are included. To rebuild the combined bank from
 the original ADPCM sounds and Scale artwork, use Node.js 24 at the repository root.
@@ -33,8 +37,8 @@ To rebuild the two label fonts, run this command.
 
 python3 tools/signe/scale/labels.py tools/signe/scale/bitmap.py
 
-The combined source archive at https://gjelly.com/LOCAL/releases/LOCAL-build-9394-source.tar.gz
+The combined source archive at https://gjelly.com/LOCAL/releases/LOCAL-build-9408-source.tar.gz
 also includes the browser player. Follow web/BUILD.txt in that archive.
 
 build/web/local.wasm  SHA-256 124ed1cdc2253a675ff3f6b060b98cb5ea84f13ba402a078ea5382e78cf958e3
-build/web/index.html  SHA-256 8ae72688296dd30d1bcb19fabe7101ed1571a023c225e565d2170b586d266981
+build/web/index.html  SHA-256 602db9a6048b60bb69abe41cdaddc4812e011b71d8bc35801c53a3c829039ef4

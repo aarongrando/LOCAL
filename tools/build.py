@@ -92,7 +92,7 @@ TARGETS = {
         "name": "FM-1",
         "product_define": "BR_PRODUCT_ID_FM1",     # -DBR_PRODUCT=..., see firmware/product.h
         "identity_prefix": "FM-1_",                 # --product must be prefix + digits
-        "default_product": "FM-1_9261389",
+        "default_product": "FM-1_9390001",          # LOCAL is 939 and a four-digit build number
         "version": "1.1",
         "package_name": "fm1-braids-plaits-{version}.fwsc",
         "release_package_name": "fm1-braids-plaits-{release}.fwsc",
@@ -1703,7 +1703,7 @@ def main():
     ap.add_argument("--release", metavar="X.Y", help="release build: version string X.Y (identity from --product)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--product", help="FM-1 package identity, FM-1_<digits>")
-    ap.add_argument("--build-number", help="four-digit LOCAL build number")
+    ap.add_argument("--build-number", help="four-digit LOCAL build number, added to FM-1_939")
     ap.add_argument("--app-opt", choices=("Oz",), default="Oz", help="application optimization")
     ap.add_argument("--dsp-opt", choices=("Os", "O2", "O3"), default="O3",
                     help="sound-engine optimization level (default: O3)")
@@ -1729,7 +1729,8 @@ def main():
             ap.error("use either --build-number or --product, not both")
         if not re.fullmatch(r"[0-9]{4}", a.build_number):
             ap.error("--build-number must contain exactly four digits")
-        a.product = "FM-1_967" + a.build_number
+        # Builds up to 9394 used 967, which JamesOS also uses.
+        a.product = "FM-1_939" + a.build_number
     if a.product is None:
         a.product = PRODUCT
     polyphony = TARGET["polyphony"]

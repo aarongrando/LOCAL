@@ -1,6 +1,6 @@
 # LOCAL firmware
 
-The FM-1 uses **LOCAL** for MIDI, USB audio and the screen reader. Firmware updates use the FM-1 hardware identity. The application uses [1209:000C](https://pid.codes/1209/000C/) and the updater uses [1209:0002](https://pid.codes/1209/0002/). These IDs are shared and reserved for private use. Use assigned identifiers for distribution.
+The FM-1 uses **LOCAL** for MIDI, USB audio and the screen reader. Firmware updates use the FM-1 hardware identity. The package identity is `FM-1_939` and the four-digit build number. Builds up to 9394 used `FM-1_967`, which JamesOS also uses. The application uses [1209:000C](https://pid.codes/1209/000C/) and the updater uses [1209:0002](https://pid.codes/1209/0002/). These IDs are shared and reserved for private use. Use assigned identifiers for distribution.
 
 ## Graphics and audio
 
